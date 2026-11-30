@@ -124,6 +124,7 @@ jobs:
           from pathlib import Path
           import re
           import sys
+          import time
           from urllib.error import HTTPError
           from urllib.parse import quote, urlencode
           from urllib.request import Request, urlopen
@@ -141,10 +142,13 @@ jobs:
               if len(candidates) != 1 or not re.fullmatch(pattern, candidates[0].name):
                   raise ValueError(f"Expected exactly one installable {platform} jar for {tag}")
               jar = candidates[0]
-              version = jar.name[len(prefix):-4]
+              base = jar.name[len(prefix):-4]
+              # The Maven coordinate can only address "project slug + version number", so the
+              # platform suffix keeps the five per-platform uploads distinguishable.
+              version = f"{base}-{platform.lower()}"
               metadata = {
                   "project_id": config["project_id"],
-                  "name": f"FastLoginPlus {entry.get('name', platform)} {version}",
+                  "name": f"FastLoginPlus {entry.get('name', platform)} {base}",
                   "version_number": version,
                   "changelog": notes,
                   "dependencies": [],
@@ -160,9 +164,12 @@ jobs:
                   metadata["environment"] = entry["environment"]
               return jar, metadata
 
-          def existing_upload(versions, metadata, jar):
+          def existing_upload(versions, metadata, jar, legacy_number=None):
+              numbers = {metadata["version_number"]}
+              if legacy_number:
+                  numbers.add(legacy_number)
               matches = [version for version in versions
-                         if version["version_number"] == metadata["version_number"]
+                         if version["version_number"] in numbers
                          and set(version["loaders"]) & set(metadata["loaders"])]
               if not matches:
                   return None
@@ -202,16 +209,44 @@ jobs:
                   # Never retry POST blindly; reruns first verify the remote file hash.
                   raise RuntimeError(f"Modrinth HTTP {error.code}: {error.reason}") from None
 
+          MAVEN_SLUG = "fastloginplus"
+
+          def verify_maven(metadata, jar):
+              # The Modrinth Maven repository addresses artifacts as "<slug>/<version>". Fetch
+              # the published coordinate back and require the served bytes to match the jar we
+              # just uploaded, so a mis-mapped platform file fails the release immediately.
+              version = quote(metadata["version_number"], safe="")
+              url = (f"https://api.modrinth.com/maven/maven/modrinth/{MAVEN_SLUG}/{version}/"
+                     f"{MAVEN_SLUG}-{version}.jar")
+              expected = jar.stat().st_size
+              for attempt in range(5):
+                  request = Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+                  try:
+                      with urlopen(request, timeout=60) as response:
+                          length = int(response.headers.get("Content-Length") or 0)
+                      if length != expected:
+                          raise RuntimeError(f"Maven endpoint served {length} bytes for "
+                                             f"{MAVEN_SLUG}:{metadata['version_number']}, expected {expected}")
+                      print(f"Maven coordinate verified: maven.modrinth:{MAVEN_SLUG}:"
+                            f"{metadata['version_number']} ({length} bytes)")
+                      return
+                  except HTTPError as error:
+                      if error.code != 404 or attempt == 4:
+                          raise RuntimeError(f"Maven verify failed: HTTP {error.code} for {url}") from None
+                  time.sleep(5)
+
           def publish(metadata, jar, token):
+              legacy_number = metadata["version_number"].rsplit("-", 1)[0]
               query = urlencode({"loaders": json.dumps(metadata["loaders"]), "include_changelog": "false"})
               versions = request_json(f"/project/{quote(metadata['project_id'], safe='')}/version?{query}", token)
-              existing = existing_upload(versions, metadata, jar)
+              existing = existing_upload(versions, metadata, jar, legacy_number)
               if existing:
                   print(f"Already published, verified file hash: {existing}")
                   return
               body, content_type = multipart(metadata, jar)
               result = request_json("/version", token, body, content_type)
               print(f"Published: https://modrinth.com/project/{metadata['project_id']}/version/{result['id']}")
+              verify_maven(metadata, jar)
 
           def main():
               token = os.environ.get("MODRINTH_TOKEN", "").strip()
