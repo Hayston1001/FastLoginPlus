@@ -38,8 +38,17 @@ FastLoginProviderRegistry.RegistrationResult result =
 
 只接受第一次注册; 之后的调用返回 `ALREADY_SET`, 永远不会替换已安装的钩子. 旧的 `FastLoginCore#setAuthPluginHook` 仍可用但已弃用: 它不返回结果, 请优先使用注册入口.
 
+接口包含在每个平台的 JAR 里. 要对着编译, 用 Modrinth 的 Maven 仓库, 按目标平台选坐标:
+
+```groovy
+repositories { maven { url = "https://api.modrinth.com/maven" } }
+dependencies { compileOnly "maven.modrinth:fastloginplus:<version>-bukkit" }
+```
+
+把 `-bukkit` 换成 `-folia`, `-bungee` 或 `-velocity` 即对应其他平台. 平台后缀之前的版本 (截至 `1.2.0-e93697c`) 无法按平台定址: 请到 Modrinth 版本页复制版本 ID, 用 `maven.modrinth:fastloginplus:<version-id>`, 或直接对照 GitHub Releases 的 JAR 编译. 无论哪种方式, 都请固定你构建时使用的准确版本.
+
 {% hint style="warning" %}
-这不是已发布的构件: 请针对 FastLoginPlus 的 JAR 编译, 并固定构建时使用的版本. 扩展接口遵循"只做加法"规则 (方法签名与既有语义不变, 结果值只增不改), 因此兼容性不依赖版本号检查. 你的插件被禁用或重载后, FLP 会停止认证, 直到服务器重启.
+扩展接口遵循"只做加法"规则 (方法签名与既有语义不变, 结果值只增不改), 因此兼容性不依赖版本号检查. 你的插件被禁用或重载后, FLP 会停止认证, 直到服务器重启.
 {% endhint %}
 
 `AuthPlugin` 有三个必需方法:

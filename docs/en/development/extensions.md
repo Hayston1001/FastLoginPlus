@@ -38,8 +38,17 @@ The result reports exactly what happened:
 
 Only the first registration is accepted; later calls report `ALREADY_SET` and never replace an installed hook. The legacy `FastLoginCore#setAuthPluginHook` still works but is deprecated: it reports no result, so prefer the registry.
 
+The interfaces ship inside every platform jar. To compile against them, use the Modrinth Maven repository and pick the coordinate for your platform:
+
+```groovy
+repositories { maven { url = "https://api.modrinth.com/maven" } }
+dependencies { compileOnly "maven.modrinth:fastloginplus:<version>-bukkit" }
+```
+
+Replace `-bukkit` with `-folia`, `-bungee` or `-velocity` for other platforms. Versions published before platform suffixes existed (up to and including `1.2.0-e93697c`) cannot be targeted by platform: copy the version id from the Modrinth version page and use `maven.modrinth:fastloginplus:<version-id>`, or compile against the jar from the GitHub releases instead. In every case, pin the exact version you built against.
+
 {% hint style="warning" %}
-This is not a published artifact: compile against the FastLoginPlus jar and pin the version you built against. The extension interfaces follow an additive-only rule (method signatures and existing semantics never change, result values are only added), so compatibility does not depend on a version check. If your plugin is disabled or reloaded, FLP stops authenticating until the server restarts.
+The extension interfaces follow an additive-only rule (method signatures and existing semantics never change, result values are only added), so compatibility does not depend on a version check. If your plugin is disabled or reloaded, FLP stops authenticating until the server restarts.
 {% endhint %}
 
 `AuthPlugin` has three required methods:
