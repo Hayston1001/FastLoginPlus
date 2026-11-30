@@ -23,6 +23,7 @@ import com.github.games647.fastlogin.bungee.listener.ConnectListener;
 import com.github.games647.fastlogin.bungee.listener.CrackedNoticeDelivery;
 import com.github.games647.fastlogin.bungee.listener.PluginMessageListener;
 import com.github.games647.fastlogin.core.CommonUtil;
+import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.hooks.bedrock.BedrockService;
 import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
@@ -120,7 +121,11 @@ public class FastLoginBungee extends Plugin implements PlatformPlugin<CommandSen
         getProxy().registerChannel(NamespaceKey.getCombined(getName(), DeletePremiumMessage.DELETE_CHANNEL));
         getProxy().registerChannel(NamespaceKey.getCombined(getName(), CrackedNoticeWire.CHANNEL));
 
-        registerHook();
+        // Defer the built-in auth hook to the end of the startup window so that
+        // dependent plugins can register their own hook first. The window then
+        // closes: later registrations report TOO_LATE.
+        getProxy().getScheduler().schedule(this, this::registerHook, 250,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
         scheduleUpdateCheck();
     }
 
@@ -176,14 +181,21 @@ public class FastLoginBungee extends Plugin implements PlatformPlugin<CommandSen
                 //uses only member classes which uses AuthPlugin interface (skip interfaces)
                 Plugin plugin = getProxy().getPluginManager().getPlugin(pluginName);
                 if (plugin != null) {
-                    logger.info("Hooking into auth plugin: {}", pluginName);
-                    core.setAuthPluginHook(
-                            clazz.getDeclaredConstructor(FastLoginBungee.class).newInstance(this));
+                    AuthPlugin<ProxiedPlayer> hook =
+                            clazz.getDeclaredConstructor(FastLoginBungee.class).newInstance(this);
+                    FastLoginProviderRegistry.RegistrationResult result = FastLoginProviderRegistry.register(hook);
+                    if (result == FastLoginProviderRegistry.RegistrationResult.ACCEPTED) {
+                        logger.info("Hooking into auth plugin: {}", pluginName);
+                    } else {
+                        logger.info("Skipping built-in auth hook {} for an already registered hook", pluginName);
+                    }
                     break;
                 }
             }
         } catch (ReflectiveOperationException ex) {
             logger.error("Couldn't load the auth hook class", ex);
+        } finally {
+            FastLoginProviderRegistry.closeRegistration();
         }
     }
 

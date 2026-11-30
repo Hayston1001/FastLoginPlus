@@ -14,6 +14,7 @@ import com.github.games647.fastlogin.bukkit.hook.PasskyHook;
 import com.github.games647.fastlogin.bukkit.hook.UltraAuthHook;
 import com.github.games647.fastlogin.bukkit.hook.UserLoginHook;
 import com.github.games647.fastlogin.bukkit.hook.XAuthHook;
+import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import org.bukkit.command.CommandSender;
@@ -62,6 +63,7 @@ final class BackendAuthCore extends FastLoginCore<Player, CommandSender, FastLog
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public synchronized void setAuthPluginHook(AuthPlugin<Player> hook) {
         AuthPlugin<Player> existing = getAuthPluginHook();
         if (existing == hook) {
@@ -74,7 +76,12 @@ final class BackendAuthCore extends FastLoginCore<Player, CommandSender, FastLog
         }
     }
 
+    @SuppressWarnings("deprecation")
     synchronized boolean select(PluginManager manager, boolean proxy) {
+        // Seal external registration first: a hook accepted before this point
+        // must be visible to the selection below, and one accepted after it is
+        // rejected with TOO_LATE.
+        FastLoginProviderRegistry.closeRegistration();
         if (sealed) {
             throw new IllegalStateException("Backend authentication was already initialized");
         }

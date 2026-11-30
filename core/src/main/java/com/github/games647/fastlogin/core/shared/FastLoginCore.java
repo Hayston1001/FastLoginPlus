@@ -45,6 +45,7 @@ import com.github.games647.fastlogin.core.antibot.PerIpRateLimiter;
 import com.github.games647.fastlogin.core.antibot.RateLimiter;
 import com.github.games647.fastlogin.core.antibot.TickingRateLimiter;
 import com.github.games647.fastlogin.core.antibot.TrustedIpSet;
+import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.UpdateChecker;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.hooks.DefaultPasswordGenerator;
@@ -155,6 +156,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     FastLoginCore(T plugin, LongSupplier verificationClock) {
         this.plugin = plugin;
         this.verificationClock = verificationClock;
+        FastLoginProviderRegistry.attach(this);
     }
 
     public void load() {
@@ -980,6 +982,15 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         return config.getInt("update-check-interval");
     }
 
+    /**
+     * Installs the authentication hook directly.
+     *
+     * @param authPlugin the authentication hook
+     * @deprecated external plugins should register through
+     *         {@link com.github.games647.fastlogin.core.api.FastLoginProviderRegistry#register(AuthPlugin)}
+     *         instead, which reports whether the registration was accepted.
+     */
+    @Deprecated
     public void setAuthPluginHook(AuthPlugin<P> authPlugin) {
         this.authPlugin = authPlugin;
     }

@@ -22,6 +22,7 @@ import org.geysermc.floodgate.api.FloodgateApi;
 import org.geysermc.geyser.GeyserImpl;
 import org.slf4j.Logger;
 
+import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.bedrock.BedrockService;
 import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
 import com.github.games647.fastlogin.core.hooks.bedrock.GeyserService;
@@ -132,6 +133,12 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
         channelRegistry.register(MinecraftChannelIdentifier.create(getName(), ChangePremiumMessage.CHANGE_CHANNEL));
         channelRegistry.register(MinecraftChannelIdentifier.create(getName(), SuccessMessage.SUCCESS_CHANNEL));
         channelRegistry.register(MinecraftChannelIdentifier.create(getName(), DeletePremiumMessage.DELETE_CHANNEL));
+
+        // External auth plugins may register their hook until the startup
+        // window closes, shortly after enablement.
+        server.getScheduler().buildTask(this, FastLoginProviderRegistry::closeRegistration)
+                .delay(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .schedule();
 
         scheduleUpdateCheck();
     }
