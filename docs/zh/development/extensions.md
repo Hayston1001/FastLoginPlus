@@ -19,18 +19,27 @@
 
 ### 接入自己的认证插件
 
-后端在启用后 5 个 tick 才选择认证插件, 依赖它的插件可以在这个窗口内先注册钩子. 声明依赖并在 `onEnable` 中设置:
+通过 `FastLoginProviderRegistry` 注册钩子. 注册窗口从 FastLoginPlus 就绪起, 到它完成认证插件选择为止: 后端是启用后不久的内置提供者选择, 代理是启动窗口结束. 声明依赖并在 `onEnable` 中注册 (更早也可以: 早于 FastLoginPlus 启用的注册会被暂存, 核心就绪后自动生效):
 
 ```java
 // plugin.yml: depend: [FastLoginPlus]
-FastLoginBukkit flp = JavaPlugin.getPlugin(FastLoginBukkit.class);
-flp.getCore().setAuthPluginHook(new MyAuthHook(this));
+FastLoginProviderRegistry.RegistrationResult result =
+        FastLoginProviderRegistry.register(new MyAuthHook(this));
 ```
 
-窗口内只接受第一个钩子. 选择完成后入口关闭, 之后的调用只记录警告并忽略. 这个钩子优先于所有内置认证插件, 被跳过的插件会列在启动日志里.
+结果会明确告知发生了什么:
+
+| 结果 | 含义 |
+| --- | --- |
+| `ACCEPTED` | 钩子已安装, 优先于内置认证插件; 被跳过的插件列在启动日志里 |
+| `ALREADY_SET` | 已有注册或已选中的钩子; 本次调用没有改变任何东西 |
+| `TOO_LATE` | 提供者选择已经完成; 本次调用没有改变任何东西 |
+| `INVALID` | 传入的钩子为空 |
+
+只接受第一次注册; 之后的调用返回 `ALREADY_SET`, 永远不会替换已安装的钩子. 旧的 `FastLoginCore#setAuthPluginHook` 仍可用但已弃用: 它不返回结果, 请优先使用注册入口.
 
 {% hint style="warning" %}
-这不是已发布的 API. 请针对 FastLoginPlus 的 JAR 编译, 并固定你构建时使用的版本; 接口可能随版本变化. 你的插件被禁用或重载后, FLP 会停止认证, 直到服务器重启.
+这不是已发布的构件: 请针对 FastLoginPlus 的 JAR 编译, 并固定构建时使用的版本. 扩展接口遵循"只做加法"规则 (方法签名与既有语义不变, 结果值只增不改), 因此兼容性不依赖版本号检查. 你的插件被禁用或重载后, FLP 会停止认证, 直到服务器重启.
 {% endhint %}
 
 `AuthPlugin` 有三个必需方法:
@@ -49,7 +58,7 @@ flp.getCore().setAuthPluginHook(new MyAuthHook(this));
 
 Bedrock 的提前处理是另一套. 只有当钩子同时实现 `PreLoginAuthPlugin` 时, 代理的 Bedrock 路径才会启用; 那个接口额外提供按名字注册, 注册指纹和加入前的强制登录.
 
-代理侧没有对应的钩子. 在代理网络中, 每个维护自己账号库的后端服务器都要安装后端插件.
+钩子跟着账号库走. 装在后端的认证插件向该后端的 FastLoginPlus 注册; 代理原生的认证插件 (如 BungeeAuth) 向代理的 FastLoginPlus 注册, 那里的窗口在代理启动结束时关闭. 在每台服务器各自维护账号库的网络中, 给每台后端都安装后端插件.
 
 ## 协议变更
 

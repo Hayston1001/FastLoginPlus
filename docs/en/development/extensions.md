@@ -19,18 +19,27 @@ Custom management tools should use authorized operations and preserve account-ow
 
 ### Attaching your own auth plugin
 
-A backend picks its auth provider 5 ticks after it enables, which leaves a dependent plugin a window to register a hook before the built-in providers are considered. Declare the dependency and set the hook in `onEnable`:
+Register your hook through `FastLoginProviderRegistry`. Registration is accepted until FastLoginPlus finishes selecting its authentication provider: on a backend that is the built-in provider selection shortly after enable, on a proxy the end of the startup window. Declare the dependency and register from `onEnable` (a registration that arrives before FastLoginPlus is enabled is held and applied once its core exists):
 
 ```java
 // plugin.yml: depend: [FastLoginPlus]
-FastLoginBukkit flp = JavaPlugin.getPlugin(FastLoginBukkit.class);
-flp.getCore().setAuthPluginHook(new MyAuthHook(this));
+FastLoginProviderRegistry.RegistrationResult result =
+        FastLoginProviderRegistry.register(new MyAuthHook(this));
 ```
 
-Only the first hook set in that window is accepted. Once the provider is selected the slot is closed: later calls log a warning and are ignored. The hook takes precedence over the built-in providers, and the skipped ones are listed in the startup log.
+The result reports exactly what happened:
+
+| Result | Meaning |
+| --- | --- |
+| `ACCEPTED` | The hook is installed and takes precedence over the built-in providers; the skipped ones are listed in the startup log |
+| `ALREADY_SET` | A hook is already registered or selected; the call changed nothing |
+| `TOO_LATE` | Provider selection has finished; the call changed nothing |
+| `INVALID` | The hook was null |
+
+Only the first registration is accepted; later calls report `ALREADY_SET` and never replace an installed hook. The legacy `FastLoginCore#setAuthPluginHook` still works but is deprecated: it reports no result, so prefer the registry.
 
 {% hint style="warning" %}
-This is not a published API. Compile against the FastLoginPlus jar and pin the version you built against; the interface can change between releases. If your plugin is disabled or reloaded, FLP stops authenticating until the server restarts.
+This is not a published artifact: compile against the FastLoginPlus jar and pin the version you built against. The extension interfaces follow an additive-only rule (method signatures and existing semantics never change, result values are only added), so compatibility does not depend on a version check. If your plugin is disabled or reloaded, FLP stops authenticating until the server restarts.
 {% endhint %}
 
 `AuthPlugin` has three required methods:
@@ -49,7 +58,7 @@ The two login actions run on an asynchronous join task. Account queries can also
 
 Bedrock pre-join handling is separate. The proxy's Bedrock path only engages when the hook also implements `PreLoginAuthPlugin`, which adds name-based registration, a registration fingerprint and a pre-join force login.
 
-There is no proxy-side hook. On a network, install the backend plugin on each server that runs its own account store.
+The hook follows the account store. An auth plugin that lives on a backend server registers on that server's FastLoginPlus; a proxy-native auth plugin (like BungeeAuth) registers on the proxy's FastLoginPlus, where the window closes at the end of the proxy startup. On a network where each server keeps its own account store, install the backend plugin on each of them.
 
 ## Protocol changes
 
