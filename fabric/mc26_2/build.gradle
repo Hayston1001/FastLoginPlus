@@ -106,7 +106,9 @@ sourceSets.main.java.srcDir(generatedSources)
 tasks.named('compileJava') { dependsOn generateFabricSources }
 
 tasks.named('jar') {
-    archiveBaseName = 'FastLoginPlusFabric-26.2'
+    // The 26.2 in the classifier marks the Minecraft line this Fabric build targets.
+    archiveBaseName = 'FastLoginPlus'
+    archiveClassifier = 'fabric-26.2'
 }
 
 def fabricJar = tasks.named('jar', Jar)

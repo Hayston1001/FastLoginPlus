@@ -136,16 +136,17 @@ jobs:
 
           def prepare_upload(config, platform, tag, directory, notes):
               entry = config["platforms"][platform]
-              prefix = entry.get("jar_prefix", f"FastLoginPlus{platform}-")
-              candidates = list(directory.glob(f"{prefix}*.jar"))
-              pattern = rf"{re.escape(prefix)}{re.escape(tag.removeprefix('v'))}-[0-9a-f]{{7,40}}\.jar"
-              if len(candidates) != 1 or not re.fullmatch(pattern, candidates[0].name):
+              suffix = entry["jar_suffix"]
+              brand = "FastLoginPlus"
+              pattern = rf"{brand}-{re.escape(tag.removeprefix('v'))}-[0-9a-f]{{7,40}}-{re.escape(suffix)}\.jar"
+              candidates = [jar for jar in directory.glob(f"{brand}-*.jar") if re.fullmatch(pattern, jar.name)]
+              if len(candidates) != 1:
                   raise ValueError(f"Expected exactly one installable {platform} jar for {tag}")
               jar = candidates[0]
-              base = jar.name[len(prefix):-4]
-              # The Maven coordinate can only address "project slug + version number", so the
-              # platform suffix keeps the five per-platform uploads distinguishable.
-              version = f"{base}-{platform.lower()}"
+              # The file name is brand-version[-suffix].jar; its middle is exactly the Maven
+              # version (platform suffix included), so the coordinate mirrors the file name.
+              version = jar.name[len(brand) + 1:-4]
+              base = version[: -(len(suffix) + 1)]
               metadata = {
                   "project_id": config["project_id"],
                   "name": f"FastLoginPlus {entry.get('name', platform)} {base}",
@@ -162,7 +163,7 @@ jobs:
               }
               if "environment" in entry:
                   metadata["environment"] = entry["environment"]
-              return jar, metadata
+              return jar, metadata, base
 
           def existing_upload(versions, metadata, jar, legacy_number=None):
               numbers = {metadata["version_number"]}
@@ -235,8 +236,7 @@ jobs:
                           raise RuntimeError(f"Maven verify failed: HTTP {error.code} for {url}") from None
                   time.sleep(5)
 
-          def publish(metadata, jar, token):
-              legacy_number = metadata["version_number"].rsplit("-", 1)[0]
+          def publish(metadata, jar, token, legacy_number):
               query = urlencode({"loaders": json.dumps(metadata["loaders"]), "include_changelog": "false"})
               versions = request_json(f"/project/{quote(metadata['project_id'], safe='')}/version?{query}", token)
               existing = existing_upload(versions, metadata, jar, legacy_number)
@@ -254,9 +254,9 @@ jobs:
                   raise ValueError("Set the MODRINTH_TOKEN repository secret before enabling Modrinth publishing")
               config = json.loads((ROOT / ".github/modrinth.json").read_text(encoding="utf-8"))
               notes = (Path(os.environ["RUNNER_TEMP"]) / "release-notes.md").read_text(encoding="utf-8")
-              jar, metadata = prepare_upload(
+              jar, metadata, legacy = prepare_upload(
                   config, os.environ["PLATFORM"], os.environ["GITHUB_REF_NAME"], ROOT / "build/release", notes)
-              publish(metadata, jar, token)
+              publish(metadata, jar, token, legacy)
 
           if __name__ == "__main__":
               try:

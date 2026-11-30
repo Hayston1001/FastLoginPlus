@@ -153,8 +153,10 @@ subprojects {
         }
     }
     tasks.named('jar') {
-        archiveBaseName = project.name == 'craftapi' ? 'FastLoginPlusCraftAPI' :
-            "FastLoginPlus${project.name.capitalize()}"
+        // One brand for every module; the module identity lives in the classifier so a file
+        // name mirrors the Maven coordinate shape: FastLoginPlus-version-platform.jar.
+        archiveBaseName = 'FastLoginPlus'
+        archiveClassifier = project.name.toLowerCase()
         archiveVersion = "${project.version}-${rootProject.gitCommit.get()}"
         manifest {
             attributes('Multi-Release': 'true',
@@ -177,11 +179,11 @@ subprojects {
                 .collect { it.trim() }
                 .findAll { !it.isEmpty() }
         }
-        tasks.named('jar') { archiveClassifier = 'plain' }
+        tasks.named('jar') { archiveClassifier = "${project.name.toLowerCase()}-plain" }
         tasks.named('shadowJar') {
             archiveBaseName = tasks.named('jar').get().archiveBaseName.get()
             archiveVersion = "${project.version}-${rootProject.gitCommit.get()}"
-            archiveClassifier = ''
+            archiveClassifier = project.name.toLowerCase()
             manifest.attributes('Multi-Release': 'true',
                 'Implementation-Version': "${project.version}-${rootProject.gitCommit.get()}",
                 'Implementation-Title': archiveBaseName.get())

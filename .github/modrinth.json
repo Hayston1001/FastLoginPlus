@@ -24,16 +24,16 @@
     ]
   },
   "platforms": {
-    "Bukkit": { "loaders": ["bukkit", "paper", "spigot"], "game_versions": "bukkit" },
-    "Folia": { "loaders": ["folia"], "game_versions": "folia" },
-    "Bungee": { "loaders": ["bungeecord"], "game_versions": "proxy", "name": "BungeeCord" },
-    "Velocity": { "loaders": ["velocity"], "game_versions": "proxy" },
+    "Bukkit": { "loaders": ["bukkit", "paper", "spigot"], "game_versions": "bukkit", "jar_suffix": "bukkit" },
+    "Folia": { "loaders": ["folia"], "game_versions": "folia", "jar_suffix": "folia" },
+    "Bungee": { "loaders": ["bungeecord"], "game_versions": "proxy", "name": "BungeeCord", "jar_suffix": "bungee" },
+    "Velocity": { "loaders": ["velocity"], "game_versions": "proxy", "jar_suffix": "velocity" },
     "Fabric": {
       "loaders": ["fabric"],
       "game_versions": "fabric",
       "environment": "dedicated_server_only",
       "name": "Fabric 26.2",
-      "jar_prefix": "FastLoginPlusFabric-26.2-"
+      "jar_suffix": "fabric-26.2"
     }
   }
 }
