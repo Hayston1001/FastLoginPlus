@@ -2,6 +2,28 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.3.0
+
+> This update improves how third-party authentication plugins integrate, broadens compatibility with AuthMe and its forks, and unifies artifact names with the Modrinth dependency coordinates
+
+### Login and accounts
+
+- **AuthMe forks that bundle their own libraries now work**: some AuthMe forks move their internal dependencies into their own namespace, which used to look like missing components and made every premium login or registration fail; detection now follows the actual structure, so these forks complete the premium actions too
+- **Other AuthMe 6.x builds also hand auto-login to FLP**: the takeover used to require an exact AuthMe version; it now starts once the required components are present, and is skipped with a startup warning when one is missing
+- **A failed takeover restores the previous setting**: when writing or reading back fails, the configuration returns to its original value instead of staying half-changed
+- **Fixed startup notification when AuthMeVelocity is present**: Previously, the system indicated that FLP could not disable its auto-login feature—even though it had actually taken control of it. The message now accurately reflects which components have been taken over.
+
+### Extensions and integrations
+
+- **Third-party auth plugins have an explicit registration entry**: registration used to depend on guessing the startup window; it now returns a result, the first registration wins, later calls do not replace it, and the old setter is deprecated
+- **Proxy-side auth plugins can integrate too**: an auth plugin now registers with the FastLoginPlus running on the same server
+
+### Other
+
+- **Download file names carry the platform**: file names now follow `FastLoginPlus-version-platform.jar`
+- **Modrinth dependencies can be picked per platform**: version numbers now carry a platform suffix, so a build script can reference the FLP artifact it needs
+- **Clearer configuration comments**: the templates no longer tag every setting with a mode; only settings that behave differently in a specific scenario are marked, which is easier to read
+
 ## v1.2.0
 
 > This update broadens authentication-plugin support (see the [upstream repository](https://github.com/TuxCoding/FastLogin#supported-auth-plugins)) and fixes issues in the login flow, account management and Floodgate compatibility

@@ -23,7 +23,7 @@ FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Flood
 
 ### 新特色(来自 FastLoginPlus)
 
-* **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 兼容**: 自动检测 AuthMeReloaded 版本, 无需用户配置
+* **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 兼容**: 支持提供所需组件的 AuthMe 6.x 构建与分支, 无需用户配置
 * **[SkinsRestorer](https://github.com/SkinsRestorer/SkinsRestorer) 兼容**: 不再覆盖 SkinsRestorer 的自定义皮肤
 * **Folia 支持**: 独立模块, 使用 Folia 兼容的调度器
 * **Fabric 26.2 支持(初步)**: 已适配 Velocity + [Easyauth](https://github.com/NikitaCartes/EasyAuth) 3.4.x

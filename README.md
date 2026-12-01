@@ -23,7 +23,7 @@ FastLoginPlus can provide passwordless login for verified Java owners and suppor
 
 ### New features (from FastLoginPlus)
 
-* **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 compatibility**: Automatically detects the AuthMeReloaded version, with no user configuration required
+* **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 compatibility**: Works with AuthMe 6.x builds and forks that provide the required components, with no user configuration required
 * **[SkinsRestorer](https://github.com/SkinsRestorer/SkinsRestorer) compatibility**: No longer overrides SkinsRestorer's custom skins
 * **Folia support**: A dedicated module using Folia-compatible schedulers
 * **Fabric 26.2 support (initial)**: Velocity + [EasyAuth](https://github.com/NikitaCartes/EasyAuth) 3.4.x integration
