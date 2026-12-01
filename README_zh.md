@@ -38,6 +38,7 @@ FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Flood
 [![Report a problem](https://img.shields.io/badge/%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88-D97706?style=flat-square&logo=github&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/wei-hu-yu-pai-zhang/reporting)
 [![Contributing](https://img.shields.io/badge/%E5%8F%82%E4%B8%8E%E8%B4%A1%E7%8C%AE-2EA44F?style=flat-square&logo=github&logoColor=white)](https://github.com/Hayston1001/FastLoginPlus/blob/main/CONTRIBUTING_zh.md)
 [![Build from source](https://img.shields.io/badge/%E4%BB%8E%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA-0969DA?style=flat-square&logo=gradle&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/kai-fa-zhe-wen-dang/build)
+[![Custom auth plugin](https://img.shields.io/badge/%E8%87%AA%E5%AE%9A%E4%B9%89%E8%AE%A4%E8%AF%81%E6%8F%92%E4%BB%B6%E6%8E%A5%E5%85%A5-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/kai-fa-zhe-wen-dang/extensions)
 
 ## 星标历史
 

@@ -38,6 +38,7 @@ FastLoginPlus can provide passwordless login for verified Java owners and suppor
 [![Report a problem](https://img.shields.io/badge/Report%20a%20problem-D97706?style=flat-square&logo=github&logoColor=white)](https://hayston.gitbook.io/flp-wiki/operations-and-troubleshooting/reporting)
 [![Contributing](https://img.shields.io/badge/Contributing-2EA44F?style=flat-square&logo=github&logoColor=white)](https://github.com/Hayston1001/FastLoginPlus/blob/main/CONTRIBUTING.md)
 [![Build from source](https://img.shields.io/badge/Build%20from%20source-0969DA?style=flat-square&logo=gradle&logoColor=white)](https://hayston.gitbook.io/flp-wiki/developer-documentation/build)
+[![Custom auth plugin](https://img.shields.io/badge/Custom%20auth%20plugin-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/developer-documentation/extensions)
 
 ## Star history
 
