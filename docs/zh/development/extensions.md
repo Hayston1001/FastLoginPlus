@@ -38,7 +38,7 @@ FastLoginProviderRegistry.RegistrationResult result =
 
 只接受第一次注册; 之后的调用返回 `ALREADY_SET`, 永远不会替换已安装的钩子. 旧的 `FastLoginCore#setAuthPluginHook` 仍可用但已弃用: 它不返回结果, 请优先使用注册入口.
 
-接口包含在每个平台的 JAR 里. 要对着编译, 用 Modrinth 的 Maven 仓库, 按目标平台选坐标:
+接口包含在 Bukkit, Folia, BungeeCord 和 Velocity 的 JAR 里. Fabric 构建没有这些接口, 它直接对接 EasyAuth. 要对着编译, 用 Modrinth 的 Maven 仓库, 按目标平台选坐标:
 
 ```groovy
 repositories { maven { url = "https://api.modrinth.com/maven" } }

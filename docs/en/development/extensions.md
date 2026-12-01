@@ -38,7 +38,7 @@ The result reports exactly what happened:
 
 Only the first registration is accepted; later calls report `ALREADY_SET` and never replace an installed hook. The legacy `FastLoginCore#setAuthPluginHook` still works but is deprecated: it reports no result, so prefer the registry.
 
-The interfaces ship inside every platform jar. To compile against them, use the Modrinth Maven repository and pick the coordinate for your platform:
+The interfaces ship inside the Bukkit, Folia, BungeeCord and Velocity jars. The Fabric build has no such interfaces; it integrates EasyAuth directly. To compile against them, use the Modrinth Maven repository and pick the coordinate for your platform:
 
 ```groovy
 repositories { maven { url = "https://api.modrinth.com/maven" } }
