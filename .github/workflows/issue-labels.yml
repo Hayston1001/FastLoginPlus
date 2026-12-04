@@ -22,7 +22,7 @@ jobs:
             gh issue edit "$ISSUE_NUMBER" --add-label bug
           fi
       - name: Label platforms
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const body = context.payload.issue.body || '';
