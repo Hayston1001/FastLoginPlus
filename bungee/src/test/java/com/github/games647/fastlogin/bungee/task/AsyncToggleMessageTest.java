@@ -28,7 +28,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -48,6 +47,7 @@ class AsyncToggleMessageTest {
         when(core.getResolver()).thenReturn(resolver);
         when(core.isDebug()).thenReturn(false);
         when(core.getMessage("database-error")).thenReturn("database error");
+        when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
         when(storage.loadProfile("TestUser")).thenReturn(profile);
         when(profile.isOnlinemodePreferred()).thenReturn(false);
@@ -66,7 +66,8 @@ class AsyncToggleMessageTest {
         assertEquals("database error", BaseComponent.toPlainText(message.getValue()));
         verify(core, never()).getMessage("add-premium");
         verify(core, never()).getConfig();
-        verifyNoInteractions(plugin);
+        verify(plugin, never()).getProxy();
+        verify(plugin, never()).getScheduler();
     }
 
     @Test
@@ -81,6 +82,7 @@ class AsyncToggleMessageTest {
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
         when(core.getMessage("database-error")).thenReturn("database error");
+        when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
         when(storage.loadProfile("TestUser")).thenReturn(profile);
         when(profile.isExistingPlayer()).thenReturn(true);
@@ -100,7 +102,8 @@ class AsyncToggleMessageTest {
         assertEquals("database error", BaseComponent.toPlainText(message.getValue()));
         verify(core, never()).getMessage("remove-premium");
         verify(core, never()).getConfig();
-        verifyNoInteractions(plugin);
+        verify(plugin, never()).getProxy();
+        verify(plugin, never()).getScheduler();
     }
 
     @Test

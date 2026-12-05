@@ -16,7 +16,10 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.util.Calendar;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -254,6 +257,22 @@ public class SQLiteStorage extends SQLStorage {
     protected String getCreateTableStmt() {
         // SQLite has a different syntax for auto increment
         return CREATE_TABLE_STMT.replace("AUTO_INCREMENT", "AUTOINCREMENT");
+    }
+
+    @Override
+    protected Instant readLastLogin(ResultSet resultSet) throws SQLException {
+        // SQLite's CURRENT_TIMESTAMP writes UTC text without a timezone.
+        // sqlite-jdbc parses text in the JVM default zone unless a Calendar is
+        // supplied, which shifted the instant by the local offset (10:16 UTC
+        // was read as 02:16Z in UTC+8). Parse it explicitly as UTC.
+        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        java.sql.Timestamp timestamp = resultSet.getTimestamp("LastLogin", utc);
+        return timestamp == null ? Instant.EPOCH : timestamp.toInstant();
+    }
+
+    @Override
+    public String getDatabaseType() {
+        return "SQLite";
     }
 
     private static String replacePathVariables(Path dataFolder, String input) {

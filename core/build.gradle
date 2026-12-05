@@ -20,6 +20,8 @@ dependencies {
     api libs.slf4j.jdk14
     api libs.bungeecord.config
     api libs.snakeyaml
+    // Web panel language packs are merged as JSON at startup.
+    api libs.gson
     compileOnly libs.sqlite.driver
     testImplementation libs.sqlite.driver
 }

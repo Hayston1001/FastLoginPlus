@@ -258,6 +258,15 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         skinsRestorerCompat = new SkinsRestorerCompat(this);
 
         scheduleUpdateCheck();
+
+        // The Folia module does not package or start the web panel. The premium
+        // toggle listeners it needs are not region-thread safe. Do not stay
+        // silent though: tell admins the web.* config keys have no effect here.
+        if (core != null && core.getConfig() != null
+                && core.getConfig().getBoolean("web.enabled", false)) {
+            logger.warn("web.enabled=true has no effect on Folia - the web "
+                    + "management panel is not available on this platform yet");
+        }
     }
 
     private void registerCommands() {

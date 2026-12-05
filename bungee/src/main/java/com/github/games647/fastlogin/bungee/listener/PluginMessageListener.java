@@ -23,6 +23,7 @@ import com.github.games647.fastlogin.core.message.ToggleFeedbackMessage;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteStreams;
 
@@ -142,7 +143,9 @@ public class PluginMessageListener implements Listener {
 
             String playerName = deleteMessage.getPlayerName();
             boolean isSourceInvoker = deleteMessage.isSourceInvoker();
-            plugin.getScheduler().runAsync(() -> core.getStorage().withNameLock(playerName, () -> {
+            plugin.getScheduler().runAsync(() -> {
+                try {
+                    core.getStorage().withNameLock(playerName, () -> {
                 StoredProfile profile = core.getStorage().loadProfile(playerName);
                 if (profile == null) {
                     // null only on SQL exception (connection down / lock timeout) — do not
@@ -172,7 +175,12 @@ public class PluginMessageListener implements Listener {
                         sendDeleteFeedback(forPlayer, isSourceInvoker, "delete-fail");
                     }
                 }
-            }));
+                    });
+                } catch (StorageUnavailableException ex) {
+                    plugin.getLog().error("Failed to delete profile {}", playerName, ex);
+                    sendDeleteFeedback(forPlayer, isSourceInvoker, "database-error");
+                }
+            });
         }
     }
 

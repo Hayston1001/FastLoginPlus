@@ -1,0 +1,16 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+
+// Javalin 7 and Jetty 12 require Java 17. Platform entry points gate panel startup.
+ext.javaFloor = 17
+
+dependencies {
+    implementation project(':core')
+    implementation libs.javalin
+    implementation libs.jackson.databind
+    implementation libs.jackson.jsr310
+    implementation libs.jackson.jdk8
+}
