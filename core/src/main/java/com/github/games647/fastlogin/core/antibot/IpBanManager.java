@@ -20,8 +20,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class IpBanManager {
 
+    /** Source recorded for bans created by the anti-bot rate limit. */
+    public static final String SOURCE_AUTO = "auto";
+
+    /** Source recorded for bans created through the management panel. */
+    public static final String SOURCE_PANEL = "panel";
+
+    /** Reason recorded for bans created by the anti-bot rate limit. */
+    public static final String AUTO_BAN_REASON = "rate-limit";
+
     private final Ticker ticker;
-    private final ConcurrentHashMap<InetAddress, Long> bans;
+    private final ConcurrentHashMap<InetAddress, BanEntry> bans;
 
     // Hard ceiling on active bans - auto-bans happen on top of the admin
     // endpoint, so a table flood must be bounded
@@ -33,12 +42,31 @@ public class IpBanManager {
     }
 
     /**
-     * Ban an IP address for the specified duration.
+     * Ban an IP address on behalf of the anti-bot rate limit.
      *
      * @param address    the IP to ban
      * @param durationMs ban duration in milliseconds
+     * @return true if the ban was recorded, false if the table is full
      */
-    public void ban(InetAddress address, long durationMs) {
+    public boolean ban(InetAddress address, long durationMs) {
+        return ban(address, durationMs, SOURCE_AUTO, AUTO_BAN_REASON);
+    }
+
+    /**
+     * Ban an IP address for the specified duration, recording who issued the
+     * ban and why.
+     *
+     * <p>An existing entry is replaced (the new duration and metadata win),
+     * which is how re-bans have always extended a ban.</p>
+     *
+     * @param address    the IP to ban
+     * @param durationMs ban duration in milliseconds
+     * @param source     who issued the ban (see {@link #SOURCE_AUTO}/{@link #SOURCE_PANEL})
+     * @param reason     human-readable reason, may be empty
+     * @return true if the ban was recorded, false if the table is full and the
+     *         address is not already banned
+     */
+    public boolean ban(InetAddress address, long durationMs, String source, String reason) {
         long nowMs = ticker.read() / 1_000_000;
         if (bans.size() >= MAX_BANS && !bans.containsKey(address)) {
             // try to free expired entries first; if the table is still full,
@@ -46,10 +74,12 @@ public class IpBanManager {
             // attacker IP forever
             cleanup();
             if (bans.size() >= MAX_BANS) {
-                return;
+                return false;
             }
         }
-        bans.put(address, nowMs + durationMs);
+        bans.put(address, new BanEntry(nowMs + durationMs,
+                source == null ? "" : source, reason == null ? "" : reason));
+        return true;
     }
 
     /**
@@ -59,15 +89,15 @@ public class IpBanManager {
      * @return true if banned and not yet expired
      */
     public boolean isBanned(InetAddress address) {
-        Long unbanTime = bans.get(address);
-        if (unbanTime == null) {
+        BanEntry entry = bans.get(address);
+        if (entry == null) {
             return false;
         }
 
         long nowMs = ticker.read() / 1_000_000;
-        if (nowMs >= unbanTime) {
-            // expired — remove and return not banned
-            bans.remove(address, unbanTime);
+        if (nowMs >= entry.unbanTimeMs) {
+            // expired - remove and return not banned
+            bans.remove(address, entry);
             return false;
         }
 
@@ -79,10 +109,10 @@ public class IpBanManager {
      */
     public void cleanup() {
         long nowMs = ticker.read() / 1_000_000;
-        Iterator<Map.Entry<InetAddress, Long>> it = bans.entrySet().iterator();
+        Iterator<Map.Entry<InetAddress, BanEntry>> it = bans.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<InetAddress, Long> entry = it.next();
-            if (nowMs >= entry.getValue()) {
+            Map.Entry<InetAddress, BanEntry> entry = it.next();
+            if (nowMs >= entry.getValue().unbanTimeMs) {
                 it.remove();
             }
         }
@@ -109,12 +139,13 @@ public class IpBanManager {
     }
 
     /**
-     * Get a list of currently banned IP addresses and how long each ban
-     * is still going to last.
+     * Get a list of currently banned IP addresses with their metadata and how
+     * long each ban is still going to last.
      *
      * <p>Expired entries are cleaned up lazily during this call.</p>
      *
-     * @return a list of maps containing "ip" and "remainingMs" keys
+     * @return a list of maps containing "ip", "remainingMs", "expiresAtMs",
+     *         "source" and "reason" keys
      */
     public java.util.List<java.util.Map<String, Object>> getBannedIps() {
         cleanup();
@@ -122,13 +153,38 @@ public class IpBanManager {
         java.util.List<java.util.Map<String, Object>> result = new java.util.ArrayList<>();
         long nowMs = ticker.read() / 1_000_000;
 
-        for (java.util.Map.Entry<InetAddress, Long> entry : bans.entrySet()) {
+        for (java.util.Map.Entry<InetAddress, BanEntry> entry : bans.entrySet()) {
+            BanEntry ban = entry.getValue();
+            long remainingMs = ban.unbanTimeMs - nowMs;
             java.util.Map<String, Object> banInfo = new java.util.HashMap<>();
             banInfo.put("ip", entry.getKey().getHostAddress());
-            banInfo.put("remainingMs", entry.getValue() - nowMs);
+            banInfo.put("remainingMs", remainingMs);
+            // Wall-clock estimate for display only; expiry is enforced on the
+            // shared monotonic ticker, so a clock adjustment does not extend
+            // or shorten an actual ban.
+            banInfo.put("expiresAtMs", System.currentTimeMillis() + remainingMs);
+            banInfo.put("source", ban.source);
+            banInfo.put("reason", ban.reason);
             result.add(banInfo);
         }
 
         return result;
+    }
+
+    /**
+     * A single ban record: when the ban expires (on the shared monotonic
+     * ticker) plus who issued it and why.
+     */
+    private static final class BanEntry {
+
+        private final long unbanTimeMs;
+        private final String source;
+        private final String reason;
+
+        BanEntry(long unbanTimeMs, String source, String reason) {
+            this.unbanTimeMs = unbanTimeMs;
+            this.source = source;
+            this.reason = reason;
+        }
     }
 }

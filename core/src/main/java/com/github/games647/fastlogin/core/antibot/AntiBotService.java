@@ -152,6 +152,15 @@ public class AntiBotService {
     }
 
     /**
+     * Get the trusted address set that bypasses all checks, including bans.
+     *
+     * @return the trusted IP set
+     */
+    public TrustedIpSet getTrustedIpSet() {
+        return trustedIpSet;
+    }
+
+    /**
      * Get the per-IP rate limiter.
      *
      * @return the per-IP rate limiter

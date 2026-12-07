@@ -18,6 +18,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
@@ -684,6 +685,73 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             sb.append(String.format("%02x", b));
         }
         return sb.toString();
+    }
+
+    /**
+     * Generate a new web panel token and persist it to config.yml atomically.
+     *
+     * <p>Only the {@code web.token} line is rewritten, so the template
+     * comments and key order survive untouched. The new value is written to a
+     * temporary file and moved over config.yml; on any failure nothing is
+     * replaced and the old token stays valid on disk. The caller owns the
+     * in-memory swap and must apply it only after this method returns.</p>
+     *
+     * @return the new token
+     * @throws IOException when the new value cannot be persisted
+     */
+    public String rotateWebToken() throws IOException {
+        String newToken = generateRandomToken();
+        Path configFile = plugin.getPluginFolder().resolve("config.yml");
+        String content = new String(Files.readAllBytes(configFile), StandardCharsets.UTF_8);
+
+        String[] lines = content.split("(?<=\\n)", -1);
+        boolean inWebSection = false;
+        boolean replaced = false;
+        StringBuilder out = new StringBuilder(content.length() + 32);
+        for (String line : lines) {
+            String body = line;
+            String terminator = "";
+            if (body.endsWith("\r\n")) {
+                terminator = "\r\n";
+                body = body.substring(0, body.length() - 2);
+            } else if (body.endsWith("\n")) {
+                terminator = "\n";
+                body = body.substring(0, body.length() - 1);
+            }
+            String trimmed = body.trim();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                if (!Character.isWhitespace(body.charAt(0)) && trimmed.indexOf(':') > 0) {
+                    // a top-level key starts a new section
+                    inWebSection = trimmed.startsWith("web:");
+                } else if (inWebSection && trimmed.startsWith("token:") && !replaced) {
+                    String indent = body.substring(0, body.length() - body.trim().length());
+                    out.append(indent).append("token: '").append(newToken).append('\'')
+                            .append(terminator);
+                    replaced = true;
+                    continue;
+                }
+            }
+            out.append(line);
+        }
+        if (!replaced) {
+            throw new IOException("web.token line not found in config.yml");
+        }
+
+        Path tmpFile = configFile.resolveSibling("config.yml.tmp");
+        Files.write(tmpFile, out.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            Files.move(tmpFile, configFile,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ioEx) {
+            try {
+                Files.deleteIfExists(tmpFile);
+            } catch (IOException ignored) {
+                // best effort - the move failure is what gets reported
+            }
+            throw ioEx;
+        }
+        config.set("web.token", newToken);
+        return newToken;
     }
 
     /**
