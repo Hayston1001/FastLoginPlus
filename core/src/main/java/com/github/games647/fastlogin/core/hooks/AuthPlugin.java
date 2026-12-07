@@ -6,6 +6,8 @@
  */
 package com.github.games647.fastlogin.core.hooks;
 
+import java.util.UUID;
+
 /**
  * Represents a supporting authentication plugin in BungeeCord and Bukkit/Spigot/... servers
  *
@@ -13,6 +15,17 @@ package com.github.games647.fastlogin.core.hooks;
  *           for BungeeCord
  */
 public interface AuthPlugin<P> {
+
+    /**
+     * The UUID that owns this local premium account, if the integration stores one.
+     *
+     * @param playerName the local account name
+     * @return the stored owner, or null when no owner is recorded
+     * @throws Exception when the owner cannot be read
+     */
+    default UUID getPremiumOwner(String playerName) throws Exception {
+        return null;
+    }
 
     String ALREADY_AUTHENTICATED = "Player {} is already authenticated. Cancelling force login.";
 

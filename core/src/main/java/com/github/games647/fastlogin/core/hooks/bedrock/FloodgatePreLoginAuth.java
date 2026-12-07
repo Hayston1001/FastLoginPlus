@@ -7,6 +7,7 @@ package com.github.games647.fastlogin.core.hooks.bedrock;
 
 import com.github.games647.craftapi.model.Profile;
 import com.github.games647.craftapi.resolver.RateLimitException;
+import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.hooks.PreLoginAuthPlugin;
 import com.github.games647.fastlogin.core.hooks.PreLoginAuthPlugin.Registration;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
@@ -75,6 +76,19 @@ public class FloodgatePreLoginAuth {
      * @return what happened; never null
      */
     public Outcome handle(String username, BedrockSession session, PreLoginAuthPlugin auth) {
+        return handle(username, session, auth, null);
+    }
+
+    /**
+     * Applies Bedrock policy with a linked Java UUID from the trusted connection, when available.
+     *
+     * @param username the name the backend will see
+     * @param session the trusted Bedrock facts and policy
+     * @param auth the backend pre-login bridge
+     * @param linkedUuid the UUID bound to the signed linked connection, otherwise null
+     * @return what happened
+     */
+    public Outcome handle(String username, BedrockSession session, PreLoginAuthPlugin auth, UUID linkedUuid) {
         if (!auth.isPreLoginForceLoginSupported()) {
             // Do not create an account we cannot log in to. Declaration owners must still suppress
             // alternative auto-auth; only no-declaration compatibility callers may use a legacy path.
@@ -122,6 +136,10 @@ public class FloodgatePreLoginAuth {
                 return Outcome.NO_AUTO_LOGIN;
             }
 
+            Outcome conflict = checkLinkedOwner(username, auth, linked ? linkedUuid : null);
+            if (conflict != null) {
+                return conflict;
+            }
             if (!auth.forceLoginFromProxy(username)) {
                 core.getPlugin().getLog().warn(
                         "AuthMe did not accept the backend pre-join force login for existing "
@@ -167,7 +185,16 @@ public class FloodgatePreLoginAuth {
             return Outcome.REGISTRATION_FAILED;
         }
 
-        Registration registration = created ? captureRegistration(username, auth) : null;
+        boolean bindLinked = linked && linkedUuid != null && auth.supportsLinkedRegistration();
+        Registration registration = created ? captureRegistration(username, auth, bindLinked, generatedPassword) : null;
+        if (created && bindLinked) {
+            Registration bound = auth.bindLinkedRegistration(registration, generatedPassword, linkedUuid);
+            if (bound == null) {
+                core.getPlugin().getLog().warn("Could not bind the new Floodgate registration for {}", username);
+                return cleanupFailedRegistration(username, registration, auth);
+            }
+            registration = bound;
+        }
         if (!created) {
             // registerPlayer also reports false in a race where the row appeared
             // between our check and the insert. Only a still-absent row is a
@@ -177,6 +204,10 @@ public class FloodgatePreLoginAuth {
                         "AuthMe did not create an account for Bedrock player {}; "
                                 + "keeping the existing login flow", username);
                 return Outcome.REGISTRATION_FAILED;
+            }
+            Outcome conflict = checkLinkedOwner(username, auth, linked ? linkedUuid : null);
+            if (conflict != null) {
+                return conflict;
             }
         }
 
@@ -195,9 +226,25 @@ public class FloodgatePreLoginAuth {
         return created ? Outcome.REGISTERED_AND_LOGIN_REQUESTED : Outcome.LOGIN_REQUESTED;
     }
 
-    private Registration captureRegistration(String username, PreLoginAuthPlugin auth) {
+    private Outcome checkLinkedOwner(String username, PreLoginAuthPlugin auth, UUID linkedUuid) {
+        if (linkedUuid == null || !(auth instanceof AuthPlugin)) {
+            return null;
+        }
         try {
-            Registration registration = auth.captureRegistration(username);
+            UUID owner = ((AuthPlugin<?>) auth).getPremiumOwner(username);
+            return owner == null || owner.equals(linkedUuid) ? null : Outcome.NAME_CONFLICT;
+        } catch (Exception readError) {
+            core.getPlugin().getLog().warn("Could not read the owner for linked Floodgate player {} (errorType={})",
+                    username, readError.getClass().getSimpleName());
+            return Outcome.ACCOUNT_READ_FAILED;
+        }
+    }
+
+    private Registration captureRegistration(String username, PreLoginAuthPlugin auth, boolean bindLinked,
+                                             String password) {
+        try {
+            Registration registration = bindLinked ? auth.captureLinkedRegistration(username, password)
+                    : auth.captureRegistration(username);
             if (registration != null
                     && username.toLowerCase(Locale.ROOT).equals(registration.getPlayerName())) {
                 return registration;

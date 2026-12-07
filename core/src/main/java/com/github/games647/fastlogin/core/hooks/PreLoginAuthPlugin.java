@@ -48,6 +48,14 @@ public interface PreLoginAuthPlugin {
             return playerName;
         }
 
+        public UUID getPremiumUuid() {
+            return premiumUuid;
+        }
+
+        public Registration withPremiumUuid(UUID owner) {
+            return new Registration(playerName, passwordHash, passwordSalt, uuid, registrationDate, owner, lastLogin);
+        }
+
         public boolean matches(Registration other) {
             return other != null && playerName.equals(other.playerName)
                     && passwordHash.equals(other.passwordHash)
@@ -91,6 +99,38 @@ public interface PreLoginAuthPlugin {
      * @return an immutable fingerprint, or null when capture is unavailable or failed
      */
     Registration captureRegistration(String playerName);
+
+    /**
+     * Whether this integration can bind a freshly created linked registration.
+     *
+     * @return true when the integration can record the linked owner
+     */
+    default boolean supportsLinkedRegistration() {
+        return false;
+    }
+
+    /**
+     * Captures a linked registration only when its password matches this attempt.
+     *
+     * @param playerName the freshly registered name
+     * @param password the generated password for the row
+     * @return the verified fingerprint, or null when unavailable or conflicting
+     */
+    default Registration captureLinkedRegistration(String playerName, String password) {
+        return null;
+    }
+
+    /**
+     * Binds a registration created by this attempt to its trusted Floodgate link.
+     *
+     * @param registration the newly created row's fingerprint
+     * @param password the generated password for that row
+     * @param linkedUuid the verified Floodgate connection's linked Java UUID
+     * @return the fingerprint for rollback after a successful write, or null on failure
+     */
+    default Registration bindLinkedRegistration(Registration registration, String password, UUID linkedUuid) {
+        return null;
+    }
 
     /**
      * Synchronously deletes only a row matching the captured registration fingerprint.
