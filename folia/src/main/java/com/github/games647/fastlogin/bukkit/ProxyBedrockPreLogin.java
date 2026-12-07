@@ -104,7 +104,8 @@ public final class ProxyBedrockPreLogin {
         } else if (plugin.isServerFullyStarted()) {
             decision.outcome = new FloodgatePreLoginAuth(plugin.getCore()).handle(name,
                     new BedrockSession(claim.isLinked(), claim.getAutoLogin(), claim.getAutoRegister(),
-                            claim.getAllowConflict()), (PreLoginAuthPlugin) hook);
+                             claim.getAllowConflict()), (PreLoginAuthPlugin) hook,
+                    claim.isLinked() ? decision.uuid : null);
             debug("Proxy Bedrock pre-login for {}: {}", name, decision.outcome);
         }
     }

@@ -1081,7 +1081,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             com.github.games647.fastlogin.core.hooks.AuthPlugin<Player> authPlugin = core.getAuthPluginHook();
             account = authPlugin == null
                     ? com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState.NONE
-                    : authPlugin.inspectAccount(playerName);
+                    : com.github.games647.fastlogin.core.shared.LoginMethodDecider.inspectAccount(
+                            authPlugin, playerName, verified ? verifiedPremiumUuid : null);
         } catch (Exception readError) {
             account = com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState.READ_FAILURE;
             logger.warn("Could not read the account state of {}; keeping the password lock",

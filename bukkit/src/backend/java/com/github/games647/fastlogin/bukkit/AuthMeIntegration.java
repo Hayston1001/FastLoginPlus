@@ -94,7 +94,8 @@ final class AuthMeIntegration {
         // A verified identity alone does not authorize conversion of a local password account.
         LoginMethodDecider.Outcome decision;
         try {
-            decision = LoginMethodDecider.decide(true, accounts.inspectAccount(name),
+            decision = LoginMethodDecider.decide(true, LoginMethodDecider.inspectAccount(
+                            plugin.getCore().getAuthPluginHook(), name, session.getUuid()),
                     LoginMethodDecider.standaloneConsent(session),
                     true, plugin.getConfig().getBoolean("auto-register-unknown"));
         } catch (Exception unavailable) {
