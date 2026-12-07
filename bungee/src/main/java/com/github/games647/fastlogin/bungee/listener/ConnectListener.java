@@ -311,14 +311,18 @@ public class ConnectListener implements Listener {
     }
 
     private void attachBedrockClaim(PendingConnection connection) {
+        if (connection.isOnlineMode()) {
+            return;
+        }
         org.geysermc.floodgate.api.player.FloodgatePlayer player =
                 plugin.getFloodgateService().getBedrockPlayer(connection.getUniqueId());
         if (player == null) {
             return;
         }
-        BedrockSession policy = BedrockSession.fromConfig(plugin.getCore().getConfig(),
-                player.getLinkedPlayer() != null);
-        BedrockClaim claim = new BedrockClaim(connection.getName(), connection.getUniqueId(), policy.isLinked(),
+        boolean linked = player.getLinkedPlayer() != null;
+        BedrockSession policy = BedrockSession.fromConfig(plugin.getCore().getConfig(), linked);
+        BedrockClaim claim = new BedrockClaim(linked ? player.getCorrectUsername() : connection.getName(),
+                linked ? player.getCorrectUniqueId() : connection.getUniqueId(), linked,
                 policy.getAutoLogin(), policy.getAutoRegister(), policy.getAllowConflict(),
                 System.currentTimeMillis(), UUID.randomUUID());
         java.util.function.Consumer<Throwable> failure = error -> plugin.getLog().warn(
