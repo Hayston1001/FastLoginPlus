@@ -59,6 +59,8 @@ class BedrockForwardingTest {
         verify(player, never()).setGameProfileProperties(anyList());
         FloodgatePlayer bedrock = mock(FloodgatePlayer.class);
         when(bedrock.getLinkedPlayer()).thenAnswer(call -> mock(call.getMethod().getReturnType()));
+        when(bedrock.getCorrectUsername()).thenReturn("Bedrock");
+        when(bedrock.getCorrectUniqueId()).thenReturn(uuid);
         when(floodgate.getBedrockPlayer(uuid)).thenReturn(bedrock);
         listener.refreshBedrockClaim(event);
         listener.refreshBedrockClaim(event);

@@ -202,6 +202,38 @@ class JoinManagementTest {
         verify(storage, never()).saveQuietly(any());
     }
 
+    @Test
+    void legacyLinkedRowWithoutConsentOrUuidRequestsMojangVerification() {
+        StoredProfile profile = existingRow(null, false, false);
+        profile.setFloodgate(FloodgateState.LINKED);
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+
+        TestJoinManagement mgmt = createManagement();
+        mgmt.onLogin("TestUser", new TestSource());
+
+        assertEquals(1, mgmt.premiumRequests);
+        assertEquals(0, mgmt.crackedSessions);
+        assertFalse(profile.isOnlinemodePreferred());
+        assertNull(profile.getId());
+        verify(storage, never()).saveQuietly(any());
+    }
+
+    @Test
+    void previousFailedAttemptCannotDisableVerificationForLinkedName() {
+        StoredProfile profile = existingRow(null, false, true);
+        profile.setFloodgate(FloodgateState.LINKED);
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(core.getDefiniteFailures("TestUser")).thenReturn(1);
+        when(config.get("secondAttemptCracked")).thenReturn(true);
+
+        TestJoinManagement mgmt = createManagement();
+        mgmt.onLogin("TestUser", new TestSource());
+
+        assertEquals(1, mgmt.premiumRequests);
+        assertEquals(0, mgmt.crackedSessions);
+        verify(storage, never()).saveQuietly(any());
+    }
+
     // ---- fallback for names without a row ----
 
     @Test

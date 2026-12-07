@@ -105,6 +105,42 @@ class ProxyBedrockPreLoginTest {
     }
 
     @Test
+    void onlyFreshLinkedRegistrationIsBoundToTheConnectionUuid() throws Exception {
+        Registration created = new Registration(NAME, "hash", null, uuid, 1234L, null, 0L);
+        when(auth.supportsLinkedRegistration()).thenReturn(true);
+        when(auth.isRegistered(NAME)).thenReturn(false, true);
+        when(auth.getPremiumOwner(NAME)).thenReturn(uuid);
+        when(auth.captureLinkedRegistration(eq(NAME), anyString())).thenReturn(created);
+        when(auth.bindLinkedRegistration(eq(created), anyString(), eq(uuid))).thenReturn(created.withPremiumUuid(uuid));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            configure(new Profile(new BedrockClaim(NAME, uuid, true, "true", "true", "false",
+                    System.currentTimeMillis(), UUID.randomUUID()).encode(proxy)));
+        }
+
+        org.mockito.InOrder order = inOrder(auth);
+        order.verify(auth).registerPlayer(eq(NAME), anyString());
+        order.verify(auth).captureLinkedRegistration(eq(NAME), anyString());
+        order.verify(auth).bindLinkedRegistration(eq(created), anyString(), eq(uuid));
+        order.verify(auth).forceLoginFromProxy(NAME);
+        order.verify(auth).getPremiumOwner(NAME);
+        order.verify(auth).forceLoginFromProxy(NAME);
+        verify(auth, times(1)).bindLinkedRegistration(any(), anyString(), any());
+    }
+
+    @Test
+    void signedLinkedReconnectDoesNotReplaceAnExistingPremiumOwner() throws Exception {
+        when(auth.isRegistered(NAME)).thenReturn(true);
+        when(auth.getPremiumOwner(NAME)).thenReturn(UUID.randomUUID());
+        configure(new Profile(new BedrockClaim(NAME, uuid, true, "true", "true", "false",
+                System.currentTimeMillis(), UUID.randomUUID()).encode(proxy)));
+
+        verify(auth, never()).registerPlayer(anyString(), anyString());
+        verify(auth, never()).bindLinkedRegistration(any(), anyString(), any());
+        verify(auth, never()).forceLoginFromProxy(anyString());
+    }
+
+    @Test
     void javaOldProxyAndForgedClaimsNeverCallAuthMe() throws Exception {
         Profile java = new Profile();
         bridge.capture(NAME, uuid, java);

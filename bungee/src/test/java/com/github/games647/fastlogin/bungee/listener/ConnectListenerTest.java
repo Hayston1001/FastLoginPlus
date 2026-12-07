@@ -56,6 +56,8 @@ class ConnectListenerTest {
             org.geysermc.floodgate.api.player.FloodgatePlayer bedrock =
                     mock(org.geysermc.floodgate.api.player.FloodgatePlayer.class);
             when(bedrock.getLinkedPlayer()).thenAnswer(call -> mock(call.getMethod().getReturnType()));
+            when(bedrock.getCorrectUsername()).thenReturn("Bedrock");
+            when(bedrock.getCorrectUniqueId()).thenReturn(uuid);
             InitialHandler connection = mock(InitialHandler.class);
             when(connection.getUniqueId()).thenReturn(uuid);
             when(connection.getName()).thenReturn("Bedrock");

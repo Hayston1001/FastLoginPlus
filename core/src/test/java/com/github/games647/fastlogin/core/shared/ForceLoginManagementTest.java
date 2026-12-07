@@ -58,6 +58,7 @@ class ForceLoginManagementTest {
                 assertFalse(management.premiumHandlingAllowed);
                 assertEquals(0, management.ackCount);
                 if (account == LoginMethodDecider.AccountState.PREMIUM_OWNED
+                        || account == LoginMethodDecider.AccountState.OWNER_MISMATCH
                         || autoLogin && account == LoginMethodDecider.AccountState.PASSWORD_ACCOUNT
                         && consent == IdentityClaim.Consent.YES) {
                     assertEquals("ownership-conflict", management.denied);
@@ -164,6 +165,54 @@ class ForceLoginManagementTest {
         assertFalse(profile.isOnlinemodePreferred(), "the observation write never flips the consent");
         assertEquals(premiumUuid, profile.getId());
         verify(storage).saveQuietly(profile);
+    }
+
+    @Test
+    void linkedBedrockReconnectDoesNotEraseAJavaUuid() {
+        UUID premiumUuid = UUID.randomUUID();
+        StoredProfile profile = new StoredProfile(premiumUuid, "TestUser", true, FloodgateState.LINKED, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setBedrockVerified(true);
+
+        createManagement(session, true).run();
+
+        assertEquals(premiumUuid, profile.getId());
+        assertTrue(profile.isOnlinemodePreferred());
+        verify(storage).saveQuietly(profile);
+        verify(core, never()).resetVerificationState(anyString());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "false, false, false, false", // Unverified: the local placeholder cannot be opened.
+        "true, false, false, false",  // Mojang verified a different owner.
+        "true, true, false, false",   // Legacy row: a password account has no recorded consent.
+        "true, true, true, true"      // Only the verified linked owner authenticates.
+    })
+    void linkedAccountRequiresMatchingVerifiedOwner(boolean verified, boolean matching, boolean bound, boolean login)
+            throws Exception {
+        UUID owner = UUID.randomUUID();
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.LINKED, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setFacts(new IdentityClaim.Facts(false, false, IdentityClaim.Consent.NO, true, true, false));
+        session.setUuid(matching ? owner : UUID.randomUUID());
+        when(core.getAuthPluginHook()).thenReturn(authPlugin);
+        when(core.getMessage("ownership-conflict")).thenReturn("ownership-conflict");
+        when(authPlugin.inspectAccount("TestUser")).thenReturn(bound || !matching
+                ? LoginMethodDecider.AccountState.PREMIUM_OWNED : LoginMethodDecider.AccountState.PASSWORD_ACCOUNT);
+        when(authPlugin.getPremiumOwner("TestUser")).thenReturn(owner);
+        when(authPlugin.forceLogin(any())).thenReturn(true);
+
+        TestForceLoginManagement management = createManagement(session, verified);
+        management.run();
+
+        assertEquals(login, management.premiumHandlingAllowed);
+        assertEquals(login ? 1 : 0, management.ackCount);
+        assertEquals(login, profile.isOnlinemodePreferred());
+        assertEquals(login ? owner : null, profile.getId());
+        assertEquals(!matching ? "ownership-conflict" : null, management.denied);
+        verify(authPlugin, org.mockito.Mockito.times(login ? 1 : 0)).forceLogin(any());
+        verify(authPlugin, never()).forceRegister(any(), anyString());
     }
 
     // ---- backend with AuthMe 6.0 bypass (forceLogin returns false) ----

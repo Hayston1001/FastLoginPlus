@@ -99,6 +99,52 @@ class AuthMeRegistrationCleanupTest {
         assertSafeLogs(registration);
     }
 
+    @Test
+    void linkedBindingOnlyStampsTheCapturedAccount() throws Exception {
+        UUID owner = UUID.randomUUID();
+        Registration registration = capture();
+
+        assertNull(integrator.bindLinkedRegistration(registration, owner, () -> false));
+        assertNull(source.row.getPremiumUuid());
+        Registration bound = integrator.bindLinkedRegistration(registration, owner, () -> true);
+        assertNotNull(bound);
+        assertEquals(owner, integrator.getPremiumOwner(NAME));
+        assertFalse(integrator.deleteRegistration(registration));
+        assertTrue(integrator.deleteRegistration(bound));
+    }
+
+    @Test
+    void linkedBindingPreservesAReplacementAndRestoresTheCacheOnWriteFailure() {
+        UUID owner = UUID.randomUUID();
+        Registration registration = capture();
+        source.failOwnerUpdate = true;
+        assertNull(integrator.bindLinkedRegistration(registration, owner, () -> true));
+        assertTrue(registration.matches(capture()));
+
+        source.failOwnerUpdate = false;
+        source.row = new Row();
+        assertNull(integrator.bindLinkedRegistration(registration, owner, () -> true));
+        assertNull(source.row.getPremiumUuid());
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void freshlyRegisteredLinkIgnoresAuthMeCachedAbsence() {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class);
+        FastLoginCore core = mock(FastLoginCore.class);
+        when(plugin.getCore()).thenReturn(core);
+        when(core.getConfig()).thenReturn(new Configuration());
+        when(plugin.getAuthMePremiumIntegrator()).thenReturn(integrator);
+        AuthMeApi api = mock(AuthMeApi.class);
+        when(api.checkPassword(NAME, "generated")).thenReturn(true);
+        source.cachedAbsence = true;
+
+        try (MockedStatic<AuthMeApi> singleton = mockStatic(AuthMeApi.class)) {
+            singleton.when(AuthMeApi::getInstance).thenReturn(api);
+            assertNotNull(new AuthMeHook(plugin).captureLinkedRegistration(NAME, "generated"));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -452,6 +498,8 @@ class AuthMeRegistrationCleanupTest {
         int failReadAt;
         boolean failRead;
         boolean failRemove;
+        boolean failOwnerUpdate;
+        boolean cachedAbsence;
         boolean keepRow;
         boolean removeResult = true;
         Thread expectedThread;
@@ -464,7 +512,16 @@ class AuthMeRegistrationCleanupTest {
             operations.add("read");
             reads++;
             if (failRead || reads == failReadAt) { throw new IllegalStateException(HASH); }
-            return row;
+            return cachedAbsence ? null : row;
+        }
+        public boolean updatePremiumUuid(Row account) {
+            checkBoundary(account.name);
+            assertSame(row, account);
+            return !failOwnerUpdate;
+        }
+        public void invalidateCache(String name) {
+            checkBoundary(name);
+            cachedAbsence = false;
         }
         public boolean removeAuth(String name) throws InterruptedException {
             checkBoundary(name);
@@ -504,6 +561,7 @@ class AuthMeRegistrationCleanupTest {
         public Password getPassword() { return new Password(hash, salt); }
         public UUID getUuid() { return uuid; }
         public UUID getPremiumUuid() { return premiumUuid; }
+        public void setPremiumUuid(UUID owner) { premiumUuid = owner; }
         public long getRegistrationDate() { return date; }
         public Long getLastLogin() { return lastLogin; }
     }
