@@ -18,7 +18,6 @@ import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
 import com.github.games647.fastlogin.protocol.CrackedNoticeClaim;
 import com.github.games647.fastlogin.protocol.BedrockClaim;
-import com.github.games647.fastlogin.core.hooks.bedrock.BedrockSession;
 import com.github.games647.fastlogin.velocity.FastLoginVelocity;
 import com.github.games647.fastlogin.velocity.VelocityLoginSession;
 import com.github.games647.fastlogin.velocity.task.AsyncPremiumCheck;
@@ -274,8 +273,9 @@ public class ConnectListener {
         }
         // A Bedrock connection carries the signed Bedrock claim; its dotted platform name is
         // not a Java name, so the Java identity claim is only built for non-Bedrock connections.
-        Boolean bedrock = plugin.hasFloodgate()
-                ? FloodgateAccess.linked(plugin, event.getConnection(), event.getGameProfile().getId())
+        BedrockClaim bedrock = !event.isOnlineMode() && plugin.hasFloodgate()
+                ? FloodgateAccess.claim(plugin, event.getConnection(), event.getGameProfile().getName(),
+                        event.getGameProfile().getId())
                 : null;
         if (bedrock == null) {
             // Best effort: early failure is visible, but never disables the late sender.
@@ -287,21 +287,17 @@ public class ConnectListener {
                 () -> attachBedrockClaim(event, bedrock));
     }
 
-    void attachBedrockClaim(GameProfileRequestEvent event, Boolean linked) {
+    void attachBedrockClaim(GameProfileRequestEvent event, BedrockClaim claim) {
         GameProfile profile = event.getGameProfile();
         List<Property> properties = new ArrayList<>(profile.getProperties());
         boolean stripped = properties.removeIf(property -> BedrockClaim.PROPERTY_NAME.equals(property.getName()));
-        if (linked != null) {
-            BedrockSession policy = BedrockSession.fromConfig(plugin.getCore().getConfig(), linked);
-            BedrockClaim claim = new BedrockClaim(profile.getName(), profile.getId(), policy.isLinked(),
-                    policy.getAutoLogin(), policy.getAutoRegister(), policy.getAllowConflict(),
-                    System.currentTimeMillis(), UUID.randomUUID());
+        if (claim != null) {
             properties.add(new Property(BedrockClaim.PROPERTY_NAME, claim.encode(plugin.getProxyId()), ""));
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("Attached signed proxy Bedrock facts for {}", profile.getName());
             }
         }
-        if (linked != null || stripped) {
+        if (claim != null || stripped) {
             event.setGameProfile(profile.withProperties(properties));
         }
     }
@@ -309,18 +305,13 @@ public class ConnectListener {
     @Subscribe(order = PostOrder.LAST)
     public void refreshBedrockClaim(ServerPreConnectEvent event) {
         Player player = event.getPlayer();
-        Boolean linked = plugin.hasFloodgate()
-                ? FloodgateAccess.linked(plugin, player.getUniqueId())
-                : null;
-        if (linked == null) {
+        BedrockClaim claim = !player.isOnlineMode() && plugin.hasFloodgate()
+                ? FloodgateAccess.claim(plugin, player) : null;
+        if (claim == null) {
             return;
         }
-        BedrockSession policy = BedrockSession.fromConfig(plugin.getCore().getConfig(), linked);
         List<Property> properties = new ArrayList<>(player.getGameProfileProperties());
         properties.removeIf(property -> BedrockClaim.PROPERTY_NAME.equals(property.getName()));
-        BedrockClaim claim = new BedrockClaim(player.getUsername(), player.getUniqueId(), policy.isLinked(),
-                policy.getAutoLogin(), policy.getAutoRegister(), policy.getAllowConflict(),
-                System.currentTimeMillis(), UUID.randomUUID());
         properties.add(new Property(BedrockClaim.PROPERTY_NAME, claim.encode(plugin.getProxyId()), ""));
         player.setGameProfileProperties(properties);
     }

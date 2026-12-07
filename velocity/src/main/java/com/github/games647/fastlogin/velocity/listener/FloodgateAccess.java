@@ -8,6 +8,8 @@ package com.github.games647.fastlogin.velocity.listener;
 
 import com.github.games647.fastlogin.velocity.FastLoginVelocity;
 import com.github.games647.fastlogin.velocity.task.FloodgateAuthTask;
+import com.github.games647.fastlogin.core.hooks.bedrock.BedrockSession;
+import com.github.games647.fastlogin.protocol.BedrockClaim;
 import com.google.common.cache.Cache;
 import com.google.common.collect.ListMultimap;
 import com.velocitypowered.api.event.EventManager;
@@ -48,31 +50,42 @@ final class FloodgateAccess {
     }
 
     /**
-     * Resolves the Floodgate link state for a connection, preferring the cached connection entry.
+     * Builds the Floodgate declaration, preferring the cached connection entry.
      *
      * @param plugin the FastLoginPlus proxy plugin
      * @param connection the incoming connection
-     * @param uuid the player's UUID
-     * @return whether the player is linked, or null when no Floodgate player matches
+     * @param name the forwarded name
+     * @param uuid the forwarded UUID
+     * @return the claim, or null when no Floodgate player matches
      */
-    static Boolean linked(FastLoginVelocity plugin, InboundConnection connection, UUID uuid) {
+    static BedrockClaim claim(FastLoginVelocity plugin, InboundConnection connection, String name, UUID uuid) {
         FloodgatePlayer player = player(plugin, connection);
         if (player == null) {
             player = plugin.getFloodgateService().getBedrockPlayer(uuid);
         }
-        return player == null ? null : player.getLinkedPlayer() != null;
+        return player == null ? null : claim(plugin, player, name, uuid);
     }
 
     /**
-     * Resolves the Floodgate link state for a player that is already connected.
+     * Builds the Floodgate declaration for a player that is already connected.
      *
      * @param plugin the FastLoginPlus proxy plugin
-     * @param uuid the player's UUID
-     * @return whether the player is linked, or null when no Floodgate player matches
+     * @param player the connected player
+     * @return the claim, or null when no Floodgate player matches
      */
-    static Boolean linked(FastLoginVelocity plugin, UUID uuid) {
-        FloodgatePlayer player = plugin.getFloodgateService().getBedrockPlayer(uuid);
-        return player == null ? null : player.getLinkedPlayer() != null;
+    static BedrockClaim claim(FastLoginVelocity plugin, Player player) {
+        UUID uuid = player.getUniqueId();
+        FloodgatePlayer bedrock = plugin.getFloodgateService().getBedrockPlayer(uuid);
+        return bedrock == null ? null : claim(plugin, bedrock, player.getUsername(), uuid);
+    }
+
+    private static BedrockClaim claim(FastLoginVelocity plugin, FloodgatePlayer bedrock, String name, UUID uuid) {
+        boolean linked = bedrock.getLinkedPlayer() != null;
+        BedrockSession policy = BedrockSession.fromConfig(plugin.getCore().getConfig(), linked);
+        // The backend must match the linked identity against the forwarded profile before using it.
+        return new BedrockClaim(linked ? bedrock.getCorrectUsername() : name,
+                linked ? bedrock.getCorrectUniqueId() : uuid, linked, policy.getAutoLogin(), policy.getAutoRegister(),
+                policy.getAllowConflict(), System.currentTimeMillis(), UUID.randomUUID());
     }
 
     /**
