@@ -5,6 +5,7 @@
  */
 package com.github.hayston1001.fastloginplus.web;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
@@ -57,6 +58,18 @@ public class WebServer {
     private PremiumToggleListener premiumToggleListener;
     private Javalin app;
 
+    // Audit trail for panel moderation actions: entries are localized through
+    // the plugin message source when one is wired (platforms pass
+    // core::getMessage) and written to the plugin log by default.
+    private java.util.function.Function<String, String> auditMessages;
+    private java.util.function.Consumer<String> auditSink;
+
+    // The active bearer token; swapped only after a new one is durably
+    // persisted, so a failed write keeps the old token valid.
+    private volatile String currentToken;
+    private TokenRotator tokenRotator;
+    private final Object rotateLock = new Object();
+
     // Simple per-IP rate limiting
     private final ConcurrentHashMap<String, RateCounter> rateLimiters = new ConcurrentHashMap<>();
 
@@ -67,6 +80,7 @@ public class WebServer {
         this.antiBot = antiBot;
         this.pluginVersion = pluginVersion;
         this.pluginFolder = pluginFolder;
+        this.auditSink = line -> log.info("{}", line);
     }
 
     /**
@@ -128,6 +142,44 @@ public class WebServer {
     void setToggleConfirmWaitMs(long waitMs) {
         this.toggleConfirmWaitMs = waitMs;
     }
+
+    /**
+     * Set the message source used to localize panel audit log entries.
+     *
+     * <p>Platform code passes the core message lookup (e.g.
+     * {@code core::getMessage}) so audit lines follow the configured language
+     * ({@code messages_en.yml}/{@code messages_zh.yml}). Without a source the
+     * built-in English defaults are used.</p>
+     *
+     * @param messages message lookup keyed like the message files
+     */
+    public void setAuditMessages(java.util.function.Function<String, String> messages) {
+        this.auditMessages = messages;
+    }
+
+    /**
+     * Set the sink that receives formatted panel audit log entries.
+     *
+     * <p>Defaults to the plugin log; package-private so tests can record
+     * entries instead of reading log output.</p>
+     *
+     * @param sink the audit sink
+     */
+    void setAuditSink(java.util.function.Consumer<String> sink) {
+        this.auditSink = sink;
+    }
+
+    /**
+     * Set the rotator that generates and durably persists a new panel token.
+     *
+     * <p>Platform code passes {@code core::rotateWebToken}. Without a rotator
+     * the rotation endpoint answers 503 instead of losing the token.</p>
+     *
+     * @param rotator the token rotator
+     */
+    public void setTokenRotator(TokenRotator rotator) {
+        this.tokenRotator = rotator;
+    }
     /**
      * Start the HTTP server with no extra CORS origins (same-origin only).
      *
@@ -153,6 +205,8 @@ public class WebServer {
      */
     public void start(String host, int port, String token,
                       List<String> corsAllowedOrigins) {
+
+        this.currentToken = token;
 
         // A blank host does not bind "all interfaces": the JDK resolves an empty
         // hostname to the loopback address, so it is silently identical to the
@@ -217,12 +271,9 @@ public class WebServer {
                 if (path.equals("/api/lang") || path.startsWith("/api/lang/")) {
                     return;
                 }
-                // Constant-time comparison — a plain String.equals() on the
+                // Constant-time comparison - a plain String.equals() on the
                 // Authorization header leaks the token prefix through timing.
-                String auth = ctx.header("Authorization");
-                byte[] expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
-                byte[] provided = (auth == null) ? new byte[0] : auth.getBytes(StandardCharsets.UTF_8);
-                if (auth == null || !MessageDigest.isEqual(expected, provided)) {
+                if (!authMatches(ctx.header("Authorization"))) {
                     throw new UnauthorizedResponse("Unauthorized");
                 }
             });
@@ -320,25 +371,16 @@ public class WebServer {
         });
 
         // Anti-bot API
-        routes.get("/api/antibot/stats", ctx -> {
-            AntiBotApiHandler handler = new AntiBotApiHandler(antiBot);
-            handler.handleStats(ctx);
-        });
+        routes.get("/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
 
-        routes.get("/api/antibot/bans", ctx -> {
-            AntiBotApiHandler handler = new AntiBotApiHandler(antiBot);
-            handler.handleListBans(ctx);
-        });
+        routes.get("/api/antibot/bans", ctx -> antiBotHandler().handleListBans(ctx));
 
-        routes.post("/api/antibot/ban", ctx -> {
-            AntiBotApiHandler handler = new AntiBotApiHandler(antiBot);
-            handler.handleBan(ctx);
-        });
+        routes.post("/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx));
 
-        routes.delete("/api/antibot/ban/{ip}", ctx -> {
-            AntiBotApiHandler handler = new AntiBotApiHandler(antiBot);
-            handler.handleUnban(ctx);
-        });
+        routes.delete("/api/antibot/ban/{ip}", ctx -> antiBotHandler().handleUnban(ctx));
+
+        // Panel token rotation
+        routes.post("/api/token/rotate", this::handleRotate);
 
         // Server status API
         routes.get("/api/status", ctx -> {
@@ -351,6 +393,111 @@ public class WebServer {
         // `default` as the initial language when the browser has no saved preference, wiring
         // the `web.lang` config key to the panel
         routes.get("/api/lang", ctx -> ctx.json(java.util.Collections.singletonMap("default", panelLang)));
+    }
+
+    /**
+     * Create an anti-bot API handler wired to this panel's audit trail.
+     *
+     * @return the handler for one request
+     */
+    private AntiBotApiHandler antiBotHandler() {
+        return new AntiBotApiHandler(antiBot, new AuditLog(auditSink, auditMessages));
+    }
+
+    /**
+     * Compare an Authorization header against the active bearer token.
+     *
+     * <p>Constant-time comparison - a plain String.equals() would leak the
+     * token prefix through timing.</p>
+     *
+     * @param auth the raw Authorization header, or null
+     * @return true when the header carries the active token
+     */
+    private boolean authMatches(String auth) {
+        if (auth == null) {
+            return false;
+        }
+        byte[] expected = ("Bearer " + currentToken).getBytes(StandardCharsets.UTF_8);
+        byte[] provided = auth.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, provided);
+    }
+
+    /**
+     * Handle POST /api/token/rotate.
+     *
+     * <p>Response states follow the panel result contract: 200
+     * {@code state=success} with the new token (returned exactly once),
+     * 409 {@code reason=superseded} when a concurrent rotation already
+     * replaced the caller's token, 503 when no rotator is wired, 500
+     * {@code reason=persist-failed} when the new token could not be written -
+     * in that case the old token stays valid.</p>
+     *
+     * @param ctx the Javalin context
+     */
+    private void handleRotate(io.javalin.http.Context ctx) {
+        AuditLog audit = new AuditLog(auditSink, auditMessages);
+        if (tokenRotator == null) {
+            audit.tokenRotateFailed("no-rotator");
+            ctx.status(503).json(rotationFailure("no-rotator", "Token rotation is not available"));
+            return;
+        }
+
+        String newToken;
+        try {
+            newToken = rotateToken(ctx.header("Authorization"));
+        } catch (IOException ioEx) {
+            log.warn("Panel token rotation could not be persisted: {}", ioEx.getMessage());
+            audit.tokenRotateFailed("persist-failed");
+            ctx.status(500).json(rotationFailure("persist-failed",
+                    "The new token could not be saved; the old token stays valid"));
+            return;
+        }
+        if (newToken == null) {
+            audit.tokenRotateFailed("superseded");
+            ctx.status(409).json(rotationFailure("superseded",
+                    "The token was rotated by a concurrent request; use the latest token"));
+            return;
+        }
+
+        audit.tokenRotated();
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("state", "success");
+        body.put("success", true);
+        body.put("token", newToken);
+        ctx.json(body);
+    }
+
+    /**
+     * Rotate the active token.
+     *
+     * <p>Rotations are serialized and re-check the presented credential under
+     * the lock: of two concurrent requests holding the same token exactly one
+     * wins, the loser gets {@code null}. Requests that passed authentication
+     * before the swap finish normally; later requests need the new token.</p>
+     *
+     * @param presented the raw Authorization header of the rotate request
+     * @return the new token, or {@code null} when the presented token was
+     *         already superseded
+     * @throws IOException when the new token could not be persisted
+     */
+    String rotateToken(String presented) throws IOException {
+        synchronized (rotateLock) {
+            if (!authMatches(presented)) {
+                return null;
+            }
+            String newToken = tokenRotator.rotate();
+            currentToken = newToken;
+            return newToken;
+        }
+    }
+
+    private static java.util.Map<String, Object> rotationFailure(String reason, String error) {
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("state", "failed");
+        body.put("success", false);
+        body.put("reason", reason);
+        body.put("error", error);
+        return body;
     }
 
     /**

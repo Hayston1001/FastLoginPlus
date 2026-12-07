@@ -47,6 +47,14 @@ delete-success: '&2Player record has been deleted from the database'
 delete-fail: '&4Failed to delete player record'
 delete-premium-denied: '&4Cannot delete a premium player record'
 
+# Web panel audit log
+web-audit-ban: '[WebUI] Banned IP %ip% for %duration%s (reason: %reason%)'
+web-audit-ban-refused: '[WebUI] Ban of IP %ip% refused: %reason%'
+web-audit-unban: '[WebUI] Unbanned IP %ip%'
+web-audit-unban-refused: '[WebUI] Unban of IP %ip% refused: %reason%'
+web-audit-token-rotate: '[WebUI] Panel token rotated'
+web-audit-token-rotate-failed: '[WebUI] Panel token rotation failed: %reason%'
+
 # ====== Bukkit/Spigot ======
 
 # Auto login

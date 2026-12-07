@@ -32,6 +32,7 @@ import org.slf4j.LoggerFactory;
 
 import com.github.games647.fastlogin.core.antibot.AntiBotService;
 import com.github.games647.fastlogin.core.antibot.IpBanManager;
+import com.github.games647.fastlogin.core.antibot.TrustedIpSet;
 import com.github.games647.fastlogin.core.shared.FloodgateState;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
@@ -266,6 +267,8 @@ class WebServerHardeningTest {
         IpBanManager banManager = new IpBanManager(ticker);
         AntiBotService antiBot = mock(AntiBotService.class);
         when(antiBot.getIpBanManager()).thenReturn(banManager);
+        when(antiBot.getTrustedIpSet()).thenReturn(new TrustedIpSet(java.util.Collections.emptySet()));
+        when(antiBot.isEnabled()).thenReturn(true);
 
         WebServer banServer = new WebServer(LoggerFactory.getLogger("WebServerHardeningTest"),
                 storage, antiBot, "test", null);
@@ -317,6 +320,8 @@ class WebServerHardeningTest {
         IpBanManager banManager = new IpBanManager(ticker);
         AntiBotService antiBot = mock(AntiBotService.class);
         when(antiBot.getIpBanManager()).thenReturn(banManager);
+        when(antiBot.getTrustedIpSet()).thenReturn(new TrustedIpSet(java.util.Collections.emptySet()));
+        when(antiBot.isEnabled()).thenReturn(true);
 
         WebServer banServer = new WebServer(LoggerFactory.getLogger("WebServerHardeningTest"),
                 storage, antiBot, "test", null);

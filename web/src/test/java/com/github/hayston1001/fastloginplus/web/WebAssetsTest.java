@@ -61,6 +61,41 @@ class WebAssetsTest {
     }
 
     @Test
+    void antiBotModerationConfirmsBeforeMutatingAndShowsProvenance() throws IOException {
+        String dashboard = read("/web/dashboard.js");
+
+        // Both mutating flows must ask for confirmation before calling the API
+        assertTrue(Pattern.compile(
+                "banBtn\\.addEventListener\\('click',[\\s\\S]*?showConfirm\\([\\s\\S]*?api\\('/antibot/ban'",
+                Pattern.DOTALL).matcher(dashboard).find(),
+                "the ban flow must confirm before issuing the request");
+
+        assertTrue(Pattern.compile(
+                "btn-unban[\\s\\S]*?showConfirm\\([\\s\\S]*?/antibot/ban/",
+                Pattern.DOTALL).matcher(dashboard).find(),
+                "the unban flow must confirm before issuing the request");
+
+        // The ban list must show where each ban came from and why
+        assertTrue(dashboard.contains("antibot.bans.col.reason"), "the reason column must be rendered");
+        assertTrue(dashboard.contains("antibot.bans.col.source"), "the source column must be rendered");
+    }
+
+    @Test
+    void tokenRotationConfirmsAndShowsTheTokenOnce() throws IOException {
+        String dashboard = read("/web/dashboard.js");
+
+        assertTrue(Pattern.compile(
+                "rotateTokenBtn\\.addEventListener\\('click',[\\s\\S]*?showConfirm\\([\\s\\S]*?/token/rotate'",
+                Pattern.DOTALL).matcher(dashboard).find(),
+                "the rotation must confirm before issuing the request");
+
+        assertTrue(dashboard.contains("localStorage.setItem('flp-token', token)"),
+                "the rotating tab must adopt the new token");
+        assertTrue(read("/web/dashboard.html").contains("rotate.warning"),
+                "the one-time display warning must be part of the flow");
+    }
+
+    @Test
     void languagePacksAreVersionedAndEqualInKeys() throws IOException {
         JsonObject en = readJson("/webui_en.json");
         JsonObject zh = readJson("/webui_zh.json");

@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FastLoginPlus</title>
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body class="page-dashboard">
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -43,6 +43,7 @@
                     <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/>
                 </svg>
             </button>
+            <button id="rotate-token-btn" class="btn-ghost" data-i18n="header.rotateToken"></button>
             <button id="logout-btn" class="btn-ghost" data-i18n="header.logout"></button>
         </div>
     </header>
@@ -164,6 +165,7 @@
                 <div class="ban-form">
                     <input type="text" id="ban-ip-input" data-i18n-placeholder="antibot.ban.ipPlaceholder" data-i18n-aria="aria.ipAddress">
                     <input type="number" id="ban-duration-input" data-i18n-placeholder="antibot.ban.durationPlaceholder" data-i18n-aria="aria.banDuration">
+                    <input type="text" id="ban-reason-input" maxlength="200" data-i18n-placeholder="antibot.ban.reasonPlaceholder" data-i18n-aria="aria.banReason">
                     <button id="ban-btn" class="btn-danger" data-i18n="antibot.ban.btn"></button>
                 </div>
             </div>
@@ -179,6 +181,8 @@
                             <tr>
                                 <th data-i18n="antibot.bans.col.ip"></th>
                                 <th data-i18n="antibot.bans.col.remaining"></th>
+                                <th data-i18n="antibot.bans.col.reason"></th>
+                                <th data-i18n="antibot.bans.col.source"></th>
                                 <th data-i18n="antibot.bans.col.actions"></th>
                             </tr>
                         </thead>
@@ -205,6 +209,22 @@
         </div>
     </div>
 
+    <!-- Token Modal: shows a rotated panel token exactly once -->
+    <div id="token-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
+        <div class="modal-backdrop"></div>
+        <div class="modal-content">
+            <h3 id="token-modal-title" data-i18n="rotate.title"></h3>
+            <p id="token-warning" data-i18n="rotate.warning"></p>
+            <div class="token-row">
+                <input type="text" id="token-value" readonly data-i18n-aria="aria.newToken">
+                <button id="token-copy-btn" class="btn-secondary" data-i18n="rotate.copy"></button>
+            </div>
+            <div class="modal-buttons">
+                <button id="token-done-btn" class="btn-primary" data-i18n="rotate.done"></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Server Disconnection Overlay -->
     <div id="disconnect-overlay" class="disconnect-overlay" style="display: none;">
         <div class="disconnect-content">
@@ -222,6 +242,6 @@
 
     <script src="i18n.js?v=12"></script>
     <script src="theme.js?v=11"></script>
-    <script src="dashboard.js?v=16"></script>
+    <script src="dashboard.js?v=18"></script>
 </body>
 </html>

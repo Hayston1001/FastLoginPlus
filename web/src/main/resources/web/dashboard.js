@@ -4,7 +4,7 @@
 // ── State ──────────────────────────────────────────
 // Only the real token is accepted. Old demo sessions are cleaned once so a
 // stale demo marker can never keep the dashboard open.
-const token = localStorage.getItem('flp-token') || '';
+let token = localStorage.getItem('flp-token') || '';
 const LEGACY_DEMO_KEY = 'flp-' + 'demo';
 if (sessionStorage.getItem(LEGACY_DEMO_KEY) === '1' || sessionStorage.getItem('flp-token')) {
     sessionStorage.removeItem(LEGACY_DEMO_KEY);
@@ -273,6 +273,7 @@ const pageInfo = document.getElementById('page-info');
 const banCount = document.getElementById('ban-count');
 const banIpInput = document.getElementById('ban-ip-input');
 const banDurationInput = document.getElementById('ban-duration-input');
+const banReasonInput = document.getElementById('ban-reason-input');
 const banBtn = document.getElementById('ban-btn');
 const refreshBansBtn = document.getElementById('refresh-bans-btn');
 const bansTbody = document.getElementById('bans-tbody');
@@ -283,6 +284,13 @@ const confirmModal = document.getElementById('confirm-modal');
 const confirmMessage = document.getElementById('confirm-message');
 const confirmYes = document.getElementById('confirm-yes');
 const confirmNo = document.getElementById('confirm-no');
+
+// Token rotation modal
+const rotateTokenBtn = document.getElementById('rotate-token-btn');
+const tokenModal = document.getElementById('token-modal');
+const tokenValue = document.getElementById('token-value');
+const tokenCopyBtn = document.getElementById('token-copy-btn');
+const tokenDoneBtn = document.getElementById('token-done-btn');
 
 // ── Init ───────────────────────────────────────────
 (async () => {
@@ -299,6 +307,9 @@ const confirmNo = document.getElementById('confirm-no');
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && confirmModal.classList.contains('active')) {
             closeModal();
+        }
+        if (e.key === 'Escape' && tokenModal.classList.contains('active')) {
+            closeTokenModal();
         }
     });
 
@@ -338,7 +349,12 @@ async function pollStatusWithBackoff() {
 function logout() {
     stopCountdown();
     if (statusRefreshInterval) clearInterval(statusRefreshInterval);
-    localStorage.removeItem('flp-token');
+    // Only clear the stored token when it is still the one this tab was
+    // signed in with: after a rotation another tab may already hold the new
+    // token and signing out here must not drop it.
+    if (localStorage.getItem('flp-token') === token) {
+        localStorage.removeItem('flp-token');
+    }
     localStorage.removeItem('flp-tab');
     // Clear the removed demo session keys as well, so an old tab cannot keep
     // a stale demo marker around.
@@ -682,28 +698,75 @@ async function handlePlayerAction(action, name, button) {
 // ── Anti-bot ───────────────────────────────────────
 refreshBansBtn.addEventListener('click', loadBans);
 
-banBtn.addEventListener('click', async () => {
+// Shared result loop for anti-bot moderation actions: the response state maps
+// to the same success/noop/pending vocabulary as the player toggles. Returns
+// whether the action is confirmed as done.
+async function runAntiBotAction(action, request, ip) {
+    try {
+        const data = await request();
+        const state = data.state || (data.success ? 'success' : 'failed');
+
+        if (state === 'success') {
+            showToast('success', I18n.t(action === 'ban' ? 'msg.banSuccess' : 'msg.unbanSuccess', {ip: ip}));
+            return true;
+        }
+        if (state === 'noop') {
+            showToast('info', I18n.t(action === 'ban' ? 'msg.banNoop' : 'msg.unbanNotFound', {ip: ip}));
+            return false;
+        }
+        if (state === 'pending') {
+            showToast('warning', I18n.t('msg.actionPending', {ip: ip}));
+            return false;
+        }
+        showToast('warning', antiBotErrorMessage(action, {message: data.error, reason: data.reason}));
+        return false;
+    } catch (error) {
+        if (action === 'unban' && error.status === 404) {
+            showToast('warning', I18n.t('msg.unbanNotFound', {ip: ip}));
+        } else {
+            showToast('error', antiBotErrorMessage(action, error));
+        }
+        return false;
+    }
+}
+
+function antiBotErrorMessage(action, error) {
+    if (error && error.reason === 'trusted') {
+        return I18n.t('msg.reason.trustedAddress');
+    }
+    if (error && error.reason === 'anti-bot-disabled') {
+        return I18n.t('msg.reason.antiBotDisabled');
+    }
+    if (error && error.reason === 'ban-list-full') {
+        return I18n.t('msg.reason.banListFull');
+    }
+    return I18n.t(action === 'ban' ? 'msg.banFailed' : 'msg.unbanFailed',
+        {error: (error && error.message) || ''});
+}
+
+banBtn.addEventListener('click', () => {
     const ip = banIpInput.value.trim();
     const duration = parseInt(banDurationInput.value) || 300;
+    const reason = banReasonInput.value.trim();
 
     if (!ip) {
         showToast('warning', I18n.t('msg.enterIp'));
         return;
     }
 
-    try {
-        await api('/antibot/ban', {
+    showConfirm(I18n.t('msg.banConfirm', {ip: ip, duration: duration}), async () => {
+        const done = await runAntiBotAction('ban', () => api('/antibot/ban', {
             method: 'POST',
-            body: JSON.stringify({ ip, duration })
-        });
-        showToast('success', I18n.t('msg.banSuccess', {ip: ip}));
-        banIpInput.value = '';
-        banDurationInput.value = '';
+            body: JSON.stringify({ ip, duration, reason })
+        }), ip);
+        if (done) {
+            banIpInput.value = '';
+            banDurationInput.value = '';
+            banReasonInput.value = '';
+        }
         loadBans();
         loadAntiBotStats();
-    } catch (error) {
-        showToast('error', I18n.t('msg.banFailed', {error: error.message}));
-    }
+    });
 });
 
 async function loadAntiBotStats() {
@@ -736,6 +799,8 @@ function renderBans() {
         <tr>
             <td data-label="${I18n.t('antibot.bans.col.ip')}" class="mono">${escapeHtml(ban.ip)}</td>
             <td data-label="${I18n.t('antibot.bans.col.remaining')}">${formatDuration(ban.remainingMs)}</td>
+            <td data-label="${I18n.t('antibot.bans.col.reason')}">${banReasonText(ban)}</td>
+            <td data-label="${I18n.t('antibot.bans.col.source')}">${banSourceText(ban)}</td>
             <td data-label="${I18n.t('antibot.bans.col.actions')}">
                 <button class="btn-action btn-success btn-unban" data-ip="${escapeHtml(ban.ip)}">${I18n.t('antibot.bans.action.unban')}</button>
             </td>
@@ -743,17 +808,35 @@ function renderBans() {
     `).join('');
 
     bansTbody.querySelectorAll('.btn-unban').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            try {
-                await api(`/antibot/ban/${encodeURIComponent(btn.dataset.ip)}`, { method: 'DELETE' });
-                showToast('success', I18n.t('msg.unbanSuccess', {ip: btn.dataset.ip}));
+        btn.addEventListener('click', () => {
+            const ip = btn.dataset.ip;
+            showConfirm(I18n.t('msg.unbanConfirm', {ip: ip}), async () => {
+                await runAntiBotAction('unban', () =>
+                    api(`/antibot/ban/${encodeURIComponent(ip)}`, { method: 'DELETE' }), ip);
                 loadBans();
                 loadAntiBotStats();
-            } catch (error) {
-                showToast('error', I18n.t('msg.unbanFailed', {error: error.message}));
-            }
+            });
         });
     });
+}
+
+// Operator notes render as plain text; the automatic rate-limit reason shows
+// as a localized label instead of its internal code.
+function banReasonText(ban) {
+    if (ban.source === 'auto' && ban.reason === 'rate-limit') {
+        return I18n.t('antibot.bans.reason.rateLimit');
+    }
+    return ban.reason ? escapeHtml(ban.reason) : '-';
+}
+
+function banSourceText(ban) {
+    if (ban.source === 'auto') {
+        return I18n.t('antibot.bans.source.auto');
+    }
+    if (ban.source === 'panel') {
+        return I18n.t('antibot.bans.source.panel');
+    }
+    return escapeHtml(ban.source || '-');
 }
 
 // ── Modal ──────────────────────────────────────────
@@ -780,6 +863,50 @@ confirmYes.addEventListener('click', () => {
 });
 
 confirmNo.addEventListener('click', closeModal);
+
+// ====== Panel token rotation ======
+rotateTokenBtn.addEventListener('click', () => {
+    showConfirm(I18n.t('msg.rotateConfirm'), async () => {
+        try {
+            const data = await api('/token/rotate', { method: 'POST' });
+            // Switch to the new token before showing it: the old one is
+            // already invalid, so background polls must not 401 this tab.
+            token = data.token;
+            localStorage.setItem('flp-token', token);
+            showTokenModal(data.token);
+        } catch (error) {
+            if (error.status === 409) {
+                showToast('error', I18n.t('msg.rotateSuperseded'));
+            } else {
+                showToast('error', I18n.t('msg.rotateFailed', {error: error.message}));
+            }
+        }
+    });
+});
+
+function showTokenModal(newToken) {
+    tokenValue.value = newToken;
+    tokenCopyBtn.textContent = I18n.t('rotate.copy');
+    tokenModal.classList.add('active');
+    tokenValue.focus();
+    tokenValue.select();
+}
+
+function closeTokenModal() {
+    tokenModal.classList.remove('active');
+}
+
+tokenCopyBtn.addEventListener('click', async () => {
+    try {
+        await navigator.clipboard.writeText(tokenValue.value);
+        tokenCopyBtn.textContent = I18n.t('rotate.copied');
+    } catch (error) {
+        // clipboard access can be denied - the value stays selectable
+        tokenValue.select();
+    }
+});
+
+tokenDoneBtn.addEventListener('click', closeTokenModal);
 
 // Click backdrop to dismiss
 confirmModal.querySelector('.modal-backdrop').addEventListener('click', closeModal);

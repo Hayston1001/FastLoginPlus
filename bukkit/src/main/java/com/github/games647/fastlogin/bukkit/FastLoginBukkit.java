@@ -434,6 +434,10 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     version, getPluginFolder());
             // `web.lang` is the panel's default language (browser choice still wins)
             webServer.setPanelLang(config.getString("web.lang", "en"));
+            // Panel audit entries follow the configured message language
+            webServer.setAuditMessages(core::getMessage);
+            // Token rotation persists through the core config writer
+            webServer.setTokenRotator(core::rotateWebToken);
             // A standalone server's online list only contains its own players.
             webServer.setOnlineScope("server");
             // copy the live player view into a snapshot first - streaming the
