@@ -22,9 +22,60 @@ final class AuthMeRegistrationCleanup {
 
     static Registration capture(Object source, String name) throws Exception {
         synchronized (source) {
+            // AuthMe refreshes its cached "absent" result asynchronously after a successful insert.
+            try {
+                source.getClass().getMethod("invalidateCache", String.class).invoke(source, name);
+            } catch (NoSuchMethodException noCacheApi) {
+                // Older or uncached sources can still provide a snapshot with getAuth.
+            }
             Object auth = source.getClass().getMethod("getAuth", String.class).invoke(source, name);
             Registration registration = snapshot(auth);
             return registration != null && name.equals(registration.getPlayerName()) ? registration : null;
+        }
+    }
+
+    static UUID premiumOwner(Object source, String playerName) throws Exception {
+        if (source == null) {
+            throw new IllegalStateException("AuthMe DataSource is unavailable");
+        }
+        synchronized (source) {
+            Object auth = source.getClass().getMethod("getAuth", String.class)
+                    .invoke(source, playerName.toLowerCase(java.util.Locale.ROOT));
+            if (auth == null) {
+                throw new IllegalStateException("AuthMe account disappeared during ownership check");
+            }
+            return (UUID) auth.getClass().getMethod("getPremiumUuid").invoke(auth);
+        }
+    }
+
+    static Registration bind(Object source, Registration registration, UUID owner,
+                             java.util.function.BooleanSupplier passwordMatches) throws Exception {
+        String name = registration.getPlayerName();
+        Method getAuth = source.getClass().getMethod("getAuth", String.class);
+        synchronized (source) {
+            if (registration.getPremiumUuid() != null || !passwordMatches.getAsBoolean()) {
+                return null;
+            }
+            Object auth = getAuth.invoke(source, name);
+            if (!registration.matches(snapshot(auth))) {
+                return null;
+            }
+            Method setOwner = auth.getClass().getMethod("setPremiumUuid", UUID.class);
+            Method update = source.getClass().getMethod("updatePremiumUuid", auth.getClass());
+            Method invalidate = source.getClass().getMethod("invalidateCache", String.class);
+            invalidate.invoke(source, name);
+            boolean updated = false;
+            try {
+                setOwner.invoke(auth, owner);
+                updated = (boolean) update.invoke(source, auth);
+            } finally {
+                if (!updated) {
+                    setOwner.invoke(auth, (UUID) null);
+                }
+            }
+            invalidate.invoke(source, name);
+            Registration bound = registration.withPremiumUuid(owner);
+            return updated && bound.matches(snapshot(getAuth.invoke(source, name))) ? bound : null;
         }
     }
 

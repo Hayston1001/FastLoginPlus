@@ -152,6 +152,36 @@ public class AuthMeHook implements AuthPlugin<Player>, PreLoginAuthPlugin, Liste
     }
 
     @Override
+    public boolean supportsLinkedRegistration() {
+        return true;
+    }
+
+    @Override
+    public Registration captureLinkedRegistration(String playerName, String password) {
+        Registration registration = captureRegistration(playerName);
+        return registration != null && registration.getPremiumUuid() == null
+                && authmeAPI.checkPassword(registration.getPlayerName(), password) ? registration : null;
+    }
+
+    @Override
+    public Registration bindLinkedRegistration(Registration registration, String password, java.util.UUID linkedUuid) {
+        com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator integrator =
+                plugin.getAuthMePremiumIntegrator();
+        if (integrator == null || authmeAPI == null || registration == null) {
+            return null;
+        }
+        return integrator.bindLinkedRegistration(registration, linkedUuid,
+                () -> authmeAPI.checkPassword(registration.getPlayerName(), password));
+    }
+
+    @Override
+    public java.util.UUID getPremiumOwner(String playerName) throws Exception {
+        com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator integrator =
+                plugin.getAuthMePremiumIntegrator();
+        return integrator == null ? null : integrator.getPremiumOwner(playerName);
+    }
+
+    @Override
     public boolean deleteRegistration(Registration registration) {
         com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator integrator =
                 plugin.getAuthMePremiumIntegrator();

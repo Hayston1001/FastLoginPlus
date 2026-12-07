@@ -489,6 +489,29 @@ public final class AuthMePremiumIntegrator {
         }
     }
 
+    public UUID getPremiumOwner(String playerName) throws Exception {
+        return versionDetector.isAuthMe6() ? AuthMeRegistrationCleanup.premiumOwner(getDataSource(), playerName) : null;
+    }
+
+    public Registration bindLinkedRegistration(Registration registration, UUID linkedUuid,
+                                               java.util.function.BooleanSupplier passwordMatches) {
+        if (!versionDetector.isAuthMe6() || registration == null) {
+            return null;
+        }
+        String name = registration.getPlayerName();
+        synchronized (placeholderLocks.get(name)) {
+            try {
+                Object source = getDataSource();
+                return source == null ? null
+                        : AuthMeRegistrationCleanup.bind(source, registration, linkedUuid, passwordMatches);
+            } catch (Exception | LinkageError error) {
+                plugin.getLog().error("AuthMe linked registration update failed for {} (errorType={})",
+                        name, error.getClass().getSimpleName());
+                return null;
+            }
+        }
+    }
+
     /**
      * Deletes a still-matching registration on this thread and verifies removal and cache cleanup.
      * The monitor does not turn independent cached/SQL writers into a database transaction.
