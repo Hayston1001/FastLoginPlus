@@ -83,24 +83,20 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
             // verification then clears the stale mark. The read side is the
             // authority; the startup reconciliation only keeps the database tidy.
             boolean observedCracked = profile.isSameNameCracked() && isFallbackEnabled();
-            boolean hasRealRecord = profile.isOnlinemodePreferred() || profile.getId() != null;
+            boolean linked = profile.getFloodgate() == FloodgateState.LINKED;
+            boolean hasRealRecord = linked || profile.isOnlinemodePreferred() || profile.getId() != null;
             // a row that holds nothing but a dormant observation — the mark is
             // stored, but the fallback is off and there is neither consent nor a
             // premium UUID — is treated as if it had never been recorded
             boolean dormantObservationOnly = profile.isSameNameCracked() && !observedCracked && !hasRealRecord;
             if (profile.isExistingPlayer() && !dormantObservationOnly) {
-                // routing follows the record's facts: a consented name or a
-                // name whose premium UUID observation is still intact is verified
-                // again; everything else keeps the password flow
-                boolean premiumName = profile.isOnlinemodePreferred()
+                // A linked name needs Java session verification on every Java connection.
+                // The link alone grants neither a verified session nor consent.
+                boolean requiresVerification = linked || profile.isOnlinemodePreferred();
+                boolean premiumName = requiresVerification
                         || (profile.getId() != null && !observedCracked);
                 if (premiumName) {
-                    // the cracked fallback only applies to names without consent: a
-                    // consented name is verified on every connection (an impostor can
-                    // never drag it into the password flow), while a name whose premium
-                    // identity is not consented can log in with its password and upgrade
-                    // afterwards
-                    if (!profile.isOnlinemodePreferred() && shouldFallBackToCracked(username)) {
+                    if (!requiresVerification && shouldFallBackToCracked(username)) {
                         if (core.isDebug()) {
                             core.getPlugin().getLog()
                                     .info("Unverified premium attempt -> cracked {}", username);

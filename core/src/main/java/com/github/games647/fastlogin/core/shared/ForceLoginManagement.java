@@ -54,7 +54,9 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
             if (isOnlineMode()) {
                 //premium player
                 // a passing verification refutes the same-name cracked observation
-                core.resetVerificationState(getName(player));
+                if (!session.isBedrockVerified()) {
+                    core.resetVerificationState(getName(player));
+                }
                 AuthPlugin<P> authPlugin = core.getAuthPluginHook();
                 if (authPlugin == null) {
                     // maybe only bungeecord plugin
@@ -71,10 +73,6 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                     // backend's to confirm (SuccessMessage) or the player's to give (the
                     // premium toggle). Writing it before the backend decided is exactly the
                     // rejected-takeover leak this record model closes.
-                    // Note: Floodgate forced-online sessions reach this branch too; their
-                    // session UUID is never set (onGameProfileRequest only handles online-mode
-                    // connections), so the row is written without a UUID — matching the
-                    // existing Floodgate row convention.
                     onForceActionSuccess(session);
 
                     if (playerProfile != null) {
@@ -86,8 +84,10 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                         // the proxy remains the source of truth for this
                         // observation.
                         storage.saveProfileLocked(getName(player), playerProfile, current -> {
-                            current.setId(session.getUuid());
-                            current.setSameNameCracked(false);
+                            if (!session.isBedrockVerified()) {
+                                current.setId(session.getUuid());
+                                current.setSameNameCracked(false);
+                            }
                             current.setFloodgate(playerProfile.getFloodgate());
                             current.setLastIp(playerProfile.getLastIp());
                         });
@@ -370,7 +370,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
         try {
             // the account state comes from the auth plugin itself, so a name can
             // never be handed to someone just because a premium identity claims it
-            return java.util.Objects.requireNonNull(authPlugin.inspectAccount(playerName), "Missing account state");
+            return LoginMethodDecider.inspectAccount(authPlugin, playerName, isOnlineMode() ? session.getUuid() : null);
         } catch (Exception readError) {
             core.getPlugin().getLog().warn(
                     "Could not read the account state of {}; keeping the password lock",

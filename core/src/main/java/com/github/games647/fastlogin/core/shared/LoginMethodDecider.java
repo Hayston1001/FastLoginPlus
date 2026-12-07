@@ -6,7 +6,10 @@
  */
 package com.github.games647.fastlogin.core.shared;
 
+import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.protocol.IdentityClaim.Consent;
+
+import java.util.UUID;
 
 /**
  * The backend's login-method decision: identity facts from the proxy, account
@@ -54,6 +57,8 @@ public final class LoginMethodDecider {
          * treated like an upgrade consent.
          */
         PREMIUM_OWNED,
+        /** The verified connection belongs to a different Java account. */
+        OWNER_MISMATCH,
         /** The account state could not be read. */
         READ_FAILURE
     }
@@ -73,6 +78,26 @@ public final class LoginMethodDecider {
     }
 
     private LoginMethodDecider() {
+    }
+
+    /**
+     * Reads the local account for the decision table, checking any recorded premium owner.
+     *
+     * @param auth the local authentication plugin
+     * @param name the account name
+     * @param verifiedUuid the current connection's verified Mojang UUID or null
+     * @return local account state, with a UUID conflict reported separately
+     * @throws Exception when the account or the recorded owner cannot be read
+     */
+    public static AccountState inspectAccount(AuthPlugin<?> auth, String name, UUID verifiedUuid) throws Exception {
+        AccountState state = java.util.Objects.requireNonNull(auth.inspectAccount(name), "Missing account state");
+        if (state == AccountState.PREMIUM_OWNED && verifiedUuid != null) {
+            UUID owner = auth.getPremiumOwner(name);
+            if (owner != null && !verifiedUuid.equals(owner)) {
+                return AccountState.OWNER_MISMATCH;
+            }
+        }
+        return state;
     }
 
     /**
@@ -161,7 +186,7 @@ public final class LoginMethodDecider {
         if (account == AccountState.READ_FAILURE) {
             return Outcome.PASSWORD;
         }
-        if (!verifiedPremium && account == AccountState.PREMIUM_OWNED) {
+        if (account == AccountState.OWNER_MISMATCH || !verifiedPremium && account == AccountState.PREMIUM_OWNED) {
             // This guardrail grants nothing and must survive policy changes.
             return Outcome.REJECT;
         }
