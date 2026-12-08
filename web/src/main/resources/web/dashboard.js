@@ -23,12 +23,7 @@ let currentTab = 'online';
 let onlinePlayers = [];
 let playersData = { players: [], total: 0, page: 1, size: 20, totalPages: 1 };
 let bansData = [];
-let statusRefreshInterval = null;
-// Adaptive status polling (backoff after 429/5xx)
-const STATUS_POLL_BASE_MS = 30000;
-const STATUS_POLL_MAX_MS = 300000;
-let statusPollMs = STATUS_POLL_BASE_MS;
-let statusPollFailures = 0;
+let lastBansRenderSignature = '';
 let lastOnlineSnapshot = '';
 let searchDebounceTimer = null;
 let isConnected = true;
@@ -38,6 +33,8 @@ const MAX_FAILURES = 3; // Show disconnect after 3 consecutive failures
 // ── Countdown Timer ──────────────────────────────
 let countdownTimer = null;
 let countdownSeconds = 3;
+let disconnectedTicks = 0;
+const DISCONNECTED_RETRY_TICKS = 5;
 
 function startCountdown() {
     stopCountdown();
@@ -47,9 +44,7 @@ function startCountdown() {
         countdownSeconds--;
         if (countdownSeconds <= 0) {
             statusInfo.setAttribute('data-timer', 'R');
-            // Trigger actual data refresh for current tab
-            if (currentTab === 'online') loadOnlinePlayers();
-            else if (currentTab === 'antibot') { loadAntiBotStats(); loadBans(); }
+            refreshPanel();
             countdownSeconds = 3;
             setTimeout(() => {
                 if (countdownTimer) updateTimerDisplay();
@@ -58,6 +53,40 @@ function startCountdown() {
             updateTimerDisplay();
         }
     }, 1000);
+}
+
+// Single refresh cycle for the whole panel: the header status and the data of
+// the current tab are always fetched together, so the numbers on screen cannot
+// drift apart. There is no second polling loop.
+function refreshPanel() {
+    if (!isConnected) {
+        // Disconnected: retry only the status, and only every fifth tick
+        // (about 15s), so a degraded or rate-limited server is not hammered.
+        // The panel recovers by itself once the server answers again.
+        disconnectedTicks++;
+        if (disconnectedTicks % DISCONNECTED_RETRY_TICKS === 0) {
+            loadStatus().catch(() => {});
+        }
+        return;
+    }
+    disconnectedTicks = 0;
+    loadStatus().catch(() => {/* the disconnect overlay handles the failure */});
+    refreshTabData();
+}
+
+function refreshTabData() {
+    switch (currentTab) {
+        case 'online':
+            loadOnlinePlayers();
+            break;
+        case 'players':
+            loadPlayers();
+            break;
+        case 'antibot':
+            loadAntiBotStats();
+            loadBans();
+            break;
+    }
 }
 
 function stopCountdown() {
@@ -171,8 +200,72 @@ function showTableSkeleton(tbody, columns) {
     }
 }
 
-function hideTableSkeleton(tbody) {
-    tbody.innerHTML = '';
+// Drops only the placeholder rows: rows already on screen stay, so a failed
+// refresh does not collapse the page either.
+function clearSkeletonRows(tbody) {
+    tbody.querySelectorAll('.skeleton-row').forEach(row => row.remove());
+}
+
+// A refresh must never move the page under the operator. Replacing the rows
+// with skeleton rows collapses the page height, so the browser clamps the
+// scroll position to the top and the row the operator was working on ends up
+// off screen. Rows therefore stay visible while a refresh is in flight, and
+// the scroll position plus the keyboard focus are put back after a re-render.
+function hasDataRows(tbody) {
+    return Array.from(tbody.children).some(row =>
+        !row.classList.contains('skeleton-row') && !row.querySelector('.empty-state'));
+}
+
+function describeRowAction(button) {
+    return {
+        scope: button.closest('tbody') ? button.closest('tbody').id : '',
+        action: button.dataset.action || '',
+        name: button.dataset.name || '',
+        ip: button.dataset.ip || ''
+    };
+}
+
+function findRowAction(target) {
+    const tbody = target.scope ? document.getElementById(target.scope) : null;
+    if (!tbody) {
+        return null;
+    }
+    const buttons = Array.from(tbody.querySelectorAll('button.btn-action'));
+    const exact = buttons.find(button => {
+        const candidate = describeRowAction(button);
+        return candidate.action === target.action && candidate.name === target.name
+            && candidate.ip === target.ip;
+    });
+    if (exact) {
+        return exact;
+    }
+    // A toggle replaces the actions of that row (cracked rows lose "delete"),
+    // so keep the focus on the same record instead of dropping it to the body.
+    return buttons.find(button => {
+        const candidate = describeRowAction(button);
+        return (target.name !== '' && candidate.name === target.name)
+            || (target.ip !== '' && candidate.ip === target.ip);
+    }) || null;
+}
+
+function renderWithStableViewport(render) {
+    const scrollY = window.scrollY;
+    const active = document.activeElement;
+    const focusTarget = active && active.classList && active.classList.contains('btn-action')
+        ? describeRowAction(active)
+        : null;
+
+    render();
+
+    if (window.scrollY !== scrollY) {
+        window.scrollTo(0, scrollY);
+    }
+    if (focusTarget) {
+        const next = findRowAction(focusTarget);
+        if (next) {
+            next.focus({ preventScroll: true });
+        }
+    }
 }
 
 // ── API Helper ─────────────────────────────────────
@@ -235,15 +328,18 @@ function updateConnectionStatus(connected) {
         connectionCheckFailures = 0;
         if (!isConnected) {
             isConnected = true;
+            disconnectedTicks = 0;
             if (overlayEl) {
                 overlayEl.style.display = 'none';
             }
             showToast('success', I18n.t('msg.connectionRestored'));
-            startCountdown();
+            // The countdown kept running while disconnected; fetch the current
+            // tab right away instead of waiting for the next tick.
+            refreshTabData();
         }
     } else {
         isConnected = false;
-        stopCountdown();
+        disconnectedTicks = 0;
         if (overlayEl) {
             overlayEl.style.display = 'flex';
         }
@@ -296,6 +392,7 @@ const refreshOnlineBtn = document.getElementById('refresh-online-btn');
 const onlineCount = document.getElementById('online-count');
 const onlineTbody = document.getElementById('online-tbody');
 const onlineEmpty = document.getElementById('online-empty');
+let lastOnlineRenderSignature = '';
 
 // Players tab
 const searchInput = document.getElementById('search-input');
@@ -355,37 +452,19 @@ const tokenDoneBtn = document.getElementById('token-done-btn');
         reconnectBtn.addEventListener('click', attemptReconnect);
     }
 
-    loadStatus().catch(() => {/* failure handled by the poller */});
+    loadStatus().catch(() => {/* the disconnect overlay handles the failure */});
     // Restore saved tab, default to 'online'
     const savedTab = localStorage.getItem('flp-tab') || 'online';
     switchTab(savedTab);
+    // The countdown is the only refresh loop: every tick fetches the status and
+    // the current tab together. It stops while the panel is disconnected, so a
+    // degraded server is not hammered.
     startCountdown();
-
-    // Adaptive polling - a fixed 30s interval kept hammering a
-    // rate-limited (429) or degraded server, flashing the disconnect overlay
-    statusRefreshInterval = setInterval(pollStatusWithBackoff, statusPollMs);
 })();
-
-async function pollStatusWithBackoff() {
-    try {
-        await loadStatus();
-        statusPollFailures = 0;
-        statusPollMs = STATUS_POLL_BASE_MS;
-    } catch (error) {
-        statusPollFailures++;
-        // 429 backs off faster and further than other errors
-        const factor = error && String(error.message).includes('Too many requests') ? 2 : 1.5;
-        statusPollMs = Math.min(STATUS_POLL_MAX_MS, Math.round(statusPollMs * factor));
-    } finally {
-        clearInterval(statusRefreshInterval);
-        statusRefreshInterval = setInterval(pollStatusWithBackoff, statusPollMs);
-    }
-}
 
 // ── Logout ─────────────────────────────────────────
 function logout() {
     stopCountdown();
-    if (statusRefreshInterval) clearInterval(statusRefreshInterval);
     // Only clear the stored token when it is still the one this tab was
     // signed in with: after a rotation another tab may already hold the new
     // token and signing out here must not drop it.
@@ -476,7 +555,7 @@ refreshOnlineBtn.addEventListener('click', loadOnlinePlayers);
 async function loadOnlinePlayers() {
     try {
         onlinePlayers = await api('/online');
-        renderOnlinePlayers();
+        renderWithStableViewport(renderOnlinePlayers);
 
         // Detect player list changes → refresh players database
         const snapshot = onlinePlayers.map(p => p.name).sort().join(',');
@@ -491,6 +570,15 @@ async function loadOnlinePlayers() {
 
 function renderOnlinePlayers() {
     onlineCount.textContent = I18n.t('online.count', {count: onlinePlayers.length});
+
+    // The countdown refreshes this list every few seconds. Rewriting identical
+    // rows would replace the button under the operator's pointer mid-click, so
+    // an unchanged list is left exactly as it is.
+    const signature = JSON.stringify(onlinePlayers);
+    if (signature === lastOnlineRenderSignature) {
+        return;
+    }
+    lastOnlineRenderSignature = signature;
 
     if (onlinePlayers.length === 0) {
         onlineTbody.innerHTML = '';
@@ -531,17 +619,45 @@ function getOnlineActions(player) {
 
 async function handleOnlineAction(action, name, button) {
     if (action === 'delete') {
-        showConfirm(I18n.t('msg.deleteConfirm', {name}), async () => {
-            try {
-                await api(`/players/${encodeURIComponent(name)}`, { method: 'DELETE' });
-                showToast('success', I18n.t('msg.deleteSuccess', {name: name}));
-                loadOnlinePlayers();
-            } catch (error) {
-                showToast('error', I18n.t('msg.deleteFailed', {error: error.message}));
-            }
-        });
+        handleRowDelete(name, loadOnlinePlayers, onlineTbody);
     } else {
         await handlePremiumToggle(action, name, loadOnlinePlayers, button);
+    }
+}
+
+// Shared delete handling for both list views. The confirm dialog takes the
+// focus, and the deleted row is gone afterwards, so the keyboard position is
+// put back on the row that takes its place.
+function handleRowDelete(name, refresh, tbody) {
+    const rowIndex = rowIndexOf(tbody, 'name', name);
+    showConfirm(I18n.t('msg.deleteConfirm', {name}), async () => {
+        try {
+            await api(`/players/${encodeURIComponent(name)}`, { method: 'DELETE' });
+            showToast('success', I18n.t('msg.deleteSuccess', {name: name}));
+            await refresh();
+            focusRowAt(tbody, rowIndex);
+        } catch (error) {
+            showToast('error', I18n.t('msg.deleteFailed', {error: error.message}));
+        }
+    });
+}
+
+function rowIndexOf(tbody, datasetKey, value) {
+    const rows = Array.from(tbody.children).filter(row => row.querySelector('button.btn-action'));
+    return rows.findIndex(row => {
+        const button = row.querySelector('button.btn-action');
+        return button.dataset[datasetKey] === value;
+    });
+}
+
+function focusRowAt(tbody, index) {
+    const rows = Array.from(tbody.children).filter(row => row.querySelector('button.btn-action'));
+    if (rows.length === 0 || index < 0) {
+        return;
+    }
+    const button = rows[Math.min(index, rows.length - 1)].querySelector('button.btn-action');
+    if (button) {
+        button.focus({ preventScroll: true });
     }
 }
 
@@ -552,6 +668,9 @@ async function handlePremiumToggle(targetMode, name, refresh, button) {
         return;
     }
     pendingToggleNames.add(key);
+    // Disabling the button drops the keyboard focus, so remember it before the
+    // request and put it back on the same record once the list is refreshed.
+    const focusTarget = button ? describeRowAction(button) : null;
     if (button) {
         button.disabled = true;
     }
@@ -593,6 +712,12 @@ async function handlePremiumToggle(targetMode, name, refresh, button) {
         pendingToggleNames.delete(key);
         if (button) {
             button.disabled = false;
+        }
+        if (focusTarget) {
+            const next = findRowAction(focusTarget);
+            if (next) {
+                next.focus({ preventScroll: true });
+            }
         }
     }
 }
@@ -651,11 +776,19 @@ nextPageBtn.addEventListener('click', () => { if (playersData.page < playersData
 // Stale-response guard - concurrent player searches previously raced and the
 // slowest (not the newest) response won
 let playersRequestId = 0;
+let lastPlayersRenderSignature = '';
 
 async function loadPlayers() {
     const requestId = ++playersRequestId;
+    const playersTable = document.getElementById('players-table');
     try {
-        showTableSkeleton(playersTbody, 7);
+        // Skeleton rows only for the first load: on a refresh the current rows
+        // stay on screen so the page height, and with it the scroll position,
+        // does not collapse.
+        if (!hasDataRows(playersTbody)) {
+            showTableSkeleton(playersTbody, 7);
+        }
+        playersTable.setAttribute('aria-busy', 'true');
 
         const query = searchInput.value.trim();
         let endpoint = `/players?page=${playersData.page}&size=${playersData.size}`;
@@ -666,19 +799,33 @@ async function loadPlayers() {
             return; // a newer request superseded this one
         }
 
-        hideTableSkeleton(playersTbody);
-        renderPlayers();
+        // renderPlayers() rewrites the rows itself; clearing first would drop
+        // the focused row action before it can be restored.
+        renderWithStableViewport(renderPlayers);
     } catch (error) {
         if (requestId !== playersRequestId) {
             return;
         }
-        hideTableSkeleton(playersTbody);
+        clearSkeletonRows(playersTbody);
         showToast('error', I18n.t('msg.loadFailed'));
         console.error('Failed to load players:', error);
+    } finally {
+        if (requestId === playersRequestId) {
+            playersTable.removeAttribute('aria-busy');
+        }
     }
 }
 
 function renderPlayers() {
+    // This list is refreshed on every countdown tick now: identical data must
+    // not rewrite the rows, or the button under the operator's pointer is
+    // replaced mid-click. Placeholder rows always have to be replaced.
+    const signature = JSON.stringify(playersData);
+    if (signature === lastPlayersRenderSignature && !playersTbody.querySelector('.skeleton-row')) {
+        return;
+    }
+    lastPlayersRenderSignature = signature;
+
     if (playersData.players.length === 0) {
         playersTbody.innerHTML = `<tr><td colspan="7" class="empty-state">${I18n.t('players.empty')}</td></tr>`;
     } else {
@@ -718,15 +865,7 @@ function getPlayerActions(player) {
 
 async function handlePlayerAction(action, name, button) {
     if (action === 'delete') {
-        showConfirm(I18n.t('msg.deleteConfirm', {name}), async () => {
-            try {
-                await api(`/players/${encodeURIComponent(name)}`, { method: 'DELETE' });
-                showToast('success', I18n.t('msg.deleteSuccess', {name: name}));
-                loadPlayers();
-            } catch (error) {
-                showToast('error', I18n.t('msg.deleteFailed', {error: error.message}));
-            }
-        });
+        handleRowDelete(name, loadPlayers, playersTbody);
     } else {
         await handlePremiumToggle(action, name, loadPlayers, button);
     }
@@ -818,13 +957,29 @@ async function loadAntiBotStats() {
 async function loadBans() {
     try {
         bansData = await api('/antibot/bans');
-        renderBans();
+        renderWithStableViewport(renderBans);
     } catch (error) {
         console.error('Failed to load bans:', error);
     }
 }
 
 function renderBans() {
+    // Refreshed on every countdown tick, and only the remaining time changes
+    // between ticks. Rebuilding the rows would replace the unban button under
+    // the operator's pointer, so an unchanged ban list only updates that cell.
+    const signature = JSON.stringify(bansData.map(ban => [ban.ip, ban.source, ban.reason]));
+    if (signature === lastBansRenderSignature) {
+        bansData.forEach(ban => {
+            const row = Array.from(bansTbody.children).find(candidate => candidate.dataset.ip === ban.ip);
+            const cell = row ? row.querySelector('.ban-remaining') : null;
+            if (cell) {
+                cell.textContent = formatDuration(ban.remainingMs);
+            }
+        });
+        return;
+    }
+    lastBansRenderSignature = signature;
+
     if (bansData.length === 0) {
         bansTbody.innerHTML = '';
         bansEmpty.style.display = 'block';
@@ -833,9 +988,9 @@ function renderBans() {
 
     bansEmpty.style.display = 'none';
     bansTbody.innerHTML = bansData.map(ban => `
-        <tr>
+        <tr data-ip="${escapeHtml(ban.ip)}">
             <td data-label="${I18n.t('antibot.bans.col.ip')}" class="mono">${escapeHtml(ban.ip)}</td>
-            <td data-label="${I18n.t('antibot.bans.col.remaining')}">${formatDuration(ban.remainingMs)}</td>
+            <td data-label="${I18n.t('antibot.bans.col.remaining')}" class="ban-remaining">${formatDuration(ban.remainingMs)}</td>
             <td data-label="${I18n.t('antibot.bans.col.reason')}">${banReasonText(ban)}</td>
             <td data-label="${I18n.t('antibot.bans.col.source')}">${banSourceText(ban)}</td>
             <td data-label="${I18n.t('antibot.bans.col.actions')}">
@@ -847,11 +1002,13 @@ function renderBans() {
     bansTbody.querySelectorAll('.btn-unban').forEach(btn => {
         btn.addEventListener('click', () => {
             const ip = btn.dataset.ip;
+            const rowIndex = rowIndexOf(bansTbody, 'ip', ip);
             showConfirm(I18n.t('msg.unbanConfirm', {ip: ip}), async () => {
                 await runAntiBotAction('unban', () =>
                     api(`/antibot/ban/${encodeURIComponent(ip)}`, { method: 'DELETE' }), ip);
-                loadBans();
+                await loadBans();
                 loadAntiBotStats();
+                focusRowAt(bansTbody, rowIndex);
             });
         });
     });

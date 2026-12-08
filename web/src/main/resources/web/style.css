@@ -1270,6 +1270,12 @@ tbody tr:last-child td { border-bottom: none; }
     max-width: 336px;
     max-height: calc(100% - 88px);
     overflow-y: auto;
+    /* The entry/exit slide offsets the toast past the right edge. Without this
+       the computed overflow-x: auto would show a horizontal scrollbar for the
+       duration of the animation; the clip margin keeps the sliding toast and
+       its shadow fully visible. */
+    overflow-x: clip;
+    overflow-clip-margin: 32px;
     align-items: flex-end;
     padding: 4px;
     width: calc(100% - var(--space-lg) * 2);
