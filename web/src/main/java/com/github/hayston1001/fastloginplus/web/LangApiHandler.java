@@ -1,0 +1,76 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+package com.github.hayston1001.fastloginplus.web;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.slf4j.Logger;
+
+import io.javalin.http.ContentType;
+import io.javalin.http.Context;
+
+/**
+ * Serves webui language files from the plugin config directory.
+ * Falls back to classpath resources if the file doesn't exist on disk.
+ */
+public class LangApiHandler {
+
+    private final Logger log;
+    private final Path pluginFolder;
+
+    public LangApiHandler(Logger log, Path pluginFolder) {
+        this.log = log;
+        this.pluginFolder = pluginFolder;
+    }
+
+    public void handle(Context ctx) {
+        String lang = ctx.pathParam("code");
+
+        // Validate language code: only allow alphanumeric + hyphen
+        if (!lang.matches("[a-zA-Z_-]+")) {
+            ctx.status(400).json(java.util.Collections.singletonMap("error", "Invalid language code"));
+            return;
+        }
+
+        String fileName = "webui_" + lang + ".json";
+
+        // 1. Try plugin config directory first
+        Path fileOnDisk = pluginFolder.resolve(fileName);
+        if (Files.exists(fileOnDisk)) {
+            try {
+                byte[] bytes = Files.readAllBytes(fileOnDisk);
+                ctx.contentType(ContentType.APPLICATION_JSON).result(new String(bytes, StandardCharsets.UTF_8));
+                return;
+            } catch (IOException e) {
+                log.warn("Failed to read language file: {}", fileOnDisk, e);
+            }
+        }
+
+        // 2. Fall back to the classpath copy shipped inside the JAR
+        String resourcePath = "/" + fileName;
+        try (InputStream stream = getClass().getResourceAsStream(resourcePath)) {
+            if (stream == null) {
+                ctx.status(404).json(java.util.Collections.singletonMap("error", "Language not found: " + lang));
+                return;
+            }
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = stream.read(chunk)) != -1) {
+                buffer.write(chunk, 0, bytesRead);
+            }
+            ctx.contentType(ContentType.APPLICATION_JSON)
+                .result(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            log.warn("Failed to read bundled language file: {}", resourcePath, e);
+            ctx.status(500).json(java.util.Collections.singletonMap("error", "Internal error"));
+        }
+    }
+}

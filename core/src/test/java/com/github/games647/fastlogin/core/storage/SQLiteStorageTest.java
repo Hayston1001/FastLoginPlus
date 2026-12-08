@@ -23,6 +23,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,6 +100,62 @@ class SQLiteStorageTest {
         storage.close();
         assertThrows(ProfileLookupException.class, () -> storage.loadProfile(unknown),
                 "a database error must not look like an unknown UUID");
+    }
+
+    @Test
+    void findProfileByNameDistinguishesUnknownFromFailure() {
+        assertNull(storage.findProfileByName("Nobody"),
+                "an unknown name is not a lookup failure");
+
+        storage.close();
+        assertThrows(StorageUnavailableException.class,
+                () -> storage.findProfileByName("Nobody"),
+                "a database error must not look like an unknown name");
+    }
+
+    @Test
+    void deleteProfileDistinguishesZeroRowsFromFailure() {
+        assertFalse(storage.deleteProfile("Nobody"),
+                "deleting an unknown name is a zero-row result, not a failure");
+
+        storage.close();
+        assertThrows(StorageUnavailableException.class,
+                () -> storage.deleteProfile("Nobody"),
+                "a database error must not look like 'nothing deleted'");
+    }
+
+    @Test
+    void readsLastLoginAsUtcRegardlessOfDefaultTimeZone() throws Exception {
+        // Regression: SQLite stores CURRENT_TIMESTAMP as UTC text. Parsing it in
+        // the JVM default time zone shifted the instant by the local offset
+        // (observed: 10:16 UTC became 02:16Z in UTC+8, displayed as 10:16).
+        storage.close();
+        storage = null;
+
+        TimeZone original = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+            storage = openStorage();
+            storage.createTables();
+
+            String dbPath = tempDir.resolve("FastLogin.db").toString();
+            try (Connection con = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+                 Statement stmt = con.createStatement()) {
+                stmt.execute("INSERT INTO `premium` "
+                        + "(`UUID`, `Name`, `Premium`, `LastIp`, `LastLogin`) "
+                        + "VALUES (NULL, 'TimeGuy', 0, '127.0.0.1', '2026-12-05 10:16:25')");
+            }
+
+            StoredProfile loaded = storage.findProfileByName("TimeGuy");
+            assertNotNull(loaded);
+            assertEquals(Instant.parse("2026-12-05T10:16:25Z"), loaded.getLastLogin(),
+                    "the stored UTC text must be read as UTC");
+            assertEquals("18:16:25",
+                    loaded.getLastLogin().atZone(ZoneId.of("Asia/Shanghai")).toLocalTime().toString(),
+                    "the same instant is 18:16 in UTC+8");
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     @Test
@@ -467,5 +526,60 @@ class SQLiteStorageTest {
 
         // Dropped rows must be reported: 2 case-variant rows -> 1 kept
         verify(logger).warn(anyString(), eq(1));
+    }
+
+    @Test
+    void searchFindsDashedFullUuid() {
+        // The DB stores UUIDs in trimmed Mojang form (no dashes); a user pastes the
+        // dashed form into the panel search. It must still match.
+        UUID uuid = UUID.fromString("08c85864-b91b-3ebc-a6ab-f95e7449c594");
+        storage.save(new StoredProfile(uuid, "PremiumGuy", true, FloodgateState.FALSE, "127.0.0.1"));
+
+        SQLStorage.ProfileSearchResult result =
+                storage.searchProfiles("08c85864-b91b-3ebc-a6ab-f95e7449c594", 0, 20);
+
+        assertEquals(1, result.getTotal());
+        assertEquals("PremiumGuy", result.getProfiles().get(0).getName());
+    }
+
+    @Test
+    void searchFindsUuidFragment() {
+        UUID uuid = UUID.fromString("08c85864-b91b-3ebc-a6ab-f95e7449c594");
+        storage.save(new StoredProfile(uuid, "PremiumGuy", true, FloodgateState.FALSE, "127.0.0.1"));
+
+        // Dashed + mixed-case fragment of the stored trimmed UUID
+        SQLStorage.ProfileSearchResult result = storage.searchProfiles("b91b-3E", 0, 20);
+
+        assertEquals(1, result.getTotal());
+        assertEquals("PremiumGuy", result.getProfiles().get(0).getName());
+    }
+
+    @Test
+    void searchFindsCrackedPlayerByDisplayUuid() {
+        // Cracked rows keep UUID = NULL; the panel shows a computed offline UUID
+        // that exists nowhere in the database - both full and fragment searches
+        // must resolve through the offline-UUID scan
+        storage.save(new StoredProfile(null, "Alex", false, FloodgateState.FALSE, "10.0.0.5"));
+        String displayUuid = storage.loadProfile("Alex").getDisplayUuid();
+
+        SQLStorage.ProfileSearchResult full = storage.searchProfiles(displayUuid, 0, 20);
+        assertEquals(1, full.getTotal());
+        assertEquals("Alex", full.getProfiles().get(0).getName());
+
+        String fragment = displayUuid.replace("-", "").substring(0, 8);
+        SQLStorage.ProfileSearchResult frag = storage.searchProfiles(fragment, 0, 20);
+        assertEquals(1, frag.getTotal());
+        assertEquals("Alex", frag.getProfiles().get(0).getName());
+    }
+
+    @Test
+    void searchUuidLikeMissStaysEmpty() {
+        // A UUID-shaped query with no match must report an empty page, not blow up
+        storage.save(new StoredProfile(null, "Steve", true, FloodgateState.FALSE, "127.0.0.1"));
+
+        SQLStorage.ProfileSearchResult result = storage.searchProfiles("0000ffff", 0, 20);
+
+        assertEquals(0, result.getTotal());
+        assertTrue(result.getProfiles().isEmpty());
     }
 }

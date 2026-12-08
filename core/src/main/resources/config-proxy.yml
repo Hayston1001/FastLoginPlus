@@ -213,3 +213,30 @@ ServerRSAPublicKeyFile:
 # proxies:
 #   - 'xyz.com:1337'
 proxies:
+
+# ========================================
+# Web Management Panel
+# ========================================
+# Embedded web UI for player management and anti-bot stats.
+# Requires Java 17+ on the host runtime (the panel is skipped on older JVMs).
+# In a proxy setup this file (the proxy's) is the right place for it -
+# do not enable web.enabled on the backend servers.
+web:
+  # Proxy only. The panel lists online players across all backend servers.
+  # Do not enable it on backend servers. Requires Java 17+.
+  enabled: false
+  # Bind address: '::' = all interfaces (IPv4+IPv6), '0.0.0.0' = IPv4 only,
+  # '127.0.0.1' = local access only (default)
+  host: '127.0.0.1'
+  port: 8080
+  # Admin panel token (minimum 16 chars; auto-generated on first start if empty).
+  # It grants full panel access - rotate it from the panel (the new value is
+  # shown once), or clear this value and restart to generate a new one.
+  token: ''
+  # Default panel language. Built-in: "en" (English), "zh" (Chinese); a custom
+  # value loads webui_<lang>.json from the plugin folder. The per-browser
+  # language switch inside the panel overrides this default.
+  lang: 'en'
+  # Browser origins (besides the panel's own) allowed to call the panel API
+  # cross-origin. Leave empty - the panel is a same-origin single-admin UI.
+  corsAllowedOrigins: []

@@ -1,0 +1,17 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+
+// The web stack discovers Jetty services and Jackson modules at runtime. Shadow's
+// static minimizer cannot see these references, so retain those libraries whole.
+tasks.named('shadowJar') {
+    filesMatching('META-INF/*.kotlin_module') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+    minimize {
+        exclude(dependency('io.javalin:.*:.*'))
+        exclude(dependency('org.eclipse.jetty.*:.*:.*'))
+        exclude(dependency('com.fasterxml.jackson.*:.*:.*'))
+        exclude(dependency('org.jetbrains.kotlin:.*:.*'))
+    }
+}

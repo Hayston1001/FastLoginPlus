@@ -109,4 +109,120 @@ class IpBanManagerTest {
         ticker.add(Duration.ofSeconds(31));
         assertFalse(manager.isBanned(ip), "Should be unbanned after extended duration");
     }
+
+    @Test
+    void unbanRemovesTheEntryAndReportsIt() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        manager.ban(ip, 60_000);
+        assertTrue(manager.unban(ip), "a banned IP must be reported as removed");
+        assertFalse(manager.isBanned(ip));
+        assertFalse(manager.unban(ip), "unbanning an unknown IP must report false");
+    }
+
+    @Test
+    void bannedIpListCarriesAddressAndRemainingTime() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        manager.ban(ip, 60_000);
+        ticker.add(Duration.ofSeconds(10));
+
+        java.util.List<java.util.Map<String, Object>> bans = manager.getBannedIps();
+        org.junit.jupiter.api.Assertions.assertEquals(1, bans.size());
+        org.junit.jupiter.api.Assertions.assertEquals("1.2.3.4", bans.get(0).get("ip"));
+        org.junit.jupiter.api.Assertions.assertEquals(50_000L, bans.get(0).get("remainingMs"));
+    }
+
+    @Test
+    void banTableIsCapped() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+
+        for (int i = 0; i <= IpBanManager.MAX_BANS + 10; i++) {
+            manager.ban(InetAddress.getByName("10." + (i / 256) + "." + (i % 256) + ".1"), 60_000);
+        }
+
+        assertTrue(manager.banCount() <= IpBanManager.MAX_BANS,
+                "the ban table must not grow beyond its capacity");
+    }
+
+    @Test
+    void banRecordsSourceAndReason() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        assertTrue(manager.ban(ip, 60_000, IpBanManager.SOURCE_PANEL, "griefing"));
+
+        java.util.Map<String, Object> ban = manager.getBannedIps().get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(IpBanManager.SOURCE_PANEL, ban.get("source"));
+        org.junit.jupiter.api.Assertions.assertEquals("griefing", ban.get("reason"));
+    }
+
+    @Test
+    void rateLimitBanRecordsAutoSource() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        manager.ban(ip, 60_000);
+
+        java.util.Map<String, Object> ban = manager.getBannedIps().get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(IpBanManager.SOURCE_AUTO, ban.get("source"));
+        org.junit.jupiter.api.Assertions.assertEquals(IpBanManager.AUTO_BAN_REASON, ban.get("reason"));
+    }
+
+    @Test
+    void reBanReplacesSourceReasonAndExpiry() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        manager.ban(ip, 60_000);
+        ticker.add(Duration.ofSeconds(30));
+        assertTrue(manager.ban(ip, 120_000, IpBanManager.SOURCE_PANEL, "operator note"));
+
+        java.util.Map<String, Object> ban = manager.getBannedIps().get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(IpBanManager.SOURCE_PANEL, ban.get("source"));
+        org.junit.jupiter.api.Assertions.assertEquals("operator note", ban.get("reason"));
+        org.junit.jupiter.api.Assertions.assertEquals(120_000L, ban.get("remainingMs"),
+                "the re-ban duration must win");
+    }
+
+    @Test
+    void banReportsWhetherItWasRecorded() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+
+        for (int i = 0; i < IpBanManager.MAX_BANS; i++) {
+            assertTrue(manager.ban(InetAddress.getByName("10." + (i / 256) + "." + (i % 256) + ".1"), 60_000));
+        }
+
+        assertFalse(manager.ban(InetAddress.getByName("192.0.2.1"), 60_000),
+                "a new ban on a full table must be reported as dropped");
+        assertTrue(manager.ban(InetAddress.getByName("10.0.0.1"), 60_000),
+                "re-banning an existing entry must still work on a full table");
+    }
+
+    @Test
+    void bannedIpListCarriesWallClockExpiryEstimate() throws UnknownHostException {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+
+        manager.ban(ip, 60_000);
+        long before = System.currentTimeMillis();
+        java.util.Map<String, Object> ban = manager.getBannedIps().get(0);
+        long after = System.currentTimeMillis();
+
+        Object expiresAt = ban.get("expiresAtMs");
+        org.junit.jupiter.api.Assertions.assertNotNull(expiresAt);
+        long expiry = ((Number) expiresAt).longValue();
+        assertTrue(expiry >= before + 60_000 && expiry <= after + 60_000,
+                "expiresAtMs must be now plus the remaining ban time");
+    }
 }

@@ -47,6 +47,14 @@ delete-success: '&2已从数据库中删除该玩家记录'
 delete-fail: '&4删除玩家记录失败'
 delete-premium-denied: '&4不能删除正版玩家的记录'
 
+# Web 面板审计日志
+web-audit-ban: '[WebUI] 已封禁 IP %ip%, 时长 %duration% 秒 (原因: %reason%)'
+web-audit-ban-refused: '[WebUI] 拒绝封禁 IP %ip%: %reason%'
+web-audit-unban: '[WebUI] 已解封 IP %ip%'
+web-audit-unban-refused: '[WebUI] 拒绝解封 IP %ip%: %reason%'
+web-audit-token-rotate: '[WebUI] 面板令牌已轮换'
+web-audit-token-rotate-failed: '[WebUI] 面板令牌轮换失败: %reason%'
+
 # ====== Bukkit/Spigot ======
 
 # 自动登录

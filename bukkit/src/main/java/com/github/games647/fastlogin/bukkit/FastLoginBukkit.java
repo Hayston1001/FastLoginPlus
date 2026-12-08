@@ -7,6 +7,7 @@
 package com.github.games647.fastlogin.bukkit;
 
 import com.github.games647.fastlogin.core.message.ChangePremiumMessage;
+import com.github.games647.fastlogin.core.message.ChannelMessage;
 import com.github.games647.fastlogin.core.message.DeletePremiumMessage;
 import com.github.games647.fastlogin.core.shared.PendingRelayStore;
 import com.github.games647.fastlogin.core.shared.ProxyForwardedUuid;
@@ -14,9 +15,12 @@ import com.github.games647.fastlogin.core.shared.ProxyForwardedUuid;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -53,7 +57,12 @@ import com.github.games647.fastlogin.core.hooks.bedrock.GeyserService;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.FloodgateState;
 import com.github.games647.fastlogin.core.shared.ForwardingAttributes;
+import com.github.games647.fastlogin.core.shared.JavaVersions;
 import com.github.games647.fastlogin.core.shared.PlatformPlugin;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
+import com.github.games647.fastlogin.core.shared.WebPanelPlacement;
+import com.github.hayston1001.fastloginplus.web.WebServer;
 
 /**
  * This plugin checks if a player has a paid account and if so tries to skip offline mode authentication.
@@ -135,6 +144,11 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     private FloodgateService floodgateService;
     private GeyserService geyserService;
 
+    // Kept as an instance field so onDisable() can stop the web panel (releasing
+    // the port and threads). Declared without an initializer on purpose - the
+    // WebServer class must only load behind the Java 17+ version gate inside
+    // startWebPanel().
+    private WebServer webServer;
     private PremiumPlaceholder premiumPlaceholder;
     private SkinsRestorerCompat skinsRestorerCompat;
 
@@ -146,6 +160,53 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
 
     public PendingRelayStore getPendingRelayStore() {
         return pendingRelayStore;
+    }
+
+    /**
+     * Relays a premium toggle to the proxy through any online player, or
+     * queues it for later delivery when no player is online to relay the
+     * plugin message.
+     *
+     * <p>This is the single relay path shared by the console
+     * {@code /premium}/{@code /cracked} commands and the WebUI, so all
+     * premium toggles use the identical proxy flow: proxy-side database
+     * update, Mojang UUID resolution, premium toggle event and kick.</p>
+     *
+     * @param target   the player name to toggle
+     * @param activate {@code true} for premium, {@code false} for cracked
+     */
+    public void relayToggleToProxy(String target, boolean activate) {
+        Optional<? extends Player> optPlayer = getServer().getOnlinePlayers().stream().findFirst();
+        if (!optPlayer.isPresent()) {
+            logger.info("No player online to relay message - queuing pending toggle for {}", target);
+            if (pendingRelayStore.queueToggle(target, activate)) {
+                // schedule a retry only for a newly queued entry - an entry
+                // already waiting has a live retry task, which picks up the
+                // latest queued value at send time
+                scheduleToggleRelay(target);
+            }
+            return;
+        }
+
+        ChannelMessage message = new ChangePremiumMessage(target, activate, false);
+        bungeeManager.sendPluginMessage(optPlayer.get(), message);
+    }
+
+    /**
+     * Performs a premium toggle against the local database, mirroring the
+     * standalone (no proxy) command path: profile update, premium toggle
+     * event and kick when {@code kick-toggle} is enabled.
+     *
+     * <p>Used by the WebUI when this server is not behind a proxy. When the
+     * player is unknown or already in the requested state, this is a no-op.</p>
+     *
+     * @param playerName the player name to toggle
+     * @param premium    {@code true} to set premium, {@code false} for cracked
+     * @return a future completed with the toggle outcome
+     */
+    public CompletableFuture<PremiumToggleResult> performLocalPremiumToggle(String playerName,
+                                                                             boolean premium) {
+        return LocalPremiumToggle.perform(this, playerName, premium);
     }
 
     public FastLoginBukkit() {
@@ -258,6 +319,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         skinsRestorerCompat = new SkinsRestorerCompat(this);
 
         scheduleUpdateCheck();
+
+        // Start web management panel if enabled
+        startWebPanel();
     }
 
     private void registerCommands() {
@@ -303,6 +367,138 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         }, 60L);
 
         getServer().getPluginManager().registerEvents(new UpdateNotifyListener(this), this);
+    }
+
+    private void startWebPanel() {
+        // guard against a double enable - restart the panel instead of leaking
+        // the previous instance
+        if (webServer != null) {
+            stopWebPanel();
+        }
+
+        try {
+            net.md_5.bungee.config.Configuration config = core.getConfig();
+            if (config == null) {
+                return;
+            }
+
+            if (!config.getBoolean("web.enabled", false)) {
+                return;
+            }
+
+            // The panel belongs on the proxy in a proxy setup. A backend behind
+            // a proxy must not start it, even when a local storage exists:
+            // the authoritative player list and the toggle relay live on the
+            // proxy. A standalone server (no proxy) may start it.
+            WebPanelPlacement.Decision placement = WebPanelPlacement.decide(
+                    bungeeManager.isEnabled(), core.getStorage() != null);
+            if (placement == WebPanelPlacement.Decision.SKIP_PROXY_BACKEND) {
+                logger.warn("web.enabled=true is ignored on a backend behind a proxy."
+                        + " Enable the web panel in the proxy's config instead."
+                        + " Skipping it on this server.");
+                return;
+            }
+            if (placement == WebPanelPlacement.Decision.SKIP_NO_STORAGE) {
+                logger.warn("web.enabled=true but no player storage is available."
+                        + " Skipping the web panel.");
+                return;
+            }
+
+            // the web stack (Javalin 7 / Jetty 12) is Java 17 bytecode. On an
+            // older JVM loading it would throw UnsupportedClassVersionError (an
+            // Error the catch below cannot cover) and disable the whole plugin.
+            if (!JavaVersions.isAtLeast(JavaVersions.MINIMUM_WEB_JAVA)) {
+                logger.warn("Web management panel requires Java {}+ (found {}). "
+                        + "Panel skipped; other features unaffected.",
+                        JavaVersions.MINIMUM_WEB_JAVA, System.getProperty("java.version"));
+                return;
+            }
+
+            String host = config.getString("web.host", "127.0.0.1");
+            int port = config.getInt("web.port", 8080);
+            String token = config.getString("web.token", "");
+
+            if (token.length() < 16) {
+                logger.warn("Web panel token is too short (minimum 16 characters)."
+                        + " Disabling web panel.");
+                return;
+            }
+
+            String version = getClass().getPackage().getImplementationVersion();
+            if (version == null) {
+                version = "unknown";
+            }
+
+            webServer = new WebServer(logger,
+                    core.getStorage(), core.getAntiBotService(),
+                    version, getPluginFolder());
+            // `web.lang` is the panel's default language (browser choice still wins)
+            webServer.setPanelLang(config.getString("web.lang", "en"));
+            // Panel audit entries follow the configured message language
+            webServer.setAuditMessages(core::getMessage);
+            // Token rotation persists through the core config writer
+            webServer.setTokenRotator(core::rotateWebToken);
+            // A standalone server's online list only contains its own players.
+            webServer.setOnlineScope("server");
+            // copy the live player view into a snapshot first - streaming the
+            // view directly on a Jetty thread races with joins/quits
+            webServer.setOnlinePlayersSupplier(() -> {
+                List<Player> snapshot = new ArrayList<>(getServer().getOnlinePlayers());
+                return snapshot.stream()
+                    .map(Player::getName)
+                    .collect(java.util.stream.Collectors.toList());
+            });
+
+            // Premium toggle listener: perform the full toggle exactly like the
+            // /premium and /cracked commands - relay to the proxy (with offline
+            // queueing) or local database update + event + kick.
+            webServer.setPremiumToggleListener((playerName, premium) -> {
+                if (bungeeManager.isEnabled()) {
+                    // The panel is skipped behind a proxy; keep the relay path
+                    // safe and never report a relayed request as confirmed.
+                    relayToggleToProxy(playerName, premium);
+                    return CompletableFuture.completedFuture(
+                            PremiumToggleResult.pending(Reason.RELAY_UNCONFIRMED));
+                }
+                return performLocalPremiumToggle(playerName, premium);
+            });
+
+            // Set the TCCL to the plugin classloader so Javalin's ServiceLoader
+            // can discover SLF4J's SPI provider inside the shaded JAR. Bukkit's
+            // TCCL is the server classloader, which cannot see META-INF/services
+            // files bundled in plugin JARs.
+            ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
+            Thread.currentThread().setContextClassLoader(getClass().getClassLoader());
+            try {
+                webServer.start(host, port, token, config.getStringList("web.corsAllowedOrigins"));
+            } finally {
+                Thread.currentThread().setContextClassLoader(originalTccl);
+            }
+        } catch (LinkageError | Exception e) {
+            // LinkageError covers UnsupportedClassVersionError and
+            // NoClassDefFoundError so a broken web stack cannot disable the
+            // whole plugin
+            logger.error("Failed to start web management panel", e);
+            webServer = null;
+        }
+    }
+
+    /**
+     * Stop the web management panel, if one is running.
+     *
+     * <p>Releases the HTTP port and the Jetty threads so a following
+     * re-enable (e.g. after /reload) can bind the same port again.</p>
+     */
+    private void stopWebPanel() {
+        if (webServer != null) {
+            try {
+                webServer.stop();
+            } catch (Exception e) {
+                logger.error("Failed to stop web management panel", e);
+            } finally {
+                webServer = null;
+            }
+        }
     }
 
     private boolean registerPacketListener(PluginManager pluginManager) {
@@ -405,6 +601,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
 
     @Override
     public void onDisable() {
+        // stop the web panel first so it cannot serve requests against the
+        // closing storage/scheduler and releases its port before a re-enable
+        stopWebPanel();
         stopAuthentication();
         loginSession.clear();
         premiumPlayers.clear();

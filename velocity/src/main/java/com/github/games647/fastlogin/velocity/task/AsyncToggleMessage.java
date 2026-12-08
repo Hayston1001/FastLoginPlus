@@ -8,6 +8,9 @@ package com.github.games647.fastlogin.velocity.task;
 
 import com.github.games647.craftapi.model.Profile;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Kick;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.core.message.ToggleFeedbackMessage;
@@ -21,6 +24,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 public class AsyncToggleMessage implements Runnable {
 
@@ -30,6 +34,8 @@ public class AsyncToggleMessage implements Runnable {
     private final String targetPlayer;
     private final boolean toPremium;
     private final boolean isPlayerSender;
+    // Completed exactly once with the toggle outcome; the WebUI waits on it.
+    private final CompletableFuture<PremiumToggleResult> result = new CompletableFuture<>();
 
     public AsyncToggleMessage(FastLoginCore<Player, CommandSource, FastLoginVelocity> core,
                               Player sender, String playerName, boolean toPremium, boolean playerSender) {
@@ -41,16 +47,49 @@ public class AsyncToggleMessage implements Runnable {
         this.senderName = sender.getUsername();
     }
 
+    /**
+     * Creates a toggle task without an in-game sender (e.g. triggered by the
+     * WebUI). Feedback messages are sent to the proxy console.
+     *
+     * @param core         the FastLogin core
+     * @param senderName   the name to attribute the toggle to
+     * @param playerName   the player whose premium status is toggled
+     * @param toPremium    {@code true} to enable premium, {@code false} to disable
+     * @param playerSender {@code true} if the toggle was invoked by the target player
+     */
+    public AsyncToggleMessage(FastLoginCore<Player, CommandSource, FastLoginVelocity> core,
+                              String senderName, String playerName, boolean toPremium, boolean playerSender) {
+        this.core = core;
+        this.sender = null;
+        this.senderName = senderName;
+        this.targetPlayer = playerName;
+        this.toPremium = toPremium;
+        this.isPlayerSender = playerSender;
+    }
+
+    /**
+     * @return the future completed with the toggle outcome
+     */
+    public CompletableFuture<PremiumToggleResult> getResult() {
+        return result;
+    }
+
     @Override
     public void run() {
         if (core.isDebug()) {
             core.getPlugin().getLog().info("Proxy toggle task: target={} toPremium={} isPlayerSender={} invoker={}",
                     targetPlayer, toPremium, isPlayerSender, senderName);
         }
-        if (toPremium) {
-            activatePremium();
-        } else {
-            turnOffPremium();
+        try {
+            if (toPremium) {
+                activatePremium();
+            } else {
+                turnOffPremium();
+            }
+        } catch (RuntimeException ex) {
+            // Never leave the waiting WebUI request without a definite result.
+            core.getPlugin().getLog().error("Proxy toggle task failed for {}", targetPlayer, ex);
+            result.complete(PremiumToggleResult.failed(Reason.INTERNAL));
         }
     }
 
@@ -69,7 +108,8 @@ public class AsyncToggleMessage implements Runnable {
             // null only on SQL exception — abort instead of NPE, give the invoker feedback
             core.getPlugin().getLog().warn("Cannot toggle premium state for {}: database query failed",
                     targetPlayer);
-            sendMessage("database-error");
+            safeSendMessage("database-error");
+            result.complete(PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
             return;
         }
         //existing player is already fully cracked: no consent, no premium UUID
@@ -80,11 +120,12 @@ public class AsyncToggleMessage implements Runnable {
                 core.getPlugin().getLog().info("{} is already cracked; skipping toggle", targetPlayer);
             }
             boolean isSelf = senderName.equalsIgnoreCase(targetPlayer);
-            sendMessage(isSelf ? "not-premium" : "not-premium-other");
+            safeSendMessage(isSelf ? "not-premium" : "not-premium-other");
             // No state change → no kick.  The player's current session already
             // matches the database; kicking here would ignore a kick-toggle:false
             // setting and used the misleading "premium removed" text.  Aligned
             // with activatePremium()'s already-premium skip (no kick there).
+            result.complete(PremiumToggleResult.noop());
             return;
         }
 
@@ -92,7 +133,8 @@ public class AsyncToggleMessage implements Runnable {
         playerProfile.setId(null);
         playerProfile.setSameNameCracked(false);
         if (!core.getStorage().saveQuietly(playerProfile)) {
-            sendMessage("database-error");
+            safeSendMessage("database-error");
+            result.complete(PremiumToggleResult.failed(Reason.SAVE_FAILED));
             return;
         }
         if (core.isDebug()) {
@@ -104,21 +146,10 @@ public class AsyncToggleMessage implements Runnable {
             new VelocityFastLoginPremiumToggleEvent(playerProfile, reason));
 
         boolean isSelf = senderName.equalsIgnoreCase(targetPlayer);
-        sendMessage(isSelf ? "remove-premium" : "remove-premium-other");
+        safeSendMessage(isSelf ? "remove-premium" : "remove-premium-other");
 
         // Kick the target player so they reconnect with the updated profile
-        if (core.getConfig().getBoolean("kick-toggle")) {
-            Optional<Player> target = core.getPlugin().getProxy().getPlayer(targetPlayer);
-            if (target.isPresent()) {
-                if (core.isDebug()) {
-                    core.getPlugin().getLog().info("Kicking {} to apply cracked profile (kick-toggle)",
-                            targetPlayer);
-                }
-                TextComponent msg = LegacyComponentSerializer.legacyAmpersand()
-                    .deserialize(core.getMessage("remove-premium"));
-                target.get().disconnect(msg);
-            }
-        }
+        completeKick("remove-premium", "cracked profile");
     }
 
     private void activatePremium() {
@@ -132,7 +163,8 @@ public class AsyncToggleMessage implements Runnable {
             // null only on SQL exception — abort instead of NPE, give the invoker feedback
             core.getPlugin().getLog().warn("Cannot toggle premium state for {}: database query failed",
                     targetPlayer);
-            sendMessage("database-error");
+            safeSendMessage("database-error");
+            result.complete(PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
             return;
         }
         if (playerProfile.isOnlinemodePreferred()) {
@@ -140,7 +172,8 @@ public class AsyncToggleMessage implements Runnable {
                 core.getPlugin().getLog().info("{} is already premium; skipping toggle", targetPlayer);
             }
             boolean isSelf = senderName.equalsIgnoreCase(targetPlayer);
-            sendMessage(isSelf ? "already-exists" : "already-exists-other");
+            safeSendMessage(isSelf ? "already-exists" : "already-exists-other");
+            result.complete(PremiumToggleResult.noop());
             return;
         }
 
@@ -156,6 +189,10 @@ public class AsyncToggleMessage implements Runnable {
             Optional<Profile> mojangProfile = core.getResolver().findProfile(targetPlayer);
             if (mojangProfile.isPresent()) {
                 playerProfile.setId(mojangProfile.get().getId());
+            } else {
+                core.getPlugin().getLog().warn(
+                        "Mojang UUID unresolved for {} during premium toggle (uuid-unresolved)",
+                        targetPlayer);
             }
             if (core.isDebug()) {
                 core.getPlugin().getLog().info("Mojang UUID resolution for {}: {}", targetPlayer,
@@ -163,11 +200,13 @@ public class AsyncToggleMessage implements Runnable {
             }
         } catch (Exception e) {
             core.getPlugin().getLog().warn(
-                "Failed to resolve Mojang UUID for {} during premium toggle", targetPlayer, e);
+                "Failed to resolve Mojang UUID for {} during premium toggle (uuid-unresolved)",
+                    targetPlayer, e);
         }
 
         if (!core.getStorage().saveQuietly(playerProfile)) {
-            sendMessage("database-error");
+            safeSendMessage("database-error");
+            result.complete(PremiumToggleResult.failed(Reason.SAVE_FAILED));
             return;
         }
         if (core.isDebug()) {
@@ -178,35 +217,66 @@ public class AsyncToggleMessage implements Runnable {
         core.getPlugin().getProxy().getEventManager().fire(
             new VelocityFastLoginPremiumToggleEvent(playerProfile, reason));
         boolean isSelf = senderName.equalsIgnoreCase(targetPlayer);
-        sendMessage(isSelf ? "add-premium" : "add-premium-other");
+        safeSendMessage(isSelf ? "add-premium" : "add-premium-other");
 
         // Kick the target player so they reconnect with the updated profile
         // and the proxy assigns their premium UUID.
-        if (core.getConfig().getBoolean("kick-toggle")) {
-            Optional<Player> target = core.getPlugin().getProxy().getPlayer(targetPlayer);
-            if (target.isPresent()) {
-                if (core.isDebug()) {
-                    core.getPlugin().getLog().info("Kicking {} to apply premium profile (kick-toggle)",
-                            targetPlayer);
-                }
-                TextComponent msg = LegacyComponentSerializer.legacyAmpersand()
-                    .deserialize(core.getMessage("add-premium"));
-                target.get().disconnect(msg);
+        completeKick("add-premium", "premium profile");
+    }
+
+    private void safeSendMessage(String localeId) {
+        try {
+            sendMessage(localeId);
+        } catch (RuntimeException ex) {
+            // Message delivery is not part of the database result; never turn a
+            // saved toggle into a reported failure because the message failed.
+            core.getPlugin().getLog().warn("Failed to send toggle message {} for {}",
+                    localeId, targetPlayer, ex);
+        }
+    }
+
+    private void completeKick(String kickMessageKey, String action) {
+        if (!core.getConfig().getBoolean("kick-toggle")) {
+            result.complete(PremiumToggleResult.success(Kick.DISABLED));
+            return;
+        }
+
+        Optional<Player> target = core.getPlugin().getProxy().getPlayer(targetPlayer);
+        if (!target.isPresent()) {
+            result.complete(PremiumToggleResult.success(Kick.NOT_ONLINE));
+            return;
+        }
+
+        try {
+            if (core.isDebug()) {
+                core.getPlugin().getLog().info("Kicking {} to apply {} (kick-toggle)",
+                        targetPlayer, action);
             }
+            TextComponent msg = LegacyComponentSerializer.legacyAmpersand()
+                    .deserialize(core.getMessage(kickMessageKey));
+            target.get().disconnect(msg);
+            result.complete(PremiumToggleResult.success(Kick.SCHEDULED));
+        } catch (RuntimeException ex) {
+            core.getPlugin().getLog().error("Failed to kick {} after the premium toggle",
+                    targetPlayer, ex);
+            result.complete(PremiumToggleResult.success(Kick.FAILED));
         }
     }
 
     private void sendMessage(String localeId) {
         String message = core.getMessage(localeId);
-        if (isPlayerSender) {
+        if (isPlayerSender && sender != null) {
             sender.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
         } else {
             ConsoleCommandSource console = core.getPlugin().getProxy().getConsoleCommandSource();
             console.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
             // The carrier is the admin's connection for an in-game
             // /flp ... <target> command, so mirror the proxy's final result
-            // there instead of leaving it in the proxy log only.
-            sender.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+            // there instead of leaving it in the proxy log only. A WebUI
+            // toggle has no carrier.
+            if (sender != null) {
+                sender.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+            }
             // route the result back to the backend console that issued the
             // relayed command (over the carrier player's server connection)
             sendFeedbackToBackend(localeId);
@@ -224,6 +294,13 @@ public class AsyncToggleMessage implements Runnable {
      * @param localeId the locale key of the result message
      */
     private void sendFeedbackToBackend(String localeId) {
+        // WebUI toggles run with a null sender (result goes to the proxy
+        // console only) - dereferencing it here would kill the whole toggle
+        // task with an NPE and make the kick step unreachable
+        if (sender == null) {
+            return;
+        }
+
         Optional<ServerConnection> server = sender.getCurrentServer();
         if (!server.isPresent()) {
             // carrier has no backend connection (yet/anymore) — result stays

@@ -138,6 +138,55 @@ public class AntiBotService {
         logger.warn(format, args);
     }
 
+    /**
+     * Whether the anti-bot protection is enabled by configuration.
+     *
+     * @return true when the anti-bot layers are active
+     */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public IpBanManager getIpBanManager() {
+        return ipBanManager;
+    }
+
+    /**
+     * Get the trusted address set that bypasses all checks, including bans.
+     *
+     * @return the trusted IP set
+     */
+    public TrustedIpSet getTrustedIpSet() {
+        return trustedIpSet;
+    }
+
+    /**
+     * Get the per-IP rate limiter.
+     *
+     * @return the per-IP rate limiter
+     */
+    public PerIpRateLimiter getPerIpLimiter() {
+        return perIpLimiter;
+    }
+
+    /**
+     * Get the global rate limiter.
+     *
+     * @return the global rate limiter
+     */
+    public RateLimiter getGlobalLimiter() {
+        return globalLimiter;
+    }
+
+    /**
+     * Get the ban duration in milliseconds.
+     *
+     * @return the ban duration
+     */
+    public long getBanDurationMs() {
+        return banDurationMs;
+    }
+
     public enum Action {
         Block,
 

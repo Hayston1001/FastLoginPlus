@@ -18,6 +18,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
@@ -159,6 +160,48 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         FastLoginProviderRegistry.attach(this);
     }
 
+    /**
+     * Auto-generate the web panel token when the panel is enabled but the
+     * token is still empty.
+     *
+     * @param config the configuration to inspect and update
+     * @return the generated token, or {@code null} when no token was generated
+     */
+    private String maybeGenerateWebToken(Configuration config) {
+        if (!config.getBoolean("web.enabled", false)) {
+            return null;
+        }
+
+        String token = config.getString("web.token");
+        if (token != null && !token.isEmpty()) {
+            return null;
+        }
+
+        token = generateRandomToken();
+        config.set("web.token", token);
+        // the token is deliberately not logged at INFO; admins read it from config.yml
+        plugin.getLog().debug("Web panel token auto-generated");
+        return token;
+    }
+
+    /**
+     * Report whether the generated token survived the configuration refresh.
+     *
+     * @param generatedWebToken the generated token, or null if none was generated
+     */
+    private void checkGeneratedWebToken(String generatedWebToken) {
+        // only claim the token was saved when it actually survived the
+        // template refresh (a proxy template without a web section used to
+        // drop it silently)
+        if (generatedWebToken != null) {
+            if (generatedWebToken.equals(config.getString("web.token"))) {
+                plugin.getLog().info("Token has been saved to config.yml");
+            } else {
+                plugin.getLog().warn("Generated web panel token could not be written to config.yml");
+            }
+        }
+    }
+
     public void load() {
         // 1. Load config first to determine language setting
         saveDefaultFile("config.yml", configTemplate);
@@ -173,6 +216,9 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         if (config.getSection("anti-bot").getKeys().contains("action")) {
             plugin.getLog().warn("anti-bot.action is no longer supported; anti-bot always blocks");
         }
+
+        // Auto-generate the web panel token if empty (before ConfigRefresher so it gets persisted)
+        String generatedWebToken = maybeGenerateWebToken(config);
 
         // Restore canonical comments and key order from the bundled template,
         // while preserving all user-modified values.
@@ -197,6 +243,8 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             return;
         }
 
+        checkGeneratedWebToken(generatedWebToken);
+
         // Read these once: typed helpers warn on a wrong type, and isDebug() is
         // called on hot logging paths where a warning per call would flood the log.
         debugEnabled = readBoolean("debug");
@@ -219,6 +267,20 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
         // Save all built-in language files so users can see what's available
         saveDefaultFile("messages_zh.yml");
+
+        // Save or additively upgrade built-in web panel language files. The disk
+        // copy wins; only missing keys are added and the version marker is
+        // raised. A failure must not disable the plugin.
+        try {
+            WebUiLanguageUpdater.update(plugin.getPluginFolder(), "webui_en.json", null,
+                    plugin.getLog());
+            WebUiLanguageUpdater.update(plugin.getPluginFolder(), "webui_zh.json", "webui_en.json",
+                    plugin.getLog());
+        } catch (IOException ex) {
+            plugin.getLog().error("Cannot update web panel language files", ex);
+            saveDefaultFile("webui_en.json");
+            saveDefaultFile("webui_zh.json");
+        }
 
         // Save the selected language file (falls back to English if not bundled)
         if (!language.equals("en") && !language.equals("zh")) {
@@ -612,6 +674,84 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     public Configuration getConfig() {
         return config;
+    }
+
+    private static String generateRandomToken() {
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        byte[] bytes = new byte[16];
+        random.nextBytes(bytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Generate a new web panel token and persist it to config.yml atomically.
+     *
+     * <p>Only the {@code web.token} line is rewritten, so the template
+     * comments and key order survive untouched. The new value is written to a
+     * temporary file and moved over config.yml; on any failure nothing is
+     * replaced and the old token stays valid on disk. The caller owns the
+     * in-memory swap and must apply it only after this method returns.</p>
+     *
+     * @return the new token
+     * @throws IOException when the new value cannot be persisted
+     */
+    public String rotateWebToken() throws IOException {
+        String newToken = generateRandomToken();
+        Path configFile = plugin.getPluginFolder().resolve("config.yml");
+        String content = new String(Files.readAllBytes(configFile), StandardCharsets.UTF_8);
+
+        String[] lines = content.split("(?<=\\n)", -1);
+        boolean inWebSection = false;
+        boolean replaced = false;
+        StringBuilder out = new StringBuilder(content.length() + 32);
+        for (String line : lines) {
+            String body = line;
+            String terminator = "";
+            if (body.endsWith("\r\n")) {
+                terminator = "\r\n";
+                body = body.substring(0, body.length() - 2);
+            } else if (body.endsWith("\n")) {
+                terminator = "\n";
+                body = body.substring(0, body.length() - 1);
+            }
+            String trimmed = body.trim();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                if (!Character.isWhitespace(body.charAt(0)) && trimmed.indexOf(':') > 0) {
+                    // a top-level key starts a new section
+                    inWebSection = trimmed.startsWith("web:");
+                } else if (inWebSection && trimmed.startsWith("token:") && !replaced) {
+                    String indent = body.substring(0, body.length() - body.trim().length());
+                    out.append(indent).append("token: '").append(newToken).append('\'')
+                            .append(terminator);
+                    replaced = true;
+                    continue;
+                }
+            }
+            out.append(line);
+        }
+        if (!replaced) {
+            throw new IOException("web.token line not found in config.yml");
+        }
+
+        Path tmpFile = configFile.resolveSibling("config.yml.tmp");
+        Files.write(tmpFile, out.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            Files.move(tmpFile, configFile,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ioEx) {
+            try {
+                Files.deleteIfExists(tmpFile);
+            } catch (IOException ignored) {
+                // best effort - the move failure is what gets reported
+            }
+            throw ioEx;
+        }
+        config.set("web.token", newToken);
+        return newToken;
     }
 
     /**
