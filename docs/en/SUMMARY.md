@@ -23,6 +23,23 @@
 * [UUIDs, name changes and player data](accounts/uuid.md)
 * [Commands and permissions](accounts/commands.md)
 
+## Compatibility and integrations
+
+* [AuthMeReloaded](integrations/authme.md)
+* [EasyAuth](integrations/easyauth.md)
+* [Other authentication plugins](integrations/auth-plugins.md)
+* [Attaching your own auth plugin](integrations/custom-auth-plugin.md)
+* [Geyser and Floodgate](integrations/bedrock.md)
+* [Skins and SkinsRestorer](integrations/skins.md)
+* [PlaceholderAPI](integrations/placeholderapi.md)
+
+## Web management panel
+
+* [Set up the panel](web-panel/setup.md)
+* [Configuration and token](web-panel/configuration.md)
+* [Security and moderation](web-panel/security.md)
+* [Troubleshooting](web-panel/troubleshooting.md)
+
 ## Configuration reference
 
 * [Bukkit and Folia configuration](configuration/bukkit.md)
@@ -32,15 +49,6 @@
 * [Java verification and login policies](configuration/java.md)
 * [Bedrock policies](configuration/bedrock.md)
 * [Anti-bot and Mojang networking](configuration/network.md)
-
-## Compatibility and integrations
-
-* [AuthMeReloaded](integrations/authme.md)
-* [EasyAuth](integrations/easyauth.md)
-* [Other authentication plugins](integrations/auth-plugins.md)
-* [Geyser and Floodgate](integrations/bedrock.md)
-* [Skins and SkinsRestorer](integrations/skins.md)
-* [PlaceholderAPI](integrations/placeholderapi.md)
 
 ## Operations and troubleshooting
 

@@ -1,5 +1,7 @@
 # Other authentication plugins
 
+Missing your plugin? You can attach it yourself: see [Attaching your own auth plugin](custom-auth-plugin.md).
+
 ## Available integrations
 
 | Platform | Authentication plugins |

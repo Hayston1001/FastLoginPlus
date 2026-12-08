@@ -23,6 +23,23 @@
 * [UUID, 改名与玩家数据](accounts/uuid.md)
 * [命令与权限](accounts/commands.md)
 
+## 兼容与集成
+
+* [AuthMeReloaded](integrations/authme.md)
+* [EasyAuth](integrations/easyauth.md)
+* [其他认证插件](integrations/auth-plugins.md)
+* [接入自己的认证插件](integrations/custom-auth-plugin.md)
+* [Geyser 与 Floodgate](integrations/bedrock.md)
+* [皮肤与 SkinsRestorer](integrations/skins.md)
+* [PlaceholderAPI](integrations/placeholderapi.md)
+
+## Web 管理面板
+
+* [启用面板](web-panel/setup.md)
+* [配置与令牌](web-panel/configuration.md)
+* [安全与管理操作](web-panel/security.md)
+* [故障排查](web-panel/troubleshooting.md)
+
 ## 配置参考
 
 * [Bukkit 和 Folia 配置](configuration/bukkit.md)
@@ -32,15 +49,6 @@
 * [Java 验证与登录策略](configuration/java.md)
 * [Bedrock 策略](configuration/bedrock.md)
 * [反机器人与 Mojang 网络请求](configuration/network.md)
-
-## 兼容与集成
-
-* [AuthMeReloaded](integrations/authme.md)
-* [EasyAuth](integrations/easyauth.md)
-* [其他认证插件](integrations/auth-plugins.md)
-* [Geyser 与 Floodgate](integrations/bedrock.md)
-* [皮肤与 SkinsRestorer](integrations/skins.md)
-* [PlaceholderAPI](integrations/placeholderapi.md)
 
 ## 维护与排障
 
