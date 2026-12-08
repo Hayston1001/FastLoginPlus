@@ -29,16 +29,14 @@ FastLoginPlus can provide passwordless login for verified Java owners and suppor
 * **Fabric 26.2 support (initial)**: Velocity + [EasyAuth](https://github.com/NikitaCartes/EasyAuth) 3.4.x integration
 * **Proxy-side SQLite support**: BungeeCord and Velocity bundle the SQLite JDBC driver, suitable for small single-proxy servers
 * **Enhanced anti-bot protection**: Per-IP rate limits, burst detection, temporary bans and a trusted IP allowlist
-* **Multiple languages**: Supports switching between custom language files
-* **Platform-specific configuration templates**: Bukkit/Fabric and BungeeCord/Velocity each generate their own config files
-* **Session verification retries**: Automatically retries Mojang verification on network errors instead of failing immediately
+* **[Web management panel](https://hayston.gitbook.io/flp-wiki/web-management-panel/setup)**: Query and manage player data
 
 ## Contribute and get help
 
 [![Report a problem](https://img.shields.io/badge/Report%20a%20problem-D97706?style=flat-square&logo=github&logoColor=white)](https://hayston.gitbook.io/flp-wiki/operations-and-troubleshooting/reporting)
 [![Contributing](https://img.shields.io/badge/Contributing-2EA44F?style=flat-square&logo=github&logoColor=white)](https://github.com/Hayston1001/FastLoginPlus/blob/main/CONTRIBUTING.md)
 [![Build from source](https://img.shields.io/badge/Build%20from%20source-0969DA?style=flat-square&logo=gradle&logoColor=white)](https://hayston.gitbook.io/flp-wiki/developer-documentation/build)
-[![Custom auth plugin](https://img.shields.io/badge/Custom%20auth%20plugin-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/developer-documentation/extensions)
+[![Custom auth plugin](https://img.shields.io/badge/Custom%20auth%20plugin-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/compatibility-and-integrations/custom-auth-plugin)
 
 ## Star history
 

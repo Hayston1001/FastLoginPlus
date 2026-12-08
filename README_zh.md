@@ -29,16 +29,14 @@ FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Flood
 * **Fabric 26.2 支持(初步)**: 已适配 Velocity + [Easyauth](https://github.com/NikitaCartes/EasyAuth) 3.4.x
 * **代理端 SQLite 支持**: BungeeCord 和 Velocity 内置 SQLite JDBC 驱动, 适用于单代理小型服
 * **反机器人增强**: 每 IP 速率限制, 突发检测, 临时封禁, 可信 IP 白名单
-* **多语言**: 支持切换自定义语言文件
-* **分平台配置模板**: Bukkit/Fabric 与 BungeeCord/Velocity 各自生成专属的 config 文件
-* **会话验证重试**: Mojang 验证遇到网络错误时自动重试, 而非直接失败
+* **[Web 管理面板](https://hayston.gitbook.io/flp-wiki/zh/web-guan-li-mian-ban/setup)**: 用于玩家数据查询和操作
 
 ## 贡献与帮助
 
 [![Report a problem](https://img.shields.io/badge/%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88-D97706?style=flat-square&logo=github&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/wei-hu-yu-pai-zhang/reporting)
 [![Contributing](https://img.shields.io/badge/%E5%8F%82%E4%B8%8E%E8%B4%A1%E7%8C%AE-2EA44F?style=flat-square&logo=github&logoColor=white)](https://github.com/Hayston1001/FastLoginPlus/blob/main/CONTRIBUTING_zh.md)
 [![Build from source](https://img.shields.io/badge/%E4%BB%8E%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA-0969DA?style=flat-square&logo=gradle&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/kai-fa-zhe-wen-dang/build)
-[![Custom auth plugin](https://img.shields.io/badge/%E8%87%AA%E5%AE%9A%E4%B9%89%E8%AE%A4%E8%AF%81%E6%8F%92%E4%BB%B6%E6%8E%A5%E5%85%A5-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/kai-fa-zhe-wen-dang/extensions)
+[![Custom auth plugin](https://img.shields.io/badge/%E8%87%AA%E5%AE%9A%E4%B9%89%E8%AE%A4%E8%AF%81%E6%8F%92%E4%BB%B6%E6%8E%A5%E5%85%A5-7C3AED?style=flat-square&logo=openjdk&logoColor=white)](https://hayston.gitbook.io/flp-wiki/zh/jian-rong-yu-ji-cheng/custom-auth-plugin)
 
 ## 星标历史
 
