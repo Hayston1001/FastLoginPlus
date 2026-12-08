@@ -129,6 +129,7 @@
   "login.error.rateLimited": "尝试过于频繁 - 请稍后再试",
   "aria.openMenu": "打开菜单",
   "aria.closeMenu": "关闭菜单",
+  "aria.closeNotification": "关闭通知",
   "aria.languageSelector": "语言选择器",
   "aria.toggleTheme": "切换主题",
   "aria.searchPlayers": "搜索玩家",

@@ -129,6 +129,7 @@
   "login.error.rateLimited": "Too many attempts - please wait a moment",
   "aria.openMenu": "Open menu",
   "aria.closeMenu": "Close menu",
+  "aria.closeNotification": "Close notification",
   "aria.languageSelector": "Language selector",
   "aria.toggleTheme": "Toggle theme",
   "aria.searchPlayers": "Search players",

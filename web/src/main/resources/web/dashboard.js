@@ -78,44 +78,81 @@ function showToast(type, message, duration) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
-    duration = duration || (type === 'success' ? 3000 : 5000);
-
-    const icons = {
-        success: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16 6L8 14L4 10"/></svg>',
-        error:   '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M7 7l6 6M13 7l-6 6"/></svg>',
-        warning: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2L2 18h16L10 2z"/><path d="M10 8v4M10 14.5v1"/></svg>',
-        info:    '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M10 6v5M10 13.5v1"/></svg>'
-    };
-
+    duration = duration || (type === 'success' ? 3000 : 6000);
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     toast.innerHTML = `
-        <div class="toast-icon">${icons[type] || icons.info}</div>
-        <div class="toast-body">
-            <div class="toast-message">${escapeHtml(message)}</div>
-        </div>
-        <button class="toast-close" aria-label="Close notification">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M3 3l8 8M11 3l-8 8"/>
+        <span class="toast-message"></span>
+        <button type="button" class="toast-close" data-i18n-aria="aria.closeNotification">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <circle class="toast-track" cx="13" cy="13" r="11.5"/>
+                <circle class="toast-arc" cx="13" cy="13" r="11.5" pathLength="100"/>
+                <path d="M9.5 9.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             </svg>
         </button>
     `;
-
-    container.appendChild(toast);
-
+    toast.querySelector('.toast-message').textContent = message;
     const closeBtn = toast.querySelector('.toast-close');
-    let timer;
+    closeBtn.setAttribute('aria-label', I18n.t('aria.closeNotification'));
+    container.prepend(toast);
+    container.scrollTop = 0;
 
-    const remove = () => {
-        clearTimeout(timer);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const arc = toast.querySelector('.toast-arc');
+    const countdown = reducedMotion.matches ? null : arc.animate?.(
+        [{strokeDashoffset: '0'}, {strokeDashoffset: '-100'}], {duration, fill: 'forwards'});
+    countdown?.pause();
+    let remaining = duration;
+    let deadline;
+    let expiry;
+    let removal;
+    let manual = false;
+
+    function dismiss() {
+        clearTimeout(expiry);
+        expiry = undefined;
+        countdown?.pause();
+        if (removal !== undefined) return;
+        if (reducedMotion.matches) {
+            toast.remove();
+            return;
+        }
         toast.classList.add('removing');
-        setTimeout(() => {
-            if (toast.parentNode) toast.parentNode.removeChild(toast);
-        }, 200);
-    };
+        removal = setTimeout(() => toast.remove(), 180);
+    }
 
-    closeBtn.addEventListener('click', remove);
-    timer = setTimeout(remove, duration);
+    function pause() {
+        if (manual) return;
+        if (removal !== undefined) {
+            clearTimeout(removal);
+            removal = undefined;
+            toast.classList.replace('removing', 'restored');
+            remaining = Math.min(duration, 1000);
+        } else if (expiry !== undefined) {
+            remaining = Math.max(0, deadline - performance.now());
+        }
+        clearTimeout(expiry);
+        expiry = undefined;
+        countdown?.pause();
+        if (countdown) countdown.currentTime = duration - remaining;
+    }
+
+    function resume() {
+        if (manual || removal !== undefined || expiry !== undefined || toast.matches(':hover, :focus-within')) return;
+        deadline = performance.now() + remaining;
+        expiry = setTimeout(dismiss, remaining);
+        countdown?.play();
+    }
+
+    closeBtn.addEventListener('click', () => {
+        manual = true;
+        dismiss();
+    });
+    toast.addEventListener('mouseenter', pause);
+    toast.addEventListener('mouseleave', resume);
+    toast.addEventListener('focusin', pause);
+    toast.addEventListener('focusout', () => queueMicrotask(resume));
+    resume();
 }
 
 // ── Skeleton Loader ────────────────────────────────

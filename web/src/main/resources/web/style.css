@@ -213,7 +213,7 @@ td .mono {
 }
 
 @keyframes toast-in {
-    from { opacity: 0; transform: translateX(16px); }
+    from { opacity: 0; transform: translateX(26px); }
     to   { opacity: 1; transform: none; }
 }
 
@@ -1267,56 +1267,55 @@ tbody tr:last-child td { border-bottom: none; }
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    max-width: 300px;
+    max-width: 336px;
+    max-height: calc(100% - 88px);
+    overflow-y: auto;
+    align-items: flex-end;
+    padding: 4px;
     width: calc(100% - var(--space-lg) * 2);
     pointer-events: none;
 }
 
 .toast {
+    --toast-tone: var(--info);
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 12px 14px;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-width: min(200px, 100%);
+    max-width: 100%;
+    min-height: 50px;
+    padding: 8px 8px 8px 14px;
     background: var(--bg-card);
-    border: 1px solid var(--border);
+    border: 2px solid var(--toast-tone);
+    border-color: color-mix(in srgb, var(--toast-tone) 45%, var(--border));
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-lg);
     pointer-events: auto;
-    animation: toast-in 0.25s var(--ease-out);
-    transition: opacity var(--duration-normal) ease,
-                transform var(--duration-normal) var(--ease-out);
+    animation: toast-in 240ms cubic-bezier(.2, .8, .25, 1);
 }
 
+.toast.restored { animation: none; }
 .toast.removing {
     opacity: 0;
-    transform: translateX(14px);
+    transform: translateX(12px);
+    transition: opacity 180ms ease-in, transform 180ms ease-in;
 }
-
-.toast-icon {
-    flex-shrink: 0;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 1px;
-}
-
-.toast-body { flex: 1; min-width: 0; }
 
 .toast-message {
+    flex: 1;
+    min-width: 0;
     font-size: 14px;
     font-weight: 600;
     color: var(--text);
     line-height: 1.4;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .toast-close {
     flex-shrink: 0;
-    width: 22px;
-    height: 22px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     background: none;
     border: none;
@@ -1331,16 +1330,17 @@ tbody tr:last-child td { border-bottom: none; }
 
 .toast-close:hover { color: var(--text); }
 
-.toast-success .toast-icon { background: var(--success-dim); color: var(--success); }
-.toast-error .toast-icon   { background: var(--danger-dim);  color: var(--danger); }
-.toast-warning .toast-icon { background: var(--warning-dim); color: var(--warning); }
-.toast-info .toast-icon    { background: var(--info-dim);    color: var(--info); }
-
-/* Color bar INSIDE the box: inset box-shadow, layout untouched */
-.toast-success { box-shadow: inset 3px 0 0 var(--success), var(--shadow-lg); }
-.toast-error   { box-shadow: inset 3px 0 0 var(--danger), var(--shadow-lg); }
-.toast-warning { box-shadow: inset 3px 0 0 var(--warning), var(--shadow-lg); }
-.toast-info    { box-shadow: inset 3px 0 0 var(--info), var(--shadow-lg); }
+.toast-success { --toast-tone: var(--success); }
+.toast-error { --toast-tone: var(--danger); }
+.toast-warning { --toast-tone: var(--warning); }
+.toast-track, .toast-arc { stroke: var(--toast-tone); stroke-width: 2.5; }
+.toast-track { opacity: .2; }
+.toast-arc {
+    stroke-dasharray: 100 100;
+    stroke-linecap: round;
+    transform-origin: center;
+    transform: rotate(-90deg);
+}
 
 /* ── Disconnect Overlay ────────────────────────────── */
 .disconnect-overlay {
@@ -1577,7 +1577,8 @@ td:first-child { font-weight: 600; }
         bottom: var(--space-md);
         right: var(--space-md);
         left: var(--space-md);
-        max-width: none;
+        max-width: 336px;
+        margin-inline: auto;
         width: auto;
     }
 
@@ -1601,6 +1602,7 @@ td:first-child { font-weight: 600; }
     }
 
     .toast { animation: none; transition: none; }
+    .toast-arc { display: none; }
     .modal-content { animation: none; }
     main, .tab-content.active, .login-container { animation: none; }
 }
