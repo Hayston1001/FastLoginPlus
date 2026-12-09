@@ -64,16 +64,11 @@ PLAYERS = [
      'floodgate': 'FALSE', 'lastIp': '192.168.1.200', 'lastLogin': NOW - 260000},
 ]
 
-ONLINE = [
-    {'name': 'Steve', 'type': 'premium', 'lastIp': '192.168.1.100'},
-    {'name': 'Alex', 'type': 'cracked', 'lastIp': '10.0.0.5'},
-    {'name': 'Notch', 'type': 'premium', 'lastIp': '172.16.0.1'},
-    {'name': 'SteveBedrock', 'type': 'bedrock', 'lastIp': None},
-]
+ONLINE = ['Steve', 'Alex', 'Notch', 'SteveBedrock']
 
-BANS = {  # ip -> expiry (epoch seconds)
-    '45.33.32.156': NOW + 180,
-    '104.236.228.48': NOW + 45,
+BANS = {  # ip -> {'exp': epoch seconds, 'source': 'auto' | 'panel', 'reason': str}
+    '45.33.32.156': {'exp': NOW + 180, 'source': 'auto', 'reason': 'rate-limit'},
+    '104.236.228.48': {'exp': NOW + 45, 'source': 'panel', 'reason': 'Manual check'},
 }
 
 ANTIBOT_ENABLED = True
@@ -153,15 +148,27 @@ class Handler(SimpleHTTPRequestHandler):
                 'version': '0.6.0-dev',
                 'databaseType': 'SQLite',
                 'antiBotEnabled': ANTIBOT_ENABLED,
+                'scope': 'server',
                 'onlinePlayers': len(ONLINE),
             })
         elif path == '/api/online':
+            # Mirrors OnlineApiHandler: the login type is derived from the stored
+            # profile, so a mode toggle changes the online row too.
             rows = []
-            for o in ONLINE:
-                p = find_player(o['name'])
-                display = str(uuidlib.UUID(p['uuid'])) if (p and p['uuid']) else offline_uuid(o['name'])
-                rows.append({'name': o['name'], 'uuid': display, 'type': o['type'],
-                             'lastIp': o['lastIp'], 'lastLogin': iso(NOW)})
+            with LOCK:
+                for name in ONLINE:
+                    p = find_player(name)
+                    if p is None:
+                        rows.append({'name': name, 'uuid': offline_uuid(name),
+                                     'type': 'unknown', 'lastIp': None, 'lastLogin': None})
+                        continue
+                    if p['floodgate'] in ('TRUE', 'LINKED'):
+                        kind = 'bedrock'
+                    else:
+                        kind = 'premium' if p['premium'] else 'cracked'
+                    display = str(uuidlib.UUID(p['uuid'])) if p['uuid'] else offline_uuid(p['name'])
+                    rows.append({'name': p['name'], 'uuid': display, 'type': kind,
+                                 'lastIp': p['lastIp'], 'lastLogin': iso(p['lastLogin'])})
             self._json(rows)
         elif path == '/api/players':
             q = (query.get('q', [''])[0] or '').strip()
@@ -180,8 +187,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == '/api/antibot/bans':
             with LOCK:
                 now = time.time()
-                rows = [{'ip': ip, 'remainingMs': max(0, int((exp - now) * 1000))}
-                        for ip, exp in sorted(BANS.items()) if exp > now]
+                rows = [{'ip': ip, 'remainingMs': max(0, int((b['exp'] - now) * 1000)),
+                         'source': b['source'], 'reason': b['reason']}
+                        for ip, b in sorted(BANS.items()) if b['exp'] > now]
             self._json(rows)
         else:
             super().do_GET()
@@ -208,7 +216,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ── POST (manual ban) ────────────────────────────────────────────
     def do_POST(self):
-        if urllib.parse.urlparse(self.path).path != '/api/antibot/ban':
+        path = urllib.parse.urlparse(self.path).path
+        if path == '/api/token/rotate':
+            # Mirrors the panel contract: the new token is returned once.
+            self._json({'state': 'success', 'success': True,
+                        'token': uuidlib.uuid4().hex + uuidlib.uuid4().hex})
+            return
+        if path != '/api/antibot/ban':
             self._json({'error': 'Not found'}, 404)
             return
         body = self._read_body()
@@ -220,12 +234,15 @@ class Handler(SimpleHTTPRequestHandler):
             duration = int(duration)
         except (TypeError, ValueError):
             duration = 300
-        if not 1 <= duration <= 86400:
-            self._json({'error': 'duration must be between 1 and 86400 seconds'}, 400)
+        # Same ceiling as AntiBotApiHandler.MAX_BAN_DURATION_SECONDS (30 days)
+        if not 1 <= duration <= 2592000:
+            self._json({'error': 'duration must be between 1 and 2592000 seconds'}, 400)
             return
         with LOCK:
-            BANS[ip] = time.time() + duration
-        self._json({'success': True, 'ip': ip, 'durationMs': duration * 1000})
+            BANS[ip] = {'exp': time.time() + duration, 'source': 'panel',
+                        'reason': body.get('reason') or ''}
+        self._json({'state': 'success', 'success': True, 'ip': ip,
+                    'durationMs': duration * 1000, 'source': 'panel'})
 
     # ── DELETE (player row / unban) ──────────────────────────────────
     def do_DELETE(self):

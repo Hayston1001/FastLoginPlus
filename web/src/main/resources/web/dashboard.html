@@ -5,28 +5,86 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FastLoginPlus</title>
-    <link rel="stylesheet" href="style.css?v=18">
+    <link rel="icon" href="fastloginplus-logo-32.png" sizes="32x32">
+    <link rel="icon" href="fastloginplus-logo.svg" type="image/svg+xml">
+    <!-- Resolve the theme before the first paint (CSP forbids inline scripts) -->
+    <script src="theme-init.js?v=1"></script>
+    <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body class="page-dashboard">
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
     <header>
-        <button class="hamburger" id="menu-toggle" data-i18n-aria="aria.openMenu">
+        <button class="hamburger" id="menu-toggle" data-i18n-aria="aria.openMenu"
+                aria-expanded="false" aria-controls="sidebar">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M3 5h14M3 10h14M3 15h14"/>
             </svg>
         </button>
         <div class="header-left">
             <div class="header-brand">
-                <a class="brand-name" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer">FastLoginPlus</a>
+                <a class="brand-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer">
+                    <img class="brand-logo" src="fastloginplus-logo.svg" alt="" width="32" height="32">
+                    <span class="brand-name">FastLoginPlus</span>
+                </a>
             </div>
-            <div id="status-info" class="status-badge"></div>
         </div>
-        <nav class="header-tabs" role="tablist">
-            <button class="tab active" data-tab="online" role="tab" aria-selected="true" data-i18n="tab.online"></button>
-            <button class="tab" data-tab="players" role="tab" aria-selected="false" data-i18n="tab.players"></button>
-            <button class="tab" data-tab="antibot" role="tab" aria-selected="false" data-i18n="tab.antibot"></button>
+
+        <nav class="header-tabs" role="tablist" data-i18n-aria="aria.sections">
+            <button class="tab active" id="tab-btn-online" data-tab="online" role="tab"
+                    aria-selected="true" aria-controls="tab-online" tabindex="0" data-i18n="tab.online"></button>
+            <button class="tab" id="tab-btn-players" data-tab="players" role="tab"
+                    aria-selected="false" aria-controls="tab-players" tabindex="-1" data-i18n="tab.players"></button>
+            <button class="tab" id="tab-btn-antibot" data-tab="antibot" role="tab"
+                    aria-selected="false" aria-controls="tab-antibot" tabindex="-1" data-i18n="tab.antibot"></button>
         </nav>
+
+        <div class="header-status" id="status-info">
+            <span class="status-item status-meta" id="status-meta"></span>
+            <span class="status-item status-db" id="status-db-item">
+                <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <ellipse cx="12" cy="5.5" rx="7.5" ry="3"/>
+                    <path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>
+                    <path d="M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>
+                </svg>
+                <span id="status-db"></span>
+            </span>
+            <span class="status-item status-scope" id="status-scope-item" data-scope="standalone">
+                <svg class="status-icon icon-standalone" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="7" rx="2"/>
+                    <rect x="3" y="13" width="18" height="7" rx="2"/>
+                    <path d="M7 7.5h.01M7 16.5h.01"/>
+                </svg>
+                <svg class="status-icon icon-proxy" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="2.5" width="6" height="5" rx="1.5"/>
+                    <rect x="2" y="16.5" width="6" height="5" rx="1.5"/>
+                    <rect x="16" y="16.5" width="6" height="5" rx="1.5"/>
+                    <path d="M12 7.5v4M5 16.5v-2a1.5 1.5 0 0 1 1.5-1.5h11A1.5 1.5 0 0 1 19 14.5v2"/>
+                </svg>
+                <span id="status-scope"></span>
+            </span>
+            <button type="button" class="status-item status-online" id="status-online-item"
+                    aria-haspopup="dialog" aria-expanded="false">
+                <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3.2"/>
+                    <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/>
+                    <path d="M16 5.2a3.2 3.2 0 010 5.6M17.5 14.4c1.9.7 3 2.3 3 4.6"/>
+                </svg>
+                <span id="status-online">&mdash;</span>
+            </button>
+            <span class="status-item status-refresh" id="status-refresh" data-state="live" aria-hidden="true">
+                <svg class="status-ring" width="22" height="22" viewBox="0 0 22 22" fill="none">
+                    <circle class="status-ring-track" cx="11" cy="11" r="7.5"/>
+                    <circle class="status-ring-arc" id="status-ring-arc" cx="11" cy="11" r="7.5" pathLength="100"/>
+                </svg>
+            </span>
+            <span class="visually-hidden" id="status-live" role="status"></span>
+        </div>
+
         <div class="header-right">
             <div class="lang-selector">
                 <select id="lang-select" data-i18n-aria="aria.languageSelector">
@@ -35,12 +93,14 @@
                 </select>
             </div>
             <button class="theme-toggle" id="theme-toggle" data-i18n-aria="aria.toggleTheme">
-                <svg class="icon-sun" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <circle cx="10" cy="10" r="4"/>
-                    <path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.93 4.93l1.41 1.41M13.66 13.66l1.41 1.41M4.93 15.07l1.41-1.41M13.66 6.34l1.41-1.41"/>
+                <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4.6" fill="currentColor"/>
+                    <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M12 2v2.6M12 19.4V22M22 12h-2.6M4.6 12H2M19.07 4.93l-1.84 1.84M6.77 17.23l-1.84 1.84M19.07 19.07l-1.84-1.84M6.77 6.77L4.93 4.93"/>
+                    </g>
                 </svg>
-                <svg class="icon-moon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/>
+                <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M20.6 14.6A9 9 0 0 1 9.4 3.4a1.1 1.1 0 0 0-1.45-1.35A10.3 10.3 0 1 0 21.95 16.05 1.1 1.1 0 0 0 20.6 14.6z"/>
                 </svg>
             </button>
             <button id="rotate-token-btn" class="btn-ghost" data-i18n="header.rotateToken"></button>
@@ -48,16 +108,25 @@
         </div>
     </header>
 
+    <!-- Online players popover -->
+    <div class="status-popover" id="online-popover" role="dialog"
+         aria-labelledby="online-popover-title" aria-hidden="true">
+        <p class="status-popover-title" id="online-popover-title" data-i18n="online.popoverTitle"></p>
+        <div class="status-popover-players" id="online-popover-players"></div>
+        <p class="status-popover-note" id="online-popover-note"></p>
+        <button type="button" class="btn-primary btn-sm" id="online-popover-open"
+                data-i18n="online.popoverOpen"></button>
+    </div>
+
     <!-- Mobile sidebar -->
     <div class="sidebar-overlay" id="sidebar-overlay"></div>
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="Sections" inert>
         <div class="sidebar-header">
             <div class="header-brand">
-                <svg width="24" height="24" viewBox="0 0 48 48" fill="none">
-                    <rect x="8" y="8" width="32" height="32" rx="4" stroke="currentColor" stroke-width="2.5"/>
-                    <rect x="20" y="20" width="8" height="8" rx="1" fill="currentColor"/>
-                </svg>
-                <a class="brand-name" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer">FastLoginPlus</a>
+                <a class="brand-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer">
+                    <img class="brand-logo" src="fastloginplus-logo.svg" alt="" width="32" height="32">
+                    <span class="brand-name">FastLoginPlus</span>
+                </a>
             </div>
             <button class="sidebar-close" id="sidebar-close" data-i18n-aria="aria.closeMenu">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -65,20 +134,27 @@
                 </svg>
             </button>
         </div>
-        <nav class="sidebar-tabs" role="tablist">
-            <button class="tab active" data-tab="online" role="tab" aria-selected="true" data-i18n="tab.online"></button>
-            <button class="tab" data-tab="players" role="tab" aria-selected="false" data-i18n="tab.players"></button>
-            <button class="tab" data-tab="antibot" role="tab" aria-selected="false" data-i18n="tab.antibot"></button>
+        <nav class="sidebar-tabs" role="tablist" data-i18n-aria="aria.sections">
+            <button class="tab active" id="side-tab-online" data-tab="online" role="tab"
+                    aria-selected="true" aria-controls="tab-online" tabindex="0" data-i18n="tab.online"></button>
+            <button class="tab" id="side-tab-players" data-tab="players" role="tab"
+                    aria-selected="false" aria-controls="tab-players" tabindex="-1" data-i18n="tab.players"></button>
+            <button class="tab" id="side-tab-antibot" data-tab="antibot" role="tab"
+                    aria-selected="false" aria-controls="tab-antibot" tabindex="-1" data-i18n="tab.antibot"></button>
         </nav>
+        <div class="sidebar-footer">
+            <button type="button" id="side-rotate-token-btn" class="btn-ghost" data-i18n="header.rotateToken"></button>
+            <button type="button" id="side-logout-btn" class="btn-ghost" data-i18n="header.logout"></button>
+        </div>
     </aside>
 
     <main>
         <!-- Online Players Tab -->
-        <div id="tab-online" class="tab-content active" role="tabpanel">
+        <div id="tab-online" class="tab-content active" role="tabpanel" aria-labelledby="tab-btn-online" tabindex="-1">
             <div class="page-heading"><h1 data-i18n="tab.online"></h1><p data-i18n="intro.online"></p></div>
             <div class="toolbar">
                 <button id="refresh-online-btn" class="btn-secondary">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <svg class="refresh-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                         <path d="M1.5 8a6.5 6.5 0 0 1 11.1-4.6M14.5 8a6.5 6.5 0 0 1-11.1 4.6"/>
                         <path d="M12.6 1v3.4h-3.4M3.4 15v-3.4h3.4"/>
                     </svg>
@@ -101,28 +177,49 @@
                     <tbody id="online-tbody">
                     </tbody>
                 </table>
-                <div id="online-empty" class="empty-state">
+                <div id="online-empty" class="state-panel" hidden>
                     <div class="empty-icon">
-                        <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4">
+                        <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                             <circle cx="24" cy="20" r="8"/>
                             <path d="M10 42c0-7.7 6.3-14 14-14s14 6.3 14 14"/>
                         </svg>
                     </div>
-                    <p data-i18n="online.empty"></p>
-                    <p class="empty-hint" data-i18n="online.emptyHint"></p>
+                    <p class="state-title" data-i18n="online.empty"></p>
+                    <p class="state-hint" data-i18n="online.emptyHint"></p>
+                </div>
+                <div id="online-error" class="state-panel state-error" hidden>
+                    <div class="empty-icon">
+                        <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="24" cy="24" r="17"/>
+                            <path d="M24 15v11M24 32.5h.01"/>
+                        </svg>
+                    </div>
+                    <p class="state-title" data-i18n="state.loadFailed"></p>
+                    <p class="state-hint" data-i18n="state.loadFailedHint"></p>
+                    <button type="button" id="online-retry-btn" class="btn-secondary btn-sm" data-i18n="state.retry"></button>
                 </div>
             </div>
         </div>
 
         <!-- Player Database Tab -->
-        <div id="tab-players" class="tab-content" role="tabpanel">
+        <div id="tab-players" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-players" tabindex="-1">
             <div class="page-heading"><h1 data-i18n="tab.players"></h1><p data-i18n="intro.players"></p></div>
             <div class="toolbar">
                 <div class="search-bar">
-                    <input type="text" id="search-input" data-i18n-placeholder="players.search.placeholder" data-i18n-aria="aria.searchPlayers">
+                    <div class="search-field">
+                        <input type="text" id="search-input" data-i18n-placeholder="players.search.placeholder"
+                               data-i18n-aria="aria.searchPlayers" autocomplete="off" spellcheck="false">
+                        <button type="button" id="search-clear-btn" class="search-clear" hidden
+                                data-i18n-aria="aria.clearSearch">
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                                 stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                                <path d="M4 4l8 8M12 4l-8 8"/>
+                            </svg>
+                        </button>
+                    </div>
                     <button id="search-btn" class="btn-primary" data-i18n="players.search.btn"></button>
-                    <button id="reset-search-btn" class="btn-ghost" data-i18n="players.search.reset"></button>
                 </div>
+                <span id="players-count" class="count-label"></span>
             </div>
             <div class="table-container">
                 <table id="players-table">
@@ -140,6 +237,28 @@
                     <tbody id="players-tbody">
                     </tbody>
                 </table>
+                <div id="players-state" class="state-panel" hidden>
+                    <div class="empty-icon">
+                        <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="21" cy="21" r="11"/>
+                            <path d="M30 30l10 10"/>
+                        </svg>
+                    </div>
+                    <p class="state-title" id="players-state-title"></p>
+                    <p class="state-hint" id="players-state-hint"></p>
+                    <button type="button" id="players-state-action" class="btn-secondary btn-sm" hidden></button>
+                </div>
+                <div id="players-error" class="state-panel state-error" hidden>
+                    <div class="empty-icon">
+                        <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="24" cy="24" r="17"/>
+                            <path d="M24 15v11M24 32.5h.01"/>
+                        </svg>
+                    </div>
+                    <p class="state-title" data-i18n="state.loadFailed"></p>
+                    <p class="state-hint" data-i18n="state.loadFailedHint"></p>
+                    <button type="button" id="players-retry-btn" class="btn-secondary btn-sm" data-i18n="state.retry"></button>
+                </div>
             </div>
             <div class="pagination">
                 <button id="prev-page-btn" disabled data-i18n="players.page.prev"></button>
@@ -149,12 +268,25 @@
         </div>
 
         <!-- Anti-bot Tab -->
-        <div id="tab-antibot" class="tab-content" role="tabpanel">
+        <div id="tab-antibot" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-antibot" tabindex="-1">
             <div class="page-heading"><h1 data-i18n="tab.antibot"></h1><p data-i18n="intro.antibot"></p></div>
             <div class="stats-grid">
                 <div class="stat-card">
+                    <div class="stat-label" data-i18n="antibot.stat.protection"></div>
+                    <div id="protection-state" class="stat-value stat-state">&mdash;</div>
+                    <p id="protection-hint" class="stat-hint"></p>
+                </div>
+                <div class="stat-card">
                     <div class="stat-label" data-i18n="antibot.stat.bans"></div>
-                    <div id="ban-count" class="stat-value">0</div>
+                    <div id="ban-count" class="stat-value">&mdash;</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label" data-i18n="antibot.stat.auto"></div>
+                    <div id="ban-auto-count" class="stat-value">&mdash;</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label" data-i18n="antibot.stat.panel"></div>
+                    <div id="ban-panel-count" class="stat-value">&mdash;</div>
                 </div>
             </div>
 
@@ -162,18 +294,56 @@
                 <div class="card-header">
                     <h3 data-i18n="antibot.ban.title"></h3>
                 </div>
-                <div class="ban-form">
-                    <input type="text" id="ban-ip-input" data-i18n-placeholder="antibot.ban.ipPlaceholder" data-i18n-aria="aria.ipAddress">
-                    <input type="number" id="ban-duration-input" data-i18n-placeholder="antibot.ban.durationPlaceholder" data-i18n-aria="aria.banDuration">
-                    <input type="text" id="ban-reason-input" maxlength="200" data-i18n-placeholder="antibot.ban.reasonPlaceholder" data-i18n-aria="aria.banReason">
-                    <button id="ban-btn" class="btn-danger" data-i18n="antibot.ban.btn"></button>
-                </div>
+                <form class="ban-form" id="ban-form" novalidate>
+                    <div class="field field-ip">
+                        <label for="ban-ip-input" data-i18n="antibot.ban.ipLabel"></label>
+                        <input type="text" id="ban-ip-input" inputmode="decimal" autocomplete="off"
+                               spellcheck="false" aria-describedby="ban-ip-error">
+                        <p class="field-error" id="ban-ip-error" role="alert"></p>
+                    </div>
+                    <div class="field field-duration">
+                        <label for="ban-duration-input" data-i18n="antibot.ban.durationLabel"></label>
+                        <div class="duration-stack">
+                            <div class="field-inline">
+                                <input type="number" id="ban-duration-input" min="1" step="1" value="300"
+                                       aria-describedby="ban-duration-error">
+                                <select id="ban-duration-unit" data-i18n-aria="aria.banDurationUnit">
+                                    <option value="1" selected data-i18n="antibot.ban.unit.seconds"></option>
+                                    <option value="60" data-i18n="antibot.ban.unit.minutes"></option>
+                                    <option value="3600" data-i18n="antibot.ban.unit.hours"></option>
+                                    <option value="86400" data-i18n="antibot.ban.unit.days"></option>
+                                </select>
+                            </div>
+                            <div class="preset-row" role="group" data-i18n-aria="aria.banPresets">
+                                <button type="button" class="preset" data-seconds="300" aria-pressed="true" data-i18n="antibot.ban.preset.5m"></button>
+                                <button type="button" class="preset" data-seconds="3600" aria-pressed="false" data-i18n="antibot.ban.preset.1h"></button>
+                                <button type="button" class="preset" data-seconds="86400" aria-pressed="false" data-i18n="antibot.ban.preset.1d"></button>
+                                <button type="button" class="preset" data-seconds="604800" aria-pressed="false" data-i18n="antibot.ban.preset.7d"></button>
+                            </div>
+                        </div>
+                        <p class="field-error" id="ban-duration-error" role="alert"></p>
+                    </div>
+                    <div class="field field-reason">
+                        <label for="ban-reason-input" data-i18n="antibot.ban.reasonLabel"></label>
+                        <textarea id="ban-reason-input" maxlength="200" rows="2"></textarea>
+                        <p class="field-error" id="ban-reason-error" role="alert"></p>
+                    </div>
+                    <div class="field-actions">
+                        <button id="ban-btn" class="btn-danger" type="button" data-i18n="antibot.ban.btn"></button>
+                    </div>
+                </form>
             </div>
 
             <div class="card">
                 <div class="card-header">
                     <h3 data-i18n="antibot.bans.title"></h3>
-                    <button id="refresh-bans-btn" class="btn-secondary btn-sm" data-i18n="antibot.bans.refresh"></button>
+                    <button id="refresh-bans-btn" class="btn-secondary btn-sm">
+                        <svg class="refresh-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                            <path d="M1.5 8a6.5 6.5 0 0 1 11.1-4.6M14.5 8a6.5 6.5 0 0 1-11.1 4.6"/>
+                            <path d="M12.6 1v3.4h-3.4M3.4 15v-3.4h3.4"/>
+                        </svg>
+                        <span data-i18n="antibot.bans.refresh"></span>
+                    </button>
                 </div>
                 <div class="table-container">
                     <table id="bans-table">
@@ -189,8 +359,26 @@
                         <tbody id="bans-tbody">
                         </tbody>
                     </table>
-                    <div id="bans-empty" class="empty-state">
-                        <p data-i18n="antibot.bans.empty"></p>
+                    <div id="bans-empty" class="state-panel" hidden>
+                        <div class="empty-icon">
+                            <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M24 6l16 6v12c0 9-6.6 15.4-16 18-9.4-2.6-16-9-16-18V12z"/>
+                                <path d="M17 24l5 5 9-10"/>
+                            </svg>
+                        </div>
+                        <p class="state-title" data-i18n="antibot.bans.empty"></p>
+                        <p class="state-hint" data-i18n="antibot.bans.emptyHint"></p>
+                    </div>
+                    <div id="bans-error" class="state-panel state-error" hidden>
+                        <div class="empty-icon">
+                            <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                                <circle cx="24" cy="24" r="17"/>
+                                <path d="M24 15v11M24 32.5h.01"/>
+                            </svg>
+                        </div>
+                        <p class="state-title" data-i18n="state.loadFailed"></p>
+                        <p class="state-hint" data-i18n="state.loadFailedHint"></p>
+                        <button type="button" id="bans-retry-btn" class="btn-secondary btn-sm" data-i18n="state.retry"></button>
                     </div>
                 </div>
             </div>
@@ -198,22 +386,26 @@
     </main>
 
     <!-- Confirm Modal -->
-    <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-message">
+    <div id="confirm-modal" class="modal" role="dialog" aria-modal="true"
+         aria-labelledby="confirm-title" aria-describedby="confirm-message">
         <div class="modal-backdrop"></div>
         <div class="modal-content">
+            <h2 id="confirm-title" class="modal-title" data-i18n="modal.title"></h2>
             <p id="confirm-message"></p>
+            <p id="confirm-detail" class="modal-detail" hidden></p>
             <div class="modal-buttons">
-                <button id="confirm-no" class="btn-ghost" data-i18n="modal.cancel"></button>
+                <button id="confirm-no" class="btn-secondary" data-i18n="modal.cancel"></button>
                 <button id="confirm-yes" class="btn-danger" data-i18n="modal.confirm"></button>
             </div>
         </div>
     </div>
 
     <!-- Token Modal: shows a rotated panel token exactly once -->
-    <div id="token-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
+    <div id="token-modal" class="modal" role="dialog" aria-modal="true"
+         aria-labelledby="token-modal-title" aria-describedby="token-warning">
         <div class="modal-backdrop"></div>
         <div class="modal-content">
-            <h3 id="token-modal-title" data-i18n="rotate.title"></h3>
+            <h2 id="token-modal-title" class="modal-title" data-i18n="rotate.title"></h2>
             <p id="token-warning" data-i18n="rotate.warning"></p>
             <div class="token-row">
                 <input type="text" id="token-value" readonly data-i18n-aria="aria.newToken">
@@ -240,8 +432,9 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=12"></script>
-    <script src="theme.js?v=11"></script>
-    <script src="dashboard.js?v=18"></script>
+    <script src="i18n.js?v=14"></script>
+    <script src="theme.js?v=12"></script>
+    <script src="select.js?v=3"></script>
+    <script src="dashboard.js?v=30"></script>
 </body>
 </html>

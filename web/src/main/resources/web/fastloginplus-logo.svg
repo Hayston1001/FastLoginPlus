@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" role="img" aria-labelledby="logo-title logo-description">
+  <title id="logo-title">FastLoginPlus</title>
+  <desc id="logo-description">A golden pixel key with a plus-shaped opening and two ochre accents on a fern-green tile.</desc>
+  <path id="logo-tile" fill="#326A4E" d="M22 0h20C58 0 64 6 64 22v20c0 16-6 22-22 22H22C6 64 0 58 0 42V22C0 6 6 0 22 0Z"/>
+  <path fill="#FFCA0A" fill-rule="evenodd" d="M32 8h16v4h4v4h4v16h-4v4H36v4h-4v4h-4v8h-8v4H8V44h4v-4h4v-4h4v-4h4V16h4v-4h4z M36 16v4h-4v4h4v4h4v-4h4v-4h-4v-4z"/>
+  <path fill="#C39B42" d="M12 12h4v4h4v4h-4v4h-4v-4H8v-4h4z"/>
+  <path fill="#C39B42" d="M48 44h4v4h-4z"/>
+</svg>

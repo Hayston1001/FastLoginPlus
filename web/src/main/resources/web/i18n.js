@@ -5,6 +5,9 @@ const I18n = {
     _fallback: {},
     _currentLang: 'en',
     _supportedLangs: ['en', 'zh'],  // 内置语言
+    // BCP 47 tags for the document language, so screen readers and the
+    // browser's own line breaking treat the page as the language it shows.
+    _langTags: {en: 'en', zh: 'zh-CN'},
 
     /**
      * Initialize i18n. Called on page load.
@@ -87,6 +90,7 @@ const I18n = {
      * Supports data-i18n="key" (textContent) and data-i18n-placeholder="key" (placeholder).
      */
     applyToDom() {
+        document.documentElement.lang = this._langTags[this._currentLang] || this._currentLang;
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
             el.textContent = this.t(key);
@@ -104,6 +108,15 @@ const I18n = {
             const key = el.getAttribute('data-i18n-aria');
             el.setAttribute('aria-label', this.t(key));
         });
+        // Translated tooltips (native title attribute)
+        document.querySelectorAll('[data-i18n-title]').forEach(el => {
+            const key = el.getAttribute('data-i18n-title');
+            el.title = this.t(key);
+        });
+        // Enhanced selects keep their own copy of the selected label
+        if (window.CustomSelect && typeof window.CustomSelect.refreshAll === 'function') {
+            window.CustomSelect.refreshAll();
+        }
     },
 
     /**

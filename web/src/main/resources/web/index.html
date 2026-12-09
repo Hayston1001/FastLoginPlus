@@ -5,14 +5,28 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FastLoginPlus</title>
-    <link rel="stylesheet" href="style.css?v=18">
+    <link rel="icon" href="fastloginplus-logo-32.png" sizes="32x32">
+    <link rel="icon" href="fastloginplus-logo.svg" type="image/svg+xml">
+    <!-- Resolve the theme before the first paint (CSP forbids inline scripts) -->
+    <script src="theme-init.js?v=1"></script>
+    <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body class="page-login">
-    <a class="github-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
-        </svg>
-    </a>
+    <div class="portal-glow" aria-hidden="true"></div>
+    <div class="corner-links">
+        <a class="corner-link modrinth-link" href="https://modrinth.com/plugin/fastloginplus"
+           target="_blank" rel="noopener noreferrer" aria-label="Modrinth">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12.252.004a11.78 11.768 0 0 0-8.92 3.73 11 10.999 0 0 0-2.17 3.11 11.37 11.359 0 0 0-1.16 5.169c0 1.42.17 2.5.6 3.77.24.759.77 1.899 1.17 2.529a12.3 12.298 0 0 0 8.85 5.639c.44.05 2.54.07 2.76.02.2-.04.22.1-.26-1.7l-.36-1.37-1.01-.06a8.5 8.489 0 0 1-5.18-1.8 5.34 5.34 0 0 1-1.3-1.26c0-.05.34-.28.74-.5a37.572 37.545 0 0 1 2.88-1.629c.03 0 .5.45 1.06.98l1 .97 2.07-.43 2.06-.43 1.47-1.47c.8-.8 1.48-1.5 1.48-1.52 0-.09-.42-1.63-.46-1.7-.04-.06-.2-.03-1.02.18-.53.13-1.2.3-1.45.4l-.48.15-.53.53-.53.53-.93.1-.93.07-.52-.5a2.7 2.7 0 0 1-.96-1.7l-.13-.6.43-.57c.68-.9.68-.9 1.46-1.1.4-.1.65-.2.83-.33.13-.099.65-.579 1.14-1.069l.9-.9-.7-.7-.7-.7-1.95.54c-1.07.3-1.96.53-1.97.53-.03 0-2.23 2.48-2.63 2.97l-.29.35.28 1.03c.16.56.3 1.16.31 1.34l.03.3-.34.23c-.37.23-2.22 1.3-2.84 1.63-.36.2-.37.2-.44.1-.08-.1-.23-.6-.32-1.03-.18-.86-.17-2.75.02-3.73a8.84 8.839 0 0 1 7.9-6.93c.43-.03.77-.08.78-.1.06-.17.5-2.999.47-3.039-.01-.02-.1-.02-.2-.03Zm3.68.67c-.2 0-.3.1-.37.38-.06.23-.46 2.42-.46 2.52 0 .04.1.11.22.16a8.51 8.499 0 0 1 2.99 2 8.38 8.379 0 0 1 2.16 3.449 6.9 6.9 0 0 1 .4 2.8c0 1.07 0 1.27-.1 1.73a9.37 9.369 0 0 1-1.76 3.769c-.32.4-.98 1.06-1.37 1.38-.38.32-1.54 1.1-1.7 1.14-.1.03-.1.06-.07.26.03.18.64 2.56.7 2.78l.06.06a12.07 12.058 0 0 0 7.27-9.4c.13-.77.13-2.58 0-3.4a11.96 11.948 0 0 0-5.73-8.578c-.7-.42-2.05-1.06-2.25-1.06Z"/>
+            </svg>
+        </a>
+        <a class="corner-link" href="https://github.com/Hayston1001/FastLoginPlus"
+           target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+            </svg>
+        </a>
+    </div>
     <div class="login-controls">
         <div class="lang-selector">
             <select id="lang-select" aria-label="Language selector">
@@ -21,28 +35,58 @@
             </select>
         </div>
         <button class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
-            <svg class="icon-sun" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
-                <circle cx="10" cy="10" r="4"/>
-                <path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.93 4.93l1.41 1.41M13.66 13.66l1.41 1.41M4.93 15.07l1.41-1.41M13.66 6.34l1.41-1.41"/>
+            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.6" fill="currentColor"/>
+                <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M12 2v2.6M12 19.4V22M22 12h-2.6M4.6 12H2M19.07 4.93l-1.84 1.84M6.77 17.23l-1.84 1.84M19.07 19.07l-1.84-1.84M6.77 6.77L4.93 4.93"/>
+                </g>
             </svg>
-            <svg class="icon-moon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/>
+            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M20.6 14.6A9 9 0 0 1 9.4 3.4a1.1 1.1 0 0 0-1.45-1.35A10.3 10.3 0 1 0 21.95 16.05 1.1 1.1 0 0 0 20.6 14.6z"/>
             </svg>
         </button>
     </div>
 
     <main class="login-container">
-        <h1 data-i18n="login.title"></h1>
-        <p class="login-subtitle" data-i18n="login.subtitle"></p>
-        <div class="input-group">
-            <label for="token-input" data-i18n="login.placeholder"></label>
-            <input type="password" id="token-input" name="token" autocomplete="current-password" data-i18n-placeholder="login.placeholder" aria-describedby="login-error" autofocus>
+        <div class="login-mark">
+            <a class="brand-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank"
+               rel="noopener noreferrer" aria-label="FastLoginPlus">
+                <img class="brand-logo" src="fastloginplus-logo.svg" alt="" width="64" height="64">
+            </a>
         </div>
-        <button id="login-btn" data-i18n="login.login"></button>
+        <h1 data-i18n="login.title"></h1>
+        <div class="input-group" id="token-group">
+            <label for="token-input" data-i18n="login.tokenLabel"></label>
+            <div class="token-field">
+                <input type="password" id="token-input" name="token" autocomplete="current-password"
+                       aria-describedby="login-token-help login-error" autofocus>
+                <button type="button" class="token-toggle" id="token-toggle"
+                        data-i18n-aria="aria.showToken" aria-pressed="false">
+                    <svg class="icon-eye" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/>
+                        <circle cx="12" cy="12" r="2.8"/>
+                    </svg>
+                    <svg class="icon-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 3l18 18"/>
+                        <path d="M10.6 6.1A9.9 9.9 0 0112 5.5c6.4 0 10 6.5 10 6.5a17 17 0 01-3.4 4.1"/>
+                        <path d="M6.3 8.2A16.6 16.6 0 002 12s3.6 6.5 10 6.5a10 10 0 004.2-.9"/>
+                        <path d="M9.9 9.9a2.8 2.8 0 004 4"/>
+                    </svg>
+                </button>
+            </div>
+            <p class="input-help" id="login-token-help" data-i18n="login.tokenHelp"></p>
+        </div>
+        <button id="login-btn" type="button">
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span class="btn-label" data-i18n="login.login"></span>
+        </button>
         <div id="login-error" class="error" role="alert"></div>
     </main>
-    <script src="i18n.js?v=12"></script>
-    <script src="theme.js?v=11"></script>
-    <script src="login.js?v=13"></script>
+    <script src="i18n.js?v=14"></script>
+    <script src="theme.js?v=12"></script>
+    <script src="select.js?v=3"></script>
+    <script src="login.js?v=15"></script>
 </body>
 </html>

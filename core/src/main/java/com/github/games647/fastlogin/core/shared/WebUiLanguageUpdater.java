@@ -41,7 +41,7 @@ public final class WebUiLanguageUpdater {
     public static final String VERSION_KEY = "_webui-version";
 
     /** Key-set version of the packs bundled with this build. */
-    public static final int BUNDLED_VERSION = 1;
+    public static final int BUNDLED_VERSION = 5;
 
     private static final String CORRUPT_SUFFIX = ".corrupt";
 

@@ -100,8 +100,8 @@ class WebAssetsTest {
         JsonObject en = readJson("/webui_en.json");
         JsonObject zh = readJson("/webui_zh.json");
 
-        assertEquals(1, en.get("_webui-version").getAsInt());
-        assertEquals(1, zh.get("_webui-version").getAsInt());
+        assertEquals(5, en.get("_webui-version").getAsInt());
+        assertEquals(5, zh.get("_webui-version").getAsInt());
         assertEquals(en.keySet(), zh.keySet(), "both packs must expose the same keys");
         assertFalse(en.has("login.hint"), "the demo login hint key must be gone");
         assertFalse(zh.has("login.hint"), "the demo login hint key must be gone");
