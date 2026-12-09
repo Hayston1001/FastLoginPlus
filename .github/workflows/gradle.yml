@@ -35,4 +35,12 @@ jobs:
       - name: Build and test
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: bash ./gradlew build --parallel --no-daemon --console=plain
+        run: bash ./gradlew release --parallel --no-daemon --console=plain
+
+      - name: Upload plugin jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: FastLoginPlus-jars
+          path: build/release/*.jar
+          if-no-files-found: error
+          retention-days: 14
