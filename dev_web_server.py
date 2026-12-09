@@ -1,18 +1,31 @@
 """
-Dev server for previewing the web UI without a Minecraft server.
-Usage: python dev_web_server.py
-Opens http://127.0.0.1:8888
+Local preview server for the web panel: the whole dashboard works without a
+Minecraft server.
 
-Serves the static panel plus MOCKED /api endpoints (status, online, player
-CRUD, anti-bot bans, language packs), so the dashboard is fully functional —
-including premium toggles, deletion, banning, searching and the refresh
-countdown — instead of showing the disconnect overlay.
+    python dev_web_server.py        # http://127.0.0.1:8888
+    # log in with any token of 16+ characters
 
-Login with ANY token of 16+ characters. This script is the only mock preview;
-the production panel has no demo mode and always calls the real API.
-Paths are resolved relative to this file, so it works from any checkout:
-  web/src/main/resources/web       -> static files
-  core/src/main/resources          -> webui_<lang>.json packs + default lang
+It serves the panel's static files and mocks every /api endpoint the dashboard
+calls (status, online list, player CRUD, anti-bot bans, token rotation, language
+packs), so toggling, deleting, banning and the refresh loop all behave instead
+of showing the disconnect overlay.
+
+What it is not:
+  * not a test double for the server contract: the real behaviour lives in the
+    plugin, and a change here proves only how the page looks;
+  * not shipped: the production panel has no demo mode and always calls the real
+    API;
+  * not persistent: state is in memory and a restart restores the starting data.
+
+The responses mirror the real API shapes so the page exercises the same fields
+(see the handlers below for the endpoints). Paths are resolved relative to this
+file, so it works from any checkout:
+
+    web/src/main/resources/web   -> static panel files
+    core/src/main/resources      -> webui_<lang>.json packs
+
+Static files are served without cache headers, so after editing the panel load
+it with a query string (dashboard.html?cb=1) to skip the browser cache.
 """
 import hashlib
 import json
@@ -24,6 +37,7 @@ import urllib.parse
 import uuid as uuidlib
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
+# Checkout root, so the panel and language packs are found from anywhere
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ROOT, 'web', 'src', 'main', 'resources', 'web')
 LANG_DIR = os.path.join(ROOT, 'core', 'src', 'main', 'resources')
@@ -41,10 +55,12 @@ def offline_uuid(name):
 
 
 def iso(ts):
+    """Format an epoch timestamp the way the real API serializes Instants."""
     return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(ts))
 
 
 # ── Mock state (mirrors the real API shapes) ─────────────────────────
+# In memory only: any change lives until the process exits.
 LOCK = threading.Lock()
 NOW = time.time()
 
@@ -64,13 +80,16 @@ PLAYERS = [
      'floodgate': 'FALSE', 'lastIp': '192.168.1.200', 'lastLogin': NOW - 260000},
 ]
 
+# Names currently connected; their login type is read from the profiles above
 ONLINE = ['Steve', 'Alex', 'Notch', 'SteveBedrock']
 
-BANS = {  # ip -> {'exp': epoch seconds, 'source': 'auto' | 'panel', 'reason': str}
+# ip -> {'exp': epoch seconds, 'source': 'auto' | 'panel', 'reason': str}
+BANS = {
     '45.33.32.156': {'exp': NOW + 180, 'source': 'auto', 'reason': 'rate-limit'},
     '104.236.228.48': {'exp': NOW + 45, 'source': 'panel', 'reason': 'Manual check'},
 }
 
+# Reported by /api/antibot/stats; flipping it previews the "disabled" warnings
 ANTIBOT_ENABLED = True
 
 
@@ -88,6 +107,7 @@ def player_entry(p):
 
 
 def find_player(name):
+    """Look up a stored profile by name, case-insensitively like the DB."""
     for p in PLAYERS:
         if p['name'].lower() == name.lower():
             return p
@@ -108,11 +128,14 @@ def search_players(query):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    """Static panel files plus the mocked API; other paths fall back to files."""
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=WEB_DIR, **kwargs)
 
     # ── helpers ──────────────────────────────────────────────────────
     def _json(self, payload, status=200):
+        """Write one JSON response in the panel's result shape."""
         body = json.dumps(payload).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
@@ -121,6 +144,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_body(self):
+        """Parse the request body as JSON; anything unreadable reads as empty."""
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0:
             return {}
@@ -171,6 +195,7 @@ class Handler(SimpleHTTPRequestHandler):
                                  'lastIp': p['lastIp'], 'lastLogin': iso(p['lastLogin'])})
             self._json(rows)
         elif path == '/api/players':
+            # Search and pagination shape matches PlayerApiHandler.handleList
             q = (query.get('q', [''])[0] or '').strip()
             page = max(1, int(query.get('page', ['1'])[0] or 1))
             size = min(100, max(1, int(query.get('size', ['20'])[0] or 20)))
@@ -182,9 +207,12 @@ class Handler(SimpleHTTPRequestHandler):
             self._json({'players': page_rows, 'total': total, 'page': page,
                         'size': size, 'totalPages': (total + size - 1) // size})
         elif path == '/api/antibot/stats':
+            # The panel counts bans from the list below, which drops expired
+            # entries; this raw size matches the real stats endpoint
             with LOCK:
                 self._json({'enabled': ANTIBOT_ENABLED, 'banCount': len(BANS)})
         elif path == '/api/antibot/bans':
+            # Expired bans are dropped here, like IpBanManager.getBannedIps
             with LOCK:
                 now = time.time()
                 rows = [{'ip': ip, 'remainingMs': max(0, int((b['exp'] - now) * 1000)),
@@ -214,11 +242,11 @@ class Handler(SimpleHTTPRequestHandler):
                 p['uuid'] = None
             self._json({'success': True, 'name': p['name'], 'premium': target})
 
-    # ── POST (manual ban) ────────────────────────────────────────────
+    # ── POST (manual ban, token rotation) ────────────────────────────
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         if path == '/api/token/rotate':
-            # Mirrors the panel contract: the new token is returned once.
+            # Mirrors the panel contract: the new token is returned once
             self._json({'state': 'success', 'success': True,
                         'token': uuidlib.uuid4().hex + uuidlib.uuid4().hex})
             return
@@ -255,6 +283,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if p is None:
                     self._json({'error': 'Player not found'}, 404)
                 elif p['premium']:
+                    # The real API refuses to delete a premium record
                     self._json({'error': 'Cannot delete premium players'}, 400)
                 else:
                     PLAYERS.remove(p)
@@ -272,10 +301,12 @@ class Handler(SimpleHTTPRequestHandler):
         self._json({'error': 'Not found'}, 404)
 
     def log_message(self, format, *args):
-        pass  # 静默日志
+        """Silence the request log; the panel's own output is what matters."""
+        pass
 
 
 if __name__ == '__main__':
+    # Loopback only: this mock is for local previews and is not a service
     server = ThreadingHTTPServer(('127.0.0.1', 8888), Handler)
     print('Dev server: http://127.0.0.1:8888  (login with any token of 16+ characters)')
     server.serve_forever()

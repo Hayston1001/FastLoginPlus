@@ -51,6 +51,10 @@ hs_err_pid*
 Thumbs.db
 desktop.ini
 
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+
 # VSCode Factorypath
 .factorypath
 
