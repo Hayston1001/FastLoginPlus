@@ -2158,17 +2158,10 @@ tbody tr.row-flash {
 }
 
 @media (max-width: 960px) {
-    .status-meta { display: none; }
-}
-
-@media (max-width: 768px) {
-    .page-dashboard main { padding: 24px var(--space-md) 48px; }
-
     header {
-        padding: 0 var(--space-md);
-        gap: 0 var(--space-sm);
-        flex-wrap: nowrap;
-        min-height: 56px;
+        padding: 6px var(--space-md) 0;
+        align-items: center;
+        gap: 4px var(--space-sm);
     }
 
     .hamburger { display: flex; }
@@ -2179,10 +2172,23 @@ tbody tr.row-flash {
      * actions live in the sidebar. */
     .header-right .btn-ghost { display: none; }
 
-    .header-status { gap: 10px; margin-left: auto; }
-    .status-scope { display: none; }
+    .header-right { margin-inline-start: auto; }
 
-    .header-left .brand-name { display: none; }
+    .header-status {
+        order: 4;
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        padding-block: 3px;
+        border-top: 1px solid var(--border);
+    }
+
+    .status-item { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .status-online { margin-inline-start: auto; min-height: 36px; }
+}
+
+@media (max-width: 768px) {
+    .page-dashboard main { padding: 24px var(--space-md) 48px; }
 
     .count-label { margin-left: 0; }
     .btn-action, .pagination button { min-height: 40px; }
@@ -2311,6 +2317,13 @@ tbody tr.row-flash {
 
 @media (max-width: 340px) {
     .stats-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 380px) {
+    .header-left .brand-name { display: none; }
+    .header-status { column-gap: 4px; }
+    .status-item { gap: 4px; }
+    .status-online { padding-inline: 4px; }
 }
 
 /* ════════════════════════════════════════════════════════

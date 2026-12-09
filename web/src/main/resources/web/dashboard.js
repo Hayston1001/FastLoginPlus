@@ -599,7 +599,7 @@ const tokenDoneBtn = document.getElementById('token-done-btn');
             return;
         }
         if (onlinePopover && onlinePopover.classList.contains('is-open')) {
-            closeOnlinePopover({restoreFocus: true});
+            closeOnlinePopover({restoreFocus: onlinePopover.contains(document.activeElement)});
         } else if (confirmModal.classList.contains('active')) {
             closeModal();
         } else if (tokenModal.classList.contains('active')) {
@@ -797,7 +797,6 @@ async function loadStatus() {
         if (statusOnlineItem) {
             statusOnlineItem.setAttribute('aria-label',
                 I18n.t('online.count', {count: status.onlinePlayers}));
-            statusOnlineItem.title = I18n.t('online.count', {count: status.onlinePlayers});
         }
     } catch (error) {
         console.error('Failed to load status:', error);
@@ -816,6 +815,9 @@ const onlinePopover = document.getElementById('online-popover');
 const onlinePopoverPlayers = document.getElementById('online-popover-players');
 const onlinePopoverNote = document.getElementById('online-popover-note');
 const onlinePopoverOpen = document.getElementById('online-popover-open');
+let hoverCloseTimer;
+let popoverActivated = false;
+let popoverRequest = 0;
 
 // The card shows who is online, not only how many: the names are read when the
 // card opens, so they are current even on a tab that does not poll this list.
@@ -845,7 +847,7 @@ function renderOnlinePopoverNames(players) {
     }
 }
 
-async function loadOnlinePopoverNames() {
+async function loadOnlinePopoverNames(request) {
     if (!onlinePopoverPlayers) {
         return;
     }
@@ -856,12 +858,12 @@ async function loadOnlinePopoverNames() {
     try {
         const players = await api('/online');
         // The card may have been closed while the request was in flight.
-        if (!onlinePopover.classList.contains('is-open')) {
+        if (request !== popoverRequest) {
             return;
         }
         renderOnlinePopoverNames(players);
     } catch (error) {
-        if (!onlinePopover.classList.contains('is-open')) {
+        if (request !== popoverRequest) {
             return;
         }
         if (onlinePopoverNote) {
@@ -902,6 +904,9 @@ function closeOnlinePopover(options = {}) {
         return;
     }
     const wasOpen = onlinePopover.classList.contains('is-open');
+    clearTimeout(hoverCloseTimer);
+    popoverActivated = false;
+    popoverRequest++;
     onlinePopover.classList.remove('is-open');
     onlinePopover.setAttribute('aria-hidden', 'true');
     if (statusOnlineItem) {
@@ -912,12 +917,20 @@ function closeOnlinePopover(options = {}) {
     }
 }
 
-function toggleOnlinePopover() {
+function openOnlinePopover(activate) {
     if (!onlinePopover) {
         return;
     }
+    clearTimeout(hoverCloseTimer);
+    if (activate && popoverActivated) {
+        closeOnlinePopover({restoreFocus: true});
+        return;
+    }
     if (onlinePopover.classList.contains('is-open')) {
-        closeOnlinePopover();
+        if (activate) {
+            popoverActivated = true;
+            onlinePopoverOpen.focus({preventScroll: true});
+        }
         return;
     }
     if (window.CustomSelect) {
@@ -935,14 +948,34 @@ function toggleOnlinePopover() {
     // tab that is not being painted.
     void onlinePopover.offsetHeight;
     onlinePopover.classList.add('is-open');
-    if (onlinePopoverOpen) {
+    popoverActivated = activate;
+    if (activate && onlinePopoverOpen) {
         onlinePopoverOpen.focus({preventScroll: true});
     }
-    loadOnlinePopoverNames();
+    loadOnlinePopoverNames(++popoverRequest);
 }
 
-if (statusOnlineItem) {
-    statusOnlineItem.addEventListener('click', toggleOnlinePopover);
+if (statusOnlineItem && onlinePopover) {
+    statusOnlineItem.addEventListener('click', () => openOnlinePopover(true));
+    statusOnlineItem.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') openOnlinePopover(false);
+    });
+    onlinePopover.addEventListener('pointerenter', () => clearTimeout(hoverCloseTimer));
+    for (const element of [statusOnlineItem, onlinePopover]) {
+        element.addEventListener('pointerleave', event => {
+            if (event.pointerType === 'mouse' && !popoverActivated) {
+                hoverCloseTimer = setTimeout(closeOnlinePopover, 220);
+            }
+        });
+    }
+    onlinePopover.addEventListener('focusout', event => {
+        if (event.relatedTarget !== statusOnlineItem && !onlinePopover.contains(event.relatedTarget)) {
+            closeOnlinePopover();
+        }
+    });
+    statusOnlineItem.addEventListener('blur', event => {
+        if (popoverActivated && !onlinePopover.contains(event.relatedTarget)) closeOnlinePopover();
+    });
 }
 if (onlinePopoverOpen) {
     onlinePopoverOpen.addEventListener('click', () => {

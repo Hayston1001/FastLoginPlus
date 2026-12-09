@@ -9,7 +9,7 @@
     <link rel="icon" href="fastloginplus-logo.svg" type="image/svg+xml">
     <!-- Resolve the theme before the first paint (CSP forbids inline scripts) -->
     <script src="theme-init.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body class="page-dashboard">
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -23,7 +23,7 @@
         </button>
         <div class="header-left">
             <div class="header-brand">
-                <a class="brand-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer">
+                <a class="brand-link" href="https://github.com/Hayston1001/FastLoginPlus" target="_blank" rel="noopener noreferrer" aria-label="FastLoginPlus">
                     <img class="brand-logo" src="fastloginplus-logo.svg" alt="" width="32" height="32">
                     <span class="brand-name">FastLoginPlus</span>
                 </a>
@@ -67,7 +67,7 @@
                 <span id="status-scope"></span>
             </span>
             <button type="button" class="status-item status-online" id="status-online-item"
-                    aria-haspopup="dialog" aria-expanded="false">
+                    aria-haspopup="dialog" aria-controls="online-popover" aria-expanded="false">
                 <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
                      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="9" cy="8" r="3.2"/>
@@ -445,6 +445,6 @@
     <script src="i18n.js?v=15"></script>
     <script src="theme.js?v=12"></script>
     <script src="select.js?v=4"></script>
-    <script src="dashboard.js?v=31"></script>
+    <script src="dashboard.js?v=32"></script>
 </body>
 </html>
