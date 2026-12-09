@@ -486,6 +486,8 @@ function attemptReconnect() {
 
 // ── DOM Elements ───────────────────────────────────
 const statusMeta = document.getElementById('status-meta');
+const releaseNotice = document.getElementById('release-notice');
+const releaseTag = document.getElementById('release-tag');
 const statusDb = document.getElementById('status-db');
 const statusDbItem = document.getElementById('status-db-item');
 const statusScope = document.getElementById('status-scope');
@@ -764,6 +766,11 @@ async function loadStatus() {
             statusMeta.textContent = `v${status.version}`;
             statusMeta.title = `v${status.version}`;
         }
+        const tag = status.updateVersion || '';
+        if (releaseTag.textContent !== tag) {
+            releaseTag.textContent = tag;
+        }
+        releaseNotice.hidden = !tag;
         if (statusDb) {
             // The storage backend the panel is talking to, with its icon.
             statusDb.textContent = status.databaseType;

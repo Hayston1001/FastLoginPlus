@@ -2341,3 +2341,34 @@ tbody tr.row-flash {
     .is-loading .refresh-icon,
     .btn-spinner { animation: none; }
 }
+.release-notice:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 18px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--primary-dim);
+    color: var(--accent-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.release-link {
+    margin-inline-start: auto;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .release-notice:not([hidden]) .release-arrow {
+        animation: release-arrival 650ms ease-out;
+    }
+}
+
+@keyframes release-arrival {
+    0% { transform: translateY(-3px); opacity: .4; }
+    60% { transform: translateY(1px); }
+    100% { transform: translateY(0); opacity: 1; }
+}

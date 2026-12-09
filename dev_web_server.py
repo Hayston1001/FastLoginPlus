@@ -296,7 +296,9 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == '/api/status':
             self._json({
-                'version': '0.6.0-dev',
+                'version': '1.4.0-dev',
+                # /api/status includes this tag only after the checker finds an update.
+                'updateVersion': 'v1.4.1',
                 'databaseType': 'SQLite',
                 'antiBotEnabled': ANTIBOT_ENABLED,
                 'scope': 'server',

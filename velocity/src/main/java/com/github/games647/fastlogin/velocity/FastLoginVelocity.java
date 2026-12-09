@@ -213,6 +213,7 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
             webServer.setPanelLang(config.getString("web.lang", "en"));
             // Panel audit entries follow the configured message language
             webServer.setAuditMessages(core::getMessage);
+            webServer.setUpdateChecker(core.getUpdateChecker());
             // Token rotation persists through the core config writer
             webServer.setTokenRotator(core::rotateWebToken);
             // A proxy panel lists players across every backend server.

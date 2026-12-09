@@ -11,6 +11,8 @@
   "login.error.invalid": "Invalid token",
   "login.error.connectionFailed": "Cannot connect to server",
   "header.logout": "Logout",
+  "header.updateAvailable": "Update available:",
+  "header.releaseNotes": "View release notes",
   "header.rotateToken": "Rotate token",
   "header.status.online": "Online",
   "header.status.refreshIn": "Next refresh in {seconds}s",

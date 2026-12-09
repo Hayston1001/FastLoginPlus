@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 
+import com.github.games647.fastlogin.core.UpdateChecker;
 import com.github.games647.fastlogin.core.antibot.AntiBotService;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 
@@ -55,6 +56,7 @@ public class WebServer {
     // API reports 202 pending. Package-private setter for tests.
     private volatile long toggleConfirmWaitMs = PlayerApiHandler.TOGGLE_CONFIRM_WAIT_MS;
     private Supplier<List<String>> onlinePlayersSupplier;
+    private UpdateChecker updateChecker;
     private PremiumToggleListener premiumToggleListener;
     private Javalin app;
 
@@ -93,6 +95,10 @@ public class WebServer {
      */
     public void setOnlinePlayersSupplier(Supplier<List<String>> supplier) {
         this.onlinePlayersSupplier = supplier;
+    }
+
+    public void setUpdateChecker(UpdateChecker checker) {
+        this.updateChecker = checker;
     }
 
     /**
@@ -386,7 +392,7 @@ public class WebServer {
         routes.get("/api/status", ctx -> {
             StatusApiHandler handler = new StatusApiHandler(pluginVersion, storage, antiBot,
                     onlinePlayersSupplier, onlineScope);
-            handler.handle(ctx);
+            handler.handle(ctx, updateChecker == null ? null : updateChecker.getLatestVersion());
         });
 
         // Panel language metadata (public, like /api/lang/{code}) — the frontend reads

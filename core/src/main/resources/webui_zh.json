@@ -11,6 +11,8 @@
   "login.error.invalid": "令牌无效",
   "login.error.connectionFailed": "无法连接到服务器",
   "header.logout": "登出",
+  "header.updateAvailable": "发现新版本:",
+  "header.releaseNotes": "查看发布说明",
   "header.rotateToken": "轮换令牌",
   "header.status.online": "在线",
   "header.status.refreshIn": "{seconds} 秒后自动刷新",

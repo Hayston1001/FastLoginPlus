@@ -64,6 +64,10 @@ public class StatusApiHandler {
      * @param ctx the Javalin context
      */
     public void handle(Context ctx) {
+        handle(ctx, null);
+    }
+
+    void handle(Context ctx, String updateVersion) {
         // Same null-storage protection as PlayerApiHandler
         if (storage == null) {
             ctx.status(503).json(java.util.Collections.singletonMap("error",
@@ -73,6 +77,9 @@ public class StatusApiHandler {
 
         Map<String, Object> status = new HashMap<>();
         status.put("version", pluginVersion);
+        if (updateVersion != null) {
+            status.put("updateVersion", updateVersion);
+        }
         status.put("databaseType", storage.getDatabaseType());
         // Real configuration-driven anti-bot state
         status.put("antiBotEnabled", antiBot != null && antiBot.isEnabled());
