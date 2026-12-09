@@ -2,6 +2,22 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.4.0
+
+> This update adds a web management panel and improves login handling for linked Floodgate accounts.
+
+### Web management panel
+
+- **New optional browser-based management panel**: view server status and online players, search player records, switch login modes and delete offline records. Enable it on the server for a standalone setup or on the proxy for a network
+- **Manage temporary IP bans**: view anti-bot bans, manually ban IPs or lift bans early. Bans are cleared when the server restarts
+- **Update notices**: the panel can show available plugin updates
+- **Check the runtime requirements before enabling it**: the panel is disabled by default and requires Java 17 or later. It supports standalone Bukkit/Spigot/Paper, BungeeCord and Velocity, but not Folia or Fabric
+
+### Login and accounts
+
+- **Fixed Java login for linked Floodgate accounts**: linked Java players now go through premium verification; login is rejected if the verified identity does not match the recorded account owner
+- **Improved automatic registration for linked accounts**: when a Bedrock player linked through Floodgate is automatically registered with AuthMe, the linked Java account ownership is recorded so the account can be recognized on later logins
+
 ## v1.3.0
 
 > This update improves how third-party authentication plugins integrate, broadens compatibility with AuthMe and its forks, and unifies artifact names with the Modrinth dependency coordinates
