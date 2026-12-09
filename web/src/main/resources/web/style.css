@@ -902,6 +902,12 @@ body.page-login {
     box-shadow: 0 0 0 3px var(--danger-dim);
 }
 
+/* Centers the content-sized login button inside the left-aligned card */
+.login-actions {
+    display: flex;
+    justify-content: center;
+}
+
 #login-btn {
     display: inline-flex;
     align-items: center;
@@ -975,11 +981,6 @@ body.page-login {
     background: var(--bg-subtle);
     color: var(--text);
 }
-
-/* The Modrinth mark is a monochrome glyph: white in the dark theme, near-black
- * in the light one, so it stays readable in both. */
-.modrinth-link svg { fill: #171B1F; }
-[data-theme="dark"] .modrinth-link svg { fill: #FFFFFF; }
 
 .login-controls {
     position: absolute;
