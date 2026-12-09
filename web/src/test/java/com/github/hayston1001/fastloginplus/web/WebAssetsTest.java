@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import com.github.games647.fastlogin.core.shared.WebUiLanguageUpdater;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -100,8 +101,10 @@ class WebAssetsTest {
         JsonObject en = readJson("/webui_en.json");
         JsonObject zh = readJson("/webui_zh.json");
 
-        assertEquals(5, en.get("_webui-version").getAsInt());
-        assertEquals(5, zh.get("_webui-version").getAsInt());
+        // The pack version tracks the key set, so it has to move together with
+        // the updater's bundled version
+        assertEquals(WebUiLanguageUpdater.BUNDLED_VERSION, en.get("_webui-version").getAsInt());
+        assertEquals(WebUiLanguageUpdater.BUNDLED_VERSION, zh.get("_webui-version").getAsInt());
         assertEquals(en.keySet(), zh.keySet(), "both packs must expose the same keys");
         assertFalse(en.has("login.hint"), "the demo login hint key must be gone");
         assertFalse(zh.has("login.hint"), "the demo login hint key must be gone");

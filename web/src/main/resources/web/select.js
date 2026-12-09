@@ -7,6 +7,7 @@
 
 const CustomSelect = (function () {
     const menu = document.createElement('div');
+    menu.id = 'custom-select-menu';
     menu.className = 'custom-select-menu';
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-hidden', 'true');
@@ -228,8 +229,10 @@ const CustomSelect = (function () {
         const trigger = document.createElement('button');
         trigger.type = 'button';
         trigger.className = 'custom-select-trigger';
+        trigger.setAttribute('role', 'combobox');
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-controls', menu.id);
         trigger.innerHTML = '<span class="custom-select-value"></span><span class="custom-select-arrow" aria-hidden="true"></span>';
         wrap.appendChild(trigger);
 
@@ -252,16 +255,31 @@ const CustomSelect = (function () {
             }
         });
 
+        // Opening keys stay here, the rest of the keyboard work happens in the
+        // shared handler below: an Enter/Space that both toggled and picked
+        // would cancel itself out (the toggle runs first and clears `active`).
         trigger.addEventListener('keydown', event => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault();
-                open(state);
-                if (active) setActiveOption(state.select.selectedIndex, true);
-            } else if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                if (active === state) close(); else open(state);
-            } else if (event.key === 'Escape') {
+            const isNav = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+            const isPick = event.key === 'Enter' || event.key === ' ';
+            if (event.key === 'Escape') {
                 close();
+                return;
+            }
+            if (!isNav && !isPick) {
+                return;
+            }
+            // Cancel the button's own activation: a keyboard "click" would
+            // reopen the menu right after the shared handler picks an option.
+            event.preventDefault();
+            if (active === state) {
+                return;
+            }
+            // Keep this key to ourselves so the shared handler does not act on
+            // the same event that just opened the menu.
+            event.stopPropagation();
+            open(state);
+            if (active && isNav) {
+                setActiveOption(state.select.selectedIndex, true);
             }
         });
 

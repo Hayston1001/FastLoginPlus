@@ -91,6 +91,12 @@ function setBusy(busy) {
 })();
 
 function handleLogin() {
+    // Enter and the button both reach here: a second submit must not race the
+    // first one (the button is disabled while busy, the input is not).
+    if (loginBtn.disabled) {
+        return;
+    }
+
     const input = tokenInput.value.trim();
 
     if (input.length < 16) {

@@ -891,15 +891,16 @@ function positionOnlinePopover() {
 }
 
 function closeOnlinePopover(options = {}) {
-    if (!onlinePopover || !onlinePopover.classList.contains('is-open')) {
+    if (!onlinePopover) {
         return;
     }
+    const wasOpen = onlinePopover.classList.contains('is-open');
     onlinePopover.classList.remove('is-open');
     onlinePopover.setAttribute('aria-hidden', 'true');
     if (statusOnlineItem) {
         statusOnlineItem.setAttribute('aria-expanded', 'false');
     }
-    if (options.restoreFocus && statusOnlineItem) {
+    if (options.restoreFocus && wasOpen && statusOnlineItem) {
         statusOnlineItem.focus({preventScroll: true});
     }
 }
@@ -915,12 +916,13 @@ function toggleOnlinePopover() {
     if (window.CustomSelect) {
         window.CustomSelect.close();
     }
+    if (!positionOnlinePopover()) {
+        // Nothing opened, so the state must not claim that something did
+        return;
+    }
     onlinePopover.setAttribute('aria-hidden', 'false');
     if (statusOnlineItem) {
         statusOnlineItem.setAttribute('aria-expanded', 'true');
-    }
-    if (!positionOnlinePopover()) {
-        return;
     }
     // A forced reflow instead of a rAF chain: the popover must open even in a
     // tab that is not being painted.
@@ -987,12 +989,22 @@ if (onlineRetryBtn) {
     onlineRetryBtn.addEventListener('click', () => manualRefresh(loadOnlinePlayers, refreshOnlineBtn));
 }
 
+// Stale-response guards: the countdown and a manual refresh can overlap, and
+// a slow older answer must never overwrite a newer one.
+let onlineRequestId = 0;
+let bansRequestId = 0;
+
 async function loadOnlinePlayers() {
+    const requestId = ++onlineRequestId;
     try {
         if (!listState.online.attempted) {
             showListLoading(onlineTbody, onlineTable, 6, [onlineEmpty, onlineError]);
         }
-        onlinePlayers = await api('/online');
+        const players = await api('/online');
+        if (requestId !== onlineRequestId) {
+            return;
+        }
+        onlinePlayers = players;
         renderWithStableViewport(renderOnlinePlayers);
         // Visibility is settled here, not only in the renderer: a renderer that
         // skips an unchanged list must not leave a previous error state behind.
@@ -1010,6 +1022,9 @@ async function loadOnlinePlayers() {
             loadPlayers();
         }
     } catch (error) {
+        if (requestId !== onlineRequestId) {
+            return;
+        }
         console.error('Failed to load online players:', error);
         clearSkeletonRows(onlineTbody);
         markStale();
@@ -1372,6 +1387,14 @@ function renderPlayers() {
     playersCount.textContent = I18n.t('players.count', {count: playersData.total});
 
     if (playersData.players.length === 0) {
+        // An empty page with records still in the table means the page number
+        // is out of range (for example the last row of the last page was
+        // deleted): go back instead of claiming the database is empty.
+        if (playersData.total > 0 && playersData.page > playersData.totalPages) {
+            playersData.page = Math.max(1, playersData.totalPages);
+            loadPlayers();
+            return;
+        }
         playersTbody.innerHTML = '';
         playersTable.hidden = true;
         showPlayersState(currentQuery().length > 0);
@@ -1711,11 +1734,16 @@ function renderProtectionState(enabled) {
 }
 
 async function loadBans() {
+    const requestId = ++bansRequestId;
     try {
         if (!listState.bans.attempted) {
             showListLoading(bansTbody, bansTable, 5, [bansEmpty, bansError]);
         }
-        bansData = await api('/antibot/bans');
+        const bans = await api('/antibot/bans');
+        if (requestId !== bansRequestId) {
+            return;
+        }
+        bansData = bans;
         renderWithStableViewport(renderBans);
         // Visibility is settled here, not only in the renderer: a renderer that
         // skips an unchanged list must not leave a previous error state behind.
@@ -1726,6 +1754,9 @@ async function loadBans() {
         listState.bans.failed = false;
         clearStale();
     } catch (error) {
+        if (requestId !== bansRequestId) {
+            return;
+        }
         console.error('Failed to load bans:', error);
         clearSkeletonRows(bansTbody);
         markStale();
@@ -1830,13 +1861,18 @@ let currentConfirmCallback = null;
 let modalReturnFocus = null;
 let activeModal = null;
 
-// Keeps Tab inside the open dialog and puts the keyboard position back on the
-// control that opened it.
+// Keeps Tab inside the open dialog (or the open sidebar) and puts the keyboard
+// position back on the control that opened it.
 document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !activeModal) {
+    if (e.key !== 'Tab') {
         return;
     }
-    const focusable = Array.from(activeModal.querySelectorAll(
+    const container = activeModal
+        || (sidebar && sidebar.classList.contains('open') ? sidebar : null);
+    if (!container) {
+        return;
+    }
+    const focusable = Array.from(container.querySelectorAll(
         'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'))
         .filter(el => el.getClientRects().length > 0);
     if (focusable.length === 0) {
