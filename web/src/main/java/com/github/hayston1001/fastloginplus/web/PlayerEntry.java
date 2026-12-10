@@ -12,14 +12,14 @@ import com.github.games647.fastlogin.core.storage.StoredProfile;
 /**
  * DTO for a single player entry in the player database API response.
  *
- * <p>Unlike {@link StoredProfile} which relies on Jackson getter auto-discovery,
+ * <p>Unlike {@link StoredProfile} which relies on getter auto-discovery,
  * this class explicitly defines every serialized field. This guarantees that
  * {@code displayUuid} (which computes the offline UUID for cracked players)
  * always appears in the JSON output.</p>
  */
 public class PlayerEntry {
 
-    // Use public fields — Jackson serializes them directly, no getter discovery needed
+    // Public fields are serialized directly, no getter discovery needed
     public final String name;
     public final String id;
     public final String displayUuid;

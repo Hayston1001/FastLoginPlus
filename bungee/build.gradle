@@ -9,7 +9,6 @@ plugins { id 'com.gradleup.shadow' }
 // Lowest JRE that can load this artifact - keep in sync with the module table in CONTRIBUTING.md.
 ext.javaFloor = 17
 apply from: rootProject.file('gradle/bedrock.gradle')
-apply from: rootProject.file('gradle/web-shadow.gradle')
 
 dependencies {
     implementation project(':shared')

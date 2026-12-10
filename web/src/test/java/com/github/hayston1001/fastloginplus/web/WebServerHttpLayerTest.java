@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -54,8 +56,12 @@ class WebServerHttpLayerTest {
     }
 
     private void start(List<String> corsOrigins) {
-        server = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
-                mock(SQLStorage.class), null, "test", null);
+        start(new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", null), corsOrigins);
+    }
+
+    private void start(WebServer webServer, List<String> corsOrigins) {
+        server = webServer;
         server.start("127.0.0.1", 0, TOKEN, corsOrigins);
         baseUri = "http://127.0.0.1:" + server.port();
         client = HttpClient.newHttpClient();
@@ -178,6 +184,55 @@ class WebServerHttpLayerTest {
                 .build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(405, noCors.statusCode(),
                 "without a whitelist there is no preflight handling");
+    }
+
+    // ---- JSON response shape ---------------------------------------------
+
+    @Test
+    void playerListJsonKeepsFieldNamesExplicitNullsAndIsoInstants() throws Exception {
+        SQLStorage storage = mock(SQLStorage.class);
+        when(storage.loadAllProfiles(anyInt(), anyInt())).thenReturn(List.of(
+                new StoredProfile(1L, null, "Alice", false, FloodgateState.FALSE,
+                        "203.0.113.7", Instant.parse("2026-01-02T03:04:05Z"))));
+        when(storage.countProfiles(any())).thenReturn(1);
+
+        start(new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                storage, null, "test", null), List.of());
+        HttpResponse<String> response = get("/api/players", "Bearer " + TOKEN);
+
+        assertEquals(200, response.statusCode());
+        String body = response.body();
+        assertTrue(body.contains("\"name\":\"Alice\""), body);
+        assertTrue(body.contains("\"id\":null"), "null fields must stay explicit: " + body);
+        assertTrue(body.contains("\"displayUuid\":\""), body);
+        assertTrue(body.contains("\"premium\":false"), body);
+        assertTrue(body.contains("\"floodgate\":\"FALSE\""), body);
+        assertTrue(body.contains("\"lastIp\":\"203.0.113.7\""), body);
+        assertTrue(body.contains("\"lastLogin\":\"2026-01-02T03:04:05Z\""),
+                "Instant must be an ISO-8601 string: " + body);
+    }
+
+    @Test
+    void onlineListJsonKeepsThePropertyNames() throws Exception {
+        SQLStorage storage = mock(SQLStorage.class);
+        when(storage.loadProfile("Alice")).thenReturn(new StoredProfile(1L,
+                UUID.randomUUID(), "Alice", true, FloodgateState.FALSE,
+                "203.0.113.7", Instant.parse("2026-01-02T03:04:05Z")));
+
+        WebServer webServer = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                storage, null, "test", null);
+        webServer.setOnlinePlayersSupplier(() -> List.of("Alice"));
+        start(webServer, List.of());
+
+        HttpResponse<String> response = get("/api/online", "Bearer " + TOKEN);
+
+        assertEquals(200, response.statusCode());
+        String body = response.body();
+        assertTrue(body.contains("\"name\":\"Alice\""), body);
+        assertTrue(body.contains("\"uuid\":\""), body);
+        assertTrue(body.contains("\"type\":\"premium\""), body);
+        assertTrue(body.contains("\"lastIp\":\"203.0.113.7\""), body);
+        assertTrue(body.contains("\"lastLogin\":\"2026-01-02T03:04:05Z\""), body);
     }
 
     // ---- request limits --------------------------------------------------

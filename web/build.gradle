@@ -10,7 +10,11 @@ ext.javaFloor = 17
 
 dependencies {
     implementation project(':core')
-    implementation libs.jackson.databind
-    implementation libs.jackson.jsr310
-    implementation libs.jackson.jdk8
+}
+
+// The panel must work with the oldest Gson any supported host provides
+// (the proxies bundle 2.10.1 and Bukkit shades 2.10.1), not the newer version
+// core compiles against.
+configurations.named('testRuntimeClasspath') {
+    resolutionStrategy.force 'com.google.code.gson:gson:2.10.1'
 }
