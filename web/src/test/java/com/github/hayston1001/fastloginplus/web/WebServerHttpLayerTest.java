@@ -15,15 +15,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.net.Socket;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -314,6 +319,59 @@ class WebServerHttpLayerTest {
             second.stop();
         } finally {
             first.stop();
+        }
+    }
+
+    // ---- authentication happens before the request body is read ----------
+
+    @Test
+    void incompleteUnauthenticatedBodyStillGetsTheRejection() throws Exception {
+        start(List.of());
+        try (Socket socket = new Socket("127.0.0.1", server.port())) {
+            socket.setSoTimeout(3000);
+            socket.getOutputStream().write(("POST /api/antibot/ban HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1\r\n"
+                    + "Content-Length: 1000\r\n"
+                    + "Content-Type: application/json\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+
+            // The body is never sent. The 401 must arrive anyway: the token
+            // check runs before any body read, so a slow sender cannot make
+            // the handler wait for it.
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            String statusLine = reader.readLine();
+            assertTrue(statusLine != null && statusLine.startsWith("HTTP/1.1 401"),
+                    "expected an immediate 401, got: " + statusLine);
+        }
+    }
+
+    // ---- the worker queue is bounded -------------------------------------
+
+    @Test
+    void workerPoolShedsLoadWhenTheQueueIsFull() throws Exception {
+        ThreadPoolExecutor executor = WebServer.newExecutor();
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            for (int i = 0; i < WebServer.MAX_QUEUED_REQUESTS + 4; i++) {
+                executor.execute(() -> {
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+
+            assertEquals(WebServer.MAX_QUEUED_REQUESTS, executor.getQueue().size());
+            assertTrue(executor.getQueue() instanceof ArrayBlockingQueue);
+            assertThrows(RejectedExecutionException.class,
+                    () -> executor.execute(() -> { }),
+                    "a full queue must reject instead of growing");
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
         }
     }
 }

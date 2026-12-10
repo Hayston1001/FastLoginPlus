@@ -20,10 +20,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -55,8 +56,11 @@ public class WebServer {
     static final int MAX_REQUEST_BODY_BYTES = 64 * 1024;
 
     // Bounded request handling: a fixed pool serves the panel. One request may
-    // wait for a platform toggle confirmation without starving the others.
+    // wait for a platform toggle confirmation without starving the others. The
+    // queue is bounded too, so a flood of connections cannot grow memory: once
+    // it is full, the JDK server closes the rejected connection.
     private static final int WORKER_THREADS = 4;
+    static final int MAX_QUEUED_REQUESTS = 64;
 
     private final Logger log;
     private final SQLStorage storage;
@@ -261,7 +265,7 @@ public class WebServer {
             throw new IllegalStateException("Web management panel could not bind " + address, e);
         }
 
-        ExecutorService workers = Executors.newFixedThreadPool(WORKER_THREADS, threadFactory());
+        ExecutorService workers = newExecutor();
         try {
             created.setExecutor(workers);
             created.createContext("/", this::dispatch);
@@ -322,6 +326,19 @@ public class WebServer {
         };
     }
 
+    /**
+     * Create the bounded worker pool.
+     *
+     * <p>The JDK server closes a connection whose exchange is rejected, so a
+     * full queue sheds load instead of growing without bound.</p>
+     *
+     * @return the executor for one panel instance
+     */
+    static ThreadPoolExecutor newExecutor() {
+        return new ThreadPoolExecutor(WORKER_THREADS, WORKER_THREADS, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(MAX_QUEUED_REQUESTS), threadFactory());
+    }
+
     // ---- routing ---------------------------------------------------------
 
     private void registerRoutes() {
@@ -345,7 +362,7 @@ public class WebServer {
         // Anti-bot API
         route("GET", "/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
         route("GET", "/api/antibot/bans", ctx -> antiBotHandler().handleListBans(ctx));
-        route("POST", "/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx));
+        route("POST", "/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx), true);
         route("DELETE", "/api/antibot/ban/{ip}", ctx -> antiBotHandler().handleUnban(ctx));
 
         // Panel token rotation
@@ -364,7 +381,11 @@ public class WebServer {
     }
 
     private void route(String method, String pattern, RouteHandler handler) {
-        routes.add(new Route(method, splitPath(pattern), handler));
+        route(method, pattern, handler, false);
+    }
+
+    private void route(String method, String pattern, RouteHandler handler, boolean readsBody) {
+        routes.add(new Route(method, splitPath(pattern), handler, readsBody));
     }
 
     /**
@@ -386,11 +407,6 @@ public class WebServer {
             ctx = new PanelContext(exchange, method, path);
             applySecurityHeaders(ctx);
             applyCors(ctx);
-
-            // Read the body before deciding: bounded by MAX_REQUEST_BODY_BYTES,
-            // and it keeps an unread body from resetting the connection when an
-            // early error response is sent.
-            ctx.setBody(readBody(exchange));
 
             if ("OPTIONS".equals(requestMethod)) {
                 handleOptions(ctx);
@@ -420,6 +436,13 @@ public class WebServer {
 
             RouteMatch match = findRoute(method, segments);
             if (match != null) {
+                // Only routes that consume a body read it, and only after the
+                // rate limit and token check. An unauthenticated request never
+                // touches the body stream, so closing its exchange closes the
+                // connection instead of draining a slowly sent body.
+                if (match.route.readsBody) {
+                    ctx.setBody(readBody(exchange));
+                }
                 ctx.setPathParams(match.params);
                 match.route.handler.handle(ctx);
                 return;
@@ -936,11 +959,13 @@ public class WebServer {
         private final String method;
         private final String[] pattern;
         private final RouteHandler handler;
+        private final boolean readsBody;
 
-        private Route(String method, String[] pattern, RouteHandler handler) {
+        private Route(String method, String[] pattern, RouteHandler handler, boolean readsBody) {
             this.method = method;
             this.pattern = pattern;
             this.handler = handler;
+            this.readsBody = readsBody;
         }
 
         private Map<String, String> match(String[] segments) {
