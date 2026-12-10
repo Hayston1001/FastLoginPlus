@@ -2,6 +2,16 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.4.1
+
+> This update makes the jar much smaller and improves how the web management panel holds up when network conditions are poor.
+
+### Web management panel
+
+- **Smaller jar**: the panel now runs on the JDK's built-in HTTP server, and its features are unchanged
+- **The panel is harder to stall**: connections that fail the login check no longer read the request body, and the number of requests handled at once is capped; when slow or incomplete requests fill the queue, new connections are closed instead of tying up the whole panel or growing memory
+- **A browser disconnect no longer prints an error stack trace**: it used to write an error to the console, now it logs a single warning
+
 ## v1.4.0
 
 > This update adds a web management panel and improves login handling for linked Floodgate accounts.
