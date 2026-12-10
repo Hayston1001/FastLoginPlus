@@ -30,6 +30,6 @@ Folia is not supported yet (see [Requirements](#requirements)): the panel does n
 3. Leave `web.token` empty on the first start: FLP generates a token and writes it to `config.yml`. To set your own, use at least 16 characters; a shorter value disables the panel.
 4. Restart the server and open `http://<host>:<port>` in a browser. Log in with the token from `config.yml`.
 
-By default the panel listens on `127.0.0.1` (local access only). To reach it from another machine, set `web.host` deliberately and read [Security and moderation](security.md) first.
+By default the panel listens on `127.0.0.1` (local access only). For remote access, read [Security and moderation](security.md) before changing `web.host` or exposing the panel.
 
 The panel language follows `web.lang` (`en` or `zh` built in); each browser can switch the language independently in the header.

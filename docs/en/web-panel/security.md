@@ -3,9 +3,15 @@
 ## Access control
 
 - The panel has a single credential: the bearer token from `web.token`. There are no panel user accounts and no permission levels.
-- The default bind address `127.0.0.1` keeps the panel on the local machine. Exposing it (`web.host`) makes every holder of the token an administrator of that side; use a TLS reverse proxy or a tunnel and never send the token over plain HTTP on an untrusted network.
+- The default bind address `127.0.0.1` keeps the panel on the local machine. Every holder of the token is an administrator of that side.
 - The API allows 10 requests per second per IP address. Exceeding it answers `429` until the window clears.
 - Responses set `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and a same-origin content security policy. Cross-origin API access stays off unless `web.corsAllowedOrigins` lists origins deliberately.
+
+## Remote access
+
+Do not expose the panel's HTTP port directly to an untrusted network. Slow or incomplete requests can occupy its limited request workers, including before authentication, and make the panel unavailable. The API rate limit does not prevent this.
+
+Keep `web.host` bound to `127.0.0.1` where possible. For remote access, use a VPN or an authenticated tunnel to reach the panel. Alternatively, use a TLS reverse proxy configured to buffer request bodies, limit connections and apply request-header and request-body read timeouts. Restrict direct access to the panel port so clients cannot bypass the proxy. A TLS proxy alone does not provide these protections. Never send the token over plain HTTP on an untrusted network.
 
 ## Trust boundaries
 

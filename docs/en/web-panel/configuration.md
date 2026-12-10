@@ -13,7 +13,7 @@ The `web` section exists in both shipped templates (backend `config.yml` and pro
 
 Folia is not supported yet: the panel's toggle and kick actions depend on region-thread scheduling, which is not adapted yet. `web.enabled=true` on Folia only logs a warning and the panel does not start.
 
-The panel serves plain HTTP. When `web.host` exposes it beyond the machine, put a TLS reverse proxy in front of it or reach it through a tunnel; see [Security and moderation](security.md).
+The panel serves plain HTTP. For remote access, keep the panel port protected and use a VPN, an authenticated tunnel or a properly configured TLS reverse proxy; see [Security and moderation](security.md).
 
 ## The token
 
