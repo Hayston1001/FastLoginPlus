@@ -22,8 +22,6 @@ import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
 
-import io.javalin.http.Context;
-
 /**
  * Handler for the player database CRUD API endpoints.
  */
@@ -75,9 +73,9 @@ public class PlayerApiHandler {
     /**
      * Handle GET /api/players request (list with optional search and pagination).
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleList(Context ctx) {
+    public void handleList(PanelContext ctx) {
         if (storage == null) {
             ctx.status(503).json(of("error", "No storage backend configured"));
             return;
@@ -91,7 +89,7 @@ public class PlayerApiHandler {
         }
     }
 
-    private void handleListInner(Context ctx) {
+    private void handleListInner(PanelContext ctx) {
         String query = ctx.queryParam("q");
         int page = parseIntParam(ctx, "page", 1);
         int size = parseIntParam(ctx, "size", 20);
@@ -142,9 +140,9 @@ public class PlayerApiHandler {
     /**
      * Handle GET /api/players/:name request.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleGet(Context ctx) {
+    public void handleGet(PanelContext ctx) {
         String name = readPathName(ctx);
         if (name == null) {
             return;
@@ -185,10 +183,10 @@ public class PlayerApiHandler {
      * database directly in that mode. The response waits a bounded time for
      * the platform result and reports 202 pending when it cannot confirm.</p>
      *
-     * @param ctx     the Javalin context
+     * @param ctx     the panel context
      * @param premium true to set as premium, false to set cracked
      */
-    public void handleSetPremium(Context ctx, boolean premium) {
+    public void handleSetPremium(PanelContext ctx, boolean premium) {
         String name = readPathName(ctx);
         if (name == null) {
             return;
@@ -262,7 +260,7 @@ public class PlayerApiHandler {
         }
     }
 
-    private void handleListenerToggle(Context ctx, String name, boolean premium) {
+    private void handleListenerToggle(PanelContext ctx, String name, boolean premium) {
         CompletableFuture<PremiumToggleResult> future;
         try {
             future = toggleListener.onPremiumToggle(name, premium);
@@ -311,9 +309,9 @@ public class PlayerApiHandler {
      *
      * <p>Only allows deletion of non-premium (cracked) players.</p>
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleDelete(Context ctx) {
+    public void handleDelete(PanelContext ctx) {
         String name = readPathName(ctx);
         if (name == null) {
             return;
@@ -367,7 +365,7 @@ public class PlayerApiHandler {
         }
     }
 
-    private void respond(Context ctx, String name, boolean premium, PremiumToggleResult result) {
+    private void respond(PanelContext ctx, String name, boolean premium, PremiumToggleResult result) {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
         body.put("premium", premium);
@@ -436,10 +434,10 @@ public class PlayerApiHandler {
     /**
      * Read and validate the player name path parameter.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      * @return the trimmed name, or {@code null} after writing a 400 response
      */
-    private String readPathName(Context ctx) {
+    private String readPathName(PanelContext ctx) {
         String raw = ctx.pathParam("name");
         String name = raw == null ? "" : raw.trim();
         if (name.isEmpty()) {
@@ -453,7 +451,7 @@ public class PlayerApiHandler {
         return name;
     }
 
-    private int parseIntParam(Context ctx, String param, int defaultValue) {
+    private int parseIntParam(PanelContext ctx, String param, int defaultValue) {
         String value = ctx.queryParam(param);
         if (value == null || value.isEmpty()) {
             return defaultValue;

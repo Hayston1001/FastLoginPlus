@@ -4,12 +4,12 @@
  * Copyright (c) 2026 Hayston1001
  */
 
-// Javalin 7 and Jetty 12 require Java 17. Platform entry points gate panel startup.
+// The panel runs on the Java 17 gate in the platform entry points (the JDK
+// HttpServer itself needs no third-party HTTP stack).
 ext.javaFloor = 17
 
 dependencies {
     implementation project(':core')
-    implementation libs.javalin
     implementation libs.jackson.databind
     implementation libs.jackson.jsr310
     implementation libs.jackson.jdk8

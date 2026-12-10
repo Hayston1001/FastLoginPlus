@@ -15,8 +15,6 @@ import com.github.games647.fastlogin.core.antibot.AntiBotService;
 import com.github.games647.fastlogin.core.antibot.IpBanManager;
 import com.github.games647.fastlogin.core.antibot.TrustedIpSet;
 
-import io.javalin.http.Context;
-
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,7 +24,7 @@ import java.util.regex.Pattern;
 public class AntiBotApiHandler {
 
     // InetAddress.getByName() performs blocking DNS for anything that is not an
-    // IP literal, so a hostname input would stall a Jetty request thread until
+    // IP literal, so a hostname input would stall a panel request thread until
     // the lookup times out (thread-pool exhaustion). Inputs are therefore
     // matched against these literal patterns before resolution; a string that
     // matches is parsed by the JDK as a pure literal and never hits DNS.
@@ -64,9 +62,9 @@ public class AntiBotApiHandler {
     /**
      * Handle GET /api/antibot/stats request.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleStats(Context ctx) {
+    public void handleStats(PanelContext ctx) {
         IpBanManager banManager = antiBot.getIpBanManager();
 
         Map<String, Object> stats = new HashMap<>();
@@ -80,9 +78,9 @@ public class AntiBotApiHandler {
     /**
      * Handle GET /api/antibot/bans request.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleListBans(Context ctx) {
+    public void handleListBans(PanelContext ctx) {
         IpBanManager banManager = antiBot.getIpBanManager();
         List<Map<String, Object>> bans = banManager.getBannedIps();
 
@@ -98,12 +96,12 @@ public class AntiBotApiHandler {
      * 200 with {@code state=success} when the ban is recorded, 400/500 with
      * {@code state=failed} and a machine-readable {@code reason} otherwise.</p>
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleBan(Context ctx) {
+    public void handleBan(PanelContext ctx) {
         Map<String, Object> body;
         try {
-            body = ctx.bodyAsClass(Map.class);
+            body = JsonCodec.readObject(ctx.body());
         } catch (Exception e) {
             // An unparseable body is a client error with the standard result
             // shape, not an opaque 500
@@ -206,9 +204,9 @@ public class AntiBotApiHandler {
      * {@code state=success} when a ban was removed, 404 with
      * {@code state=failed} when the IP is not banned.</p>
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handleUnban(Context ctx) {
+    public void handleUnban(PanelContext ctx) {
         String ip = ctx.pathParam("ip");
 
         // Same literal-only rule as ban - no DNS on request threads
@@ -241,12 +239,12 @@ public class AntiBotApiHandler {
     /**
      * Validate and sanitize the optional operator note of a ban request.
      *
-     * @param ctx  the Javalin context (for writing a 400 response)
+     * @param ctx  the panel context (for writing a 400 response)
      * @param raw  the raw {@code reason} body field (may be absent)
      * @return the sanitized note (possibly empty), or {@code null} after
      *         writing a 400 response
      */
-    private static String readReason(Context ctx, Object raw) {
+    private static String readReason(PanelContext ctx, Object raw) {
         if (raw == null) {
             return "";
         }
@@ -264,7 +262,7 @@ public class AntiBotApiHandler {
         return reason;
     }
 
-    private static void fail(Context ctx, int status, String reason, String error) {
+    private static void fail(PanelContext ctx, int status, String reason, String error) {
         Map<String, Object> body = new HashMap<>();
         body.put("state", "failed");
         body.put("success", false);

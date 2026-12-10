@@ -13,8 +13,6 @@ import java.util.function.Supplier;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 
-import io.javalin.http.Context;
-
 /**
  * Handler for the online players API endpoint.
  */
@@ -31,9 +29,9 @@ public class OnlineApiHandler {
     /**
      * Handle GET /api/online request.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handle(Context ctx) {
+    public void handle(PanelContext ctx) {
         // Same null-storage protection as PlayerApiHandler
         if (storage == null) {
             ctx.status(503).json(java.util.Collections.singletonMap("error",

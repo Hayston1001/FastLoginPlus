@@ -5,11 +5,27 @@
  */
 package com.github.hayston1001.fastloginplus.web;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -18,27 +34,29 @@ import com.github.games647.fastlogin.core.UpdateChecker;
 import com.github.games647.fastlogin.core.antibot.AntiBotService;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 
-import io.javalin.Javalin;
-import io.javalin.http.staticfiles.Location;
-import io.javalin.config.RoutesConfig;
-import io.javalin.http.HttpResponseException;
-import io.javalin.http.TooManyRequestsResponse;
-import io.javalin.http.UnauthorizedResponse;
-import io.javalin.json.JavalinJackson;
-
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 
 /**
  * Embedded HTTP server for the FastLoginPlus web management panel.
  *
  * <p>Provides REST API endpoints for player management, anti-bot statistics,
  * and a static web frontend. Authentication is handled via Bearer token.</p>
+ *
+ * <p>Built on the JDK {@link HttpServer}: the panel needs no third-party HTTP
+ * framework, so nothing beyond the plugin itself has to be bundled.</p>
  */
 public class WebServer {
 
     private static final int RATE_LIMIT_PER_SECOND = 10;
+
+    // Panel request bodies are small JSON documents (the largest is a ban
+    // request); anything above this limit is refused before it is read whole.
+    static final int MAX_REQUEST_BODY_BYTES = 64 * 1024;
+
+    // Bounded request handling: a fixed pool serves the panel. One request may
+    // wait for a platform toggle confirmation without starving the others.
+    private static final int WORKER_THREADS = 4;
 
     private final Logger log;
     private final SQLStorage storage;
@@ -58,7 +76,11 @@ public class WebServer {
     private Supplier<List<String>> onlinePlayersSupplier;
     private UpdateChecker updateChecker;
     private PremiumToggleListener premiumToggleListener;
-    private Javalin app;
+
+    private volatile HttpServer server;
+    private volatile ExecutorService executor;
+    private final List<Route> routes = new ArrayList<>();
+    private volatile List<String> corsAllowedOrigins = Collections.emptyList();
 
     // Audit trail for panel moderation actions: entries are localized through
     // the plugin message source when one is wired (platforms pass
@@ -186,6 +208,7 @@ public class WebServer {
     public void setTokenRotator(TokenRotator rotator) {
         this.tokenRotator = rotator;
     }
+
     /**
      * Start the HTTP server with no extra CORS origins (same-origin only).
      *
@@ -213,6 +236,7 @@ public class WebServer {
                       List<String> corsAllowedOrigins) {
 
         this.currentToken = token;
+        this.corsAllowedOrigins = normalizeOrigins(corsAllowedOrigins);
 
         // A blank host does not bind "all interfaces": the JDK resolves an empty
         // hostname to the loopback address, so it is silently identical to the
@@ -223,83 +247,33 @@ public class WebServer {
                     + "only). Use '::' for all interfaces or '0.0.0.0' for IPv4 only.");
             host = "127.0.0.1";
         }
-        app = Javalin.create(config -> {
-            // Serve static files from classpath
-            config.staticFiles.add("/web", Location.CLASSPATH);
 
-            // Configure Jackson for proper Instant/UUID serialization
-            config.jsonMapper(new JavalinJackson().updateMapper(mapper -> {
-                mapper.registerModule(new JavaTimeModule());
-                mapper.registerModule(new Jdk8Module());
-                mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-            }));
+        routes.clear();
+        registerRoutes();
 
-            if (corsAllowedOrigins != null && !corsAllowedOrigins.isEmpty()) {
-                // Opt-in CORS whitelist. anyHost() would let any web page read
-                // the whole admin API cross-origin. Origins without a scheme get
-                // http:// prefixed by Javalin's default rule scheme.
-                config.bundledPlugins.enableCors(cors -> cors.addRule(rule -> {
-                    for (String origin : corsAllowedOrigins) {
-                        rule.allowHost(origin);
-                    }
-                }));
-            }
+        InetSocketAddress address = host == null
+                ? new InetSocketAddress(port)
+                : new InetSocketAddress(host, port);
+        HttpServer created;
+        try {
+            created = HttpServer.create(address, 0);
+        } catch (IOException e) {
+            throw new IllegalStateException("Web management panel could not bind " + address, e);
+        }
 
-            // Defense-in-depth response headers
-            config.routes.before(ctx -> {
-                ctx.header("X-Content-Type-Options", "nosniff");
-                ctx.header("X-Frame-Options", "DENY");
-                ctx.header("Content-Security-Policy",
-                        "default-src 'self'; img-src 'self' data:; "
-                                + "style-src 'self' 'unsafe-inline'; script-src 'self'");
-            });
+        ExecutorService workers = Executors.newFixedThreadPool(WORKER_THREADS, threadFactory());
+        try {
+            created.setExecutor(workers);
+            created.createContext("/", this::dispatch);
+            created.start();
+        } catch (RuntimeException e) {
+            created.stop(0);
+            workers.shutdownNow();
+            throw e;
+        }
 
-            // Authentication middleware
-            config.routes.before(ctx -> {
-                String path = ctx.path();
-                if (!path.startsWith("/api/")) {
-                    return;
-                }
-
-                // Rate limit BEFORE the token check (the public language API
-                // counts too) so brute forcing and endpoint hammering are
-                // throttled alike.
-                // Throwing is what actually interrupts the Javalin pipeline —
-                // only writing a status and returning does not stop the endpoint
-                // handler from running and overwriting the body.
-                String clientIp = normalizeIp(ctx.ip());
-                if (!checkRateLimit(clientIp)) {
-                    throw new TooManyRequestsResponse("Too many requests");
-                }
-
-                // Skip the token check for the public language API: both the
-                // metadata endpoint (/api/lang) and the packs (/api/lang/{code})
-                if (path.equals("/api/lang") || path.startsWith("/api/lang/")) {
-                    return;
-                }
-                // Constant-time comparison - a plain String.equals() on the
-                // Authorization header leaks the token prefix through timing.
-                if (!authMatches(ctx.header("Authorization"))) {
-                    throw new UnauthorizedResponse("Unauthorized");
-                }
-            });
-
-            // Render thrown HttpResponseExceptions as a stable
-            // {"error": "<message>"} JSON body. Javalin's default error format is
-            // {"title": ...}, which would break the dashboard's logout handling
-            // (it relies on a 401 status) and the frontend's data.error display
-            // for 429s.
-            config.routes.exception(HttpResponseException.class, (ex, ctx) -> ctx
-                    .status(ex.getStatus())
-                    .json(java.util.Collections.singletonMap("error", ex.getMessage())));
-
-            // Register API routes — Javalin 7 requires upfront registration in the
-            // config block; routes cannot be added after create()
-            registerRoutes(config.routes);
-        });
-
-        // Start server
-        app.start(host, port);
+        this.server = created;
+        this.executor = workers;
         log.info("Web management panel started on {}:{}", host, port);
     }
 
@@ -307,8 +281,21 @@ public class WebServer {
      * Stop the HTTP server gracefully.
      */
     public void stop() {
-        if (app != null) {
-            app.stop();
+        HttpServer current = server;
+        if (current != null) {
+            server = null;
+            current.stop(0);
+
+            ExecutorService workers = executor;
+            executor = null;
+            if (workers != null) {
+                workers.shutdownNow();
+                try {
+                    workers.awaitTermination(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             log.info("Web management panel stopped");
         }
     }
@@ -322,83 +309,399 @@ public class WebServer {
      * @return the bound port, or {@code -1} if the server was never created
      */
     public int port() {
-        return app == null ? -1 : app.port();
+        HttpServer current = server;
+        return current == null ? -1 : current.getAddress().getPort();
     }
 
+    private static ThreadFactory threadFactory() {
+        AtomicInteger counter = new AtomicInteger();
+        return runnable -> {
+            Thread thread = new Thread(runnable, "FLP-WebPanel-" + counter.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
 
-    /**
-     * Register all API routes on the given router.
-     *
-     * <p>Javalin 7 requires routes to be registered upfront inside the
-     * {@code Javalin.create()} config block, so the router is passed in
-     * instead of being accessed through the app field.</p>
-     *
-     * @param routes the Javalin router configuration from the config block
-     */
-    private void registerRoutes(RoutesConfig routes) {
+    // ---- routing ---------------------------------------------------------
+
+    private void registerRoutes() {
         // Language API
-        routes.get("/api/lang/{code}", ctx -> {
-            LangApiHandler handler = new LangApiHandler(log, pluginFolder);
-            handler.handle(ctx);
-        });
+        route("GET", "/api/lang/{code}", ctx ->
+                new LangApiHandler(log, pluginFolder).handle(ctx));
 
         // Online players API
-        routes.get("/api/online", ctx -> {
-            OnlineApiHandler handler = new OnlineApiHandler(storage, onlinePlayersSupplier);
-            handler.handle(ctx);
-        });
+        route("GET", "/api/online", ctx ->
+                new OnlineApiHandler(storage, onlinePlayersSupplier).handle(ctx));
 
         // Player database API
-        routes.get("/api/players", ctx -> {
-            PlayerApiHandler handler = new PlayerApiHandler(storage);
-            handler.handleList(ctx);
-        });
-
-        routes.get("/api/players/{name}", ctx -> {
-            PlayerApiHandler handler = new PlayerApiHandler(storage);
-            handler.handleGet(ctx);
-        });
-
-        routes.put("/api/players/{name}/premium", ctx -> {
-            PlayerApiHandler handler = new PlayerApiHandler(storage, premiumToggleListener,
-                    toggleConfirmWaitMs);
-            handler.handleSetPremium(ctx, true);
-        });
-
-        routes.put("/api/players/{name}/cracked", ctx -> {
-            PlayerApiHandler handler = new PlayerApiHandler(storage, premiumToggleListener,
-                    toggleConfirmWaitMs);
-            handler.handleSetPremium(ctx, false);
-        });
-
-        routes.delete("/api/players/{name}", ctx -> {
-            PlayerApiHandler handler = new PlayerApiHandler(storage);
-            handler.handleDelete(ctx);
-        });
+        route("GET", "/api/players", ctx -> new PlayerApiHandler(storage).handleList(ctx));
+        route("GET", "/api/players/{name}", ctx -> new PlayerApiHandler(storage).handleGet(ctx));
+        route("PUT", "/api/players/{name}/premium", ctx -> new PlayerApiHandler(storage,
+                premiumToggleListener, toggleConfirmWaitMs).handleSetPremium(ctx, true));
+        route("PUT", "/api/players/{name}/cracked", ctx -> new PlayerApiHandler(storage,
+                premiumToggleListener, toggleConfirmWaitMs).handleSetPremium(ctx, false));
+        route("DELETE", "/api/players/{name}", ctx -> new PlayerApiHandler(storage).handleDelete(ctx));
 
         // Anti-bot API
-        routes.get("/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
-
-        routes.get("/api/antibot/bans", ctx -> antiBotHandler().handleListBans(ctx));
-
-        routes.post("/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx));
-
-        routes.delete("/api/antibot/ban/{ip}", ctx -> antiBotHandler().handleUnban(ctx));
+        route("GET", "/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
+        route("GET", "/api/antibot/bans", ctx -> antiBotHandler().handleListBans(ctx));
+        route("POST", "/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx));
+        route("DELETE", "/api/antibot/ban/{ip}", ctx -> antiBotHandler().handleUnban(ctx));
 
         // Panel token rotation
-        routes.post("/api/token/rotate", this::handleRotate);
+        route("POST", "/api/token/rotate", this::handleRotate);
 
         // Server status API
-        routes.get("/api/status", ctx -> {
-            StatusApiHandler handler = new StatusApiHandler(pluginVersion, storage, antiBot,
-                    onlinePlayersSupplier, onlineScope);
-            handler.handle(ctx, updateChecker == null ? null : updateChecker.getLatestVersion());
-        });
+        route("GET", "/api/status", ctx -> new StatusApiHandler(pluginVersion, storage, antiBot,
+                onlinePlayersSupplier, onlineScope)
+                .handle(ctx, updateChecker == null ? null : updateChecker.getLatestVersion()));
 
-        // Panel language metadata (public, like /api/lang/{code}) — the frontend reads
-        // `default` as the initial language when the browser has no saved preference, wiring
-        // the `web.lang` config key to the panel
-        routes.get("/api/lang", ctx -> ctx.json(java.util.Collections.singletonMap("default", panelLang)));
+        // Panel language metadata (public, like /api/lang/{code}) - the frontend reads
+        // `default` as the initial language when the browser has no saved preference,
+        // wiring the `web.lang` config key to the panel
+        route("GET", "/api/lang", ctx ->
+                ctx.json(Collections.singletonMap("default", panelLang)));
+    }
+
+    private void route(String method, String pattern, RouteHandler handler) {
+        routes.add(new Route(method, splitPath(pattern), handler));
+    }
+
+    /**
+     * Handle one HTTP exchange: security headers, CORS, rate limit and token
+     * check for the API, then the matching route or a static panel file.
+     *
+     * @param exchange the JDK exchange
+     */
+    private void dispatch(HttpExchange exchange) {
+        String requestMethod = exchange.getRequestMethod().toUpperCase(Locale.ROOT);
+        boolean head = "HEAD".equals(requestMethod);
+        String method = head ? "GET" : requestMethod;
+        PanelContext ctx = null;
+        try {
+            String[] segments = decodeSegments(splitPath(exchange.getRequestURI().getRawPath()));
+            String path = "/" + String.join("/", segments);
+
+            ctx = new PanelContext(exchange, method, path);
+            applySecurityHeaders(ctx);
+            applyCors(ctx);
+
+            // Read the body before deciding: bounded by MAX_REQUEST_BODY_BYTES,
+            // and it keeps an unread body from resetting the connection when an
+            // early error response is sent.
+            ctx.setBody(readBody(exchange));
+
+            if ("OPTIONS".equals(requestMethod)) {
+                handleOptions(ctx);
+                return;
+            }
+
+            if (path.startsWith("/api/")) {
+                // Rate limit BEFORE the token check (the public language API
+                // counts too) so brute forcing and endpoint hammering are
+                // throttled alike.
+                String clientIp = normalizeIp(ctx.ip());
+                if (!checkRateLimit(clientIp)) {
+                    ctx.status(429).json(error("Too many requests"));
+                    return;
+                }
+
+                // Skip the token check for the public language API: both the
+                // metadata endpoint (/api/lang) and the packs (/api/lang/{code}).
+                // Constant-time comparison - a plain String.equals() on the
+                // Authorization header leaks the token prefix through timing.
+                if (!path.equals("/api/lang") && !path.startsWith("/api/lang/")
+                        && !authMatches(ctx.header("Authorization"))) {
+                    ctx.status(401).json(error("Unauthorized"));
+                    return;
+                }
+            }
+
+            RouteMatch match = findRoute(method, segments);
+            if (match != null) {
+                ctx.setPathParams(match.params);
+                match.route.handler.handle(ctx);
+                return;
+            }
+
+            if (!path.startsWith("/api/") && "GET".equals(method)) {
+                serveStatic(ctx, segments);
+                return;
+            }
+
+            Set<String> allowed = allowedMethods(segments);
+            if (!allowed.isEmpty()) {
+                ctx.header("Allow", String.join(", ", allowed))
+                        .status(405).json(error("Method not allowed"));
+            } else {
+                ctx.status(404).json(error("Not found"));
+            }
+        } catch (BodyTooLargeException e) {
+            if (ctx != null) {
+                ctx.resetResponse().status(413).json(error("Request body too large"));
+            } else {
+                sendFallback(exchange, 413, "Request body too large");
+            }
+        } catch (Throwable t) {
+            log.error("Web panel request failed: {} {}", requestMethod,
+                    exchange.getRequestURI(), t);
+            if (ctx != null) {
+                ctx.resetResponse().status(500).json(error("Internal error"));
+            } else {
+                sendFallback(exchange, 500, "Internal error");
+            }
+        } finally {
+            if (ctx != null) {
+                try {
+                    ctx.send(!head);
+                } catch (IOException e) {
+                    log.warn("Could not send the web panel response: {}", e.getMessage());
+                }
+            }
+            exchange.close();
+        }
+    }
+
+    private void applySecurityHeaders(PanelContext ctx) {
+        // Defense-in-depth response headers
+        ctx.header("X-Content-Type-Options", "nosniff")
+                .header("X-Frame-Options", "DENY")
+                .header("Content-Security-Policy",
+                        "default-src 'self'; img-src 'self' data:; "
+                                + "style-src 'self' 'unsafe-inline'; script-src 'self'");
+    }
+
+    private void applyCors(PanelContext ctx) {
+        String origin = ctx.header("Origin");
+        if (origin != null && isAllowedOrigin(origin)) {
+            ctx.header("Access-Control-Allow-Origin", origin)
+                    .header("Vary", "Origin");
+        }
+    }
+
+    private void handleOptions(PanelContext ctx) {
+        if (corsAllowedOrigins.isEmpty()) {
+            ctx.header("Allow", "GET, PUT, POST, DELETE")
+                    .status(405).json(error("Method not allowed"));
+            return;
+        }
+        String origin = ctx.header("Origin");
+        String requestedMethod = ctx.header("Access-Control-Request-Method");
+        if (origin == null || requestedMethod == null) {
+            ctx.header("Allow", "GET, PUT, POST, DELETE")
+                    .status(405).json(error("Method not allowed"));
+            return;
+        }
+        if (!isAllowedOrigin(origin)) {
+            ctx.status(403).json(error("Origin not allowed"));
+            return;
+        }
+        String requestedHeaders = ctx.header("Access-Control-Request-Headers");
+        ctx.status(204)
+                .header("Access-Control-Allow-Methods", requestedMethod)
+                .header("Access-Control-Allow-Headers", requestedHeaders == null
+                        ? "Authorization, Content-Type" : requestedHeaders)
+                .header("Access-Control-Max-Age", "3600");
+    }
+
+    private static List<String> normalizeOrigins(List<String> origins) {
+        if (origins == null || origins.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> normalized = new ArrayList<>();
+        for (String origin : origins) {
+            if (origin == null || origin.isBlank()) {
+                continue;
+            }
+            String value = origin.trim();
+            // Origins without a scheme are treated as plain http.
+            normalized.add(value.contains("://") ? value : "http://" + value);
+        }
+        return Collections.unmodifiableList(normalized);
+    }
+
+    private boolean isAllowedOrigin(String origin) {
+        for (String allowed : corsAllowedOrigins) {
+            if (allowed.equalsIgnoreCase(origin)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private RouteMatch findRoute(String method, String[] segments) {
+        for (Route route : routes) {
+            if (!route.method.equals(method)) {
+                continue;
+            }
+            Map<String, String> params = route.match(segments);
+            if (params != null) {
+                return new RouteMatch(route, params);
+            }
+        }
+        return null;
+    }
+
+    private Set<String> allowedMethods(String[] segments) {
+        Set<String> methods = new LinkedHashSet<>();
+        for (Route route : routes) {
+            if (route.match(segments) != null) {
+                methods.add(route.method);
+            }
+        }
+        return methods;
+    }
+
+    private void serveStatic(PanelContext ctx, String[] segments) {
+        StringBuilder resource = new StringBuilder("/web/");
+        if (segments.length == 0) {
+            resource.append("index.html");
+        } else {
+            for (String segment : segments) {
+                if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
+                        || segment.indexOf('/') >= 0 || segment.indexOf('\\') >= 0
+                        || segment.indexOf('\0') >= 0) {
+                    ctx.status(404).json(error("Not found"));
+                    return;
+                }
+                resource.append(segment).append('/');
+            }
+            resource.setLength(resource.length() - 1);
+        }
+
+        String name = resource.toString();
+        try (InputStream stream = WebServer.class.getResourceAsStream(name)) {
+            if (stream == null) {
+                ctx.status(404).json(error("Not found"));
+                return;
+            }
+            ctx.contentType(contentType(name)).bytes(stream.readAllBytes());
+        } catch (IOException e) {
+            log.warn("Failed to read panel asset {}: {}", name, e.getMessage());
+            ctx.status(500).json(error("Internal error"));
+        }
+    }
+
+    private static String contentType(String name) {
+        int dot = name.lastIndexOf('.');
+        String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        switch (extension) {
+            case "html":
+                return "text/html; charset=utf-8";
+            case "js":
+                return "text/javascript; charset=utf-8";
+            case "css":
+                return "text/css; charset=utf-8";
+            case "json":
+                return "application/json";
+            case "png":
+                return "image/png";
+            case "svg":
+                return "image/svg+xml";
+            case "ico":
+                return "image/x-icon";
+            default:
+                return "application/octet-stream";
+        }
+    }
+
+    private static String[] splitPath(String rawPath) {
+        if (rawPath == null) {
+            return new String[0];
+        }
+        String value = rawPath;
+        while (value.startsWith("/")) {
+            value = value.substring(1);
+        }
+        while (value.endsWith("/")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        if (value.isEmpty()) {
+            return new String[0];
+        }
+        return value.split("/", -1);
+    }
+
+    private static String[] decodeSegments(String[] rawSegments) {
+        String[] decoded = new String[rawSegments.length];
+        for (int i = 0; i < rawSegments.length; i++) {
+            decoded[i] = decodePathSegment(rawSegments[i]);
+        }
+        return decoded;
+    }
+
+    private static String decodePathSegment(String segment) {
+        try {
+            // URLDecoder treats '+' as a space (form encoding); a path segment
+            // keeps a literal '+', so protect it before decoding.
+            return URLDecoder.decode(segment.replace("+", "%2B"),
+                    StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return segment;
+        }
+    }
+
+    private static Map<String, Object> error(String message) {
+        return Collections.<String, Object>singletonMap("error", message);
+    }
+
+    /**
+     * Answer an error when no context could be built (a failure before
+     * request parsing finished).
+     *
+     * @param exchange the JDK exchange
+     * @param status   the HTTP status
+     * @param message  the error text
+     */
+    private static void sendFallback(HttpExchange exchange, int status, String message) {
+        try {
+            byte[] body = JsonCodec.write(error(message)).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            try (java.io.OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        } catch (IOException e) {
+            // The connection is already broken; nothing left to report to.
+        }
+    }
+
+    // ---- request body ----------------------------------------------------
+
+    private static String readBody(HttpExchange exchange) throws IOException, BodyTooLargeException {
+        String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
+        long declared = -1;
+        if (contentLength != null) {
+            try {
+                declared = Long.parseLong(contentLength.trim());
+            } catch (NumberFormatException e) {
+                declared = -1;
+            }
+            if (declared > MAX_REQUEST_BODY_BYTES) {
+                throw new BodyTooLargeException();
+            }
+        }
+        String transferEncoding = exchange.getRequestHeaders().getFirst("Transfer-Encoding");
+        boolean chunked = transferEncoding != null
+                && transferEncoding.toLowerCase(Locale.ROOT).contains("chunked");
+        if (declared <= 0 && !chunked) {
+            return "";
+        }
+
+        try (InputStream in = exchange.getRequestBody()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > MAX_REQUEST_BODY_BYTES) {
+                    throw new BodyTooLargeException();
+                }
+                out.write(buffer, 0, read);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 
     /**
@@ -438,9 +741,9 @@ public class WebServer {
      * {@code reason=persist-failed} when the new token could not be written -
      * in that case the old token stays valid.</p>
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    private void handleRotate(io.javalin.http.Context ctx) {
+    private void handleRotate(PanelContext ctx) {
         AuditLog audit = new AuditLog(auditSink, auditMessages);
         if (tokenRotator == null) {
             audit.tokenRotateFailed("no-rotator");
@@ -466,7 +769,7 @@ public class WebServer {
         }
 
         audit.tokenRotated();
-        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        Map<String, Object> body = new LinkedHashMap<>();
         body.put("state", "success");
         body.put("success", true);
         body.put("token", newToken);
@@ -497,8 +800,8 @@ public class WebServer {
         }
     }
 
-    private static java.util.Map<String, Object> rotationFailure(String reason, String error) {
-        java.util.Map<String, Object> body = new java.util.HashMap<>();
+    private static Map<String, Object> rotationFailure(String reason, String error) {
+        Map<String, Object> body = new LinkedHashMap<>();
         body.put("state", "failed");
         body.put("success", false);
         body.put("reason", reason);
@@ -615,5 +918,58 @@ public class WebServer {
         boolean isIdle(long nowNanos, long idleNanos) {
             return nowNanos - lastAccessNanos >= idleNanos;
         }
+    }
+
+    /**
+     * One registered route: method, pattern segments ({@code {name}} captures
+     * a path parameter) and the handler.
+     */
+    private static final class Route {
+        private final String method;
+        private final String[] pattern;
+        private final RouteHandler handler;
+
+        private Route(String method, String[] pattern, RouteHandler handler) {
+            this.method = method;
+            this.pattern = pattern;
+            this.handler = handler;
+        }
+
+        private Map<String, String> match(String[] segments) {
+            if (pattern.length != segments.length) {
+                return null;
+            }
+            Map<String, String> params = new LinkedHashMap<>();
+            for (int i = 0; i < pattern.length; i++) {
+                String part = pattern[i];
+                if (part.startsWith("{") && part.endsWith("}")) {
+                    params.put(part.substring(1, part.length() - 1), segments[i]);
+                } else if (!part.equals(segments[i])) {
+                    return null;
+                }
+            }
+            return params;
+        }
+    }
+
+    private static final class RouteMatch {
+        private final Route route;
+        private final Map<String, String> params;
+
+        private RouteMatch(Route route, Map<String, String> params) {
+            this.route = route;
+            this.params = params;
+        }
+    }
+
+    private interface RouteHandler {
+        void handle(PanelContext ctx);
+    }
+
+    /**
+     * Request body above {@link #MAX_REQUEST_BODY_BYTES}.
+     */
+    private static final class BodyTooLargeException extends Exception {
+        private static final long serialVersionUID = 1L;
     }
 }

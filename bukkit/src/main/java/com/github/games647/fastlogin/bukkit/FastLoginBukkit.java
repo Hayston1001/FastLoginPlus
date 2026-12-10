@@ -404,7 +404,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 return;
             }
 
-            // the web stack (Javalin 7 / Jetty 12) is Java 17 bytecode. On an
+            // the web panel stack is Java 17 bytecode. On an
             // older JVM loading it would throw UnsupportedClassVersionError (an
             // Error the catch below cannot cover) and disable the whole plugin.
             if (!JavaVersions.isAtLeast(JavaVersions.MINIMUM_WEB_JAVA)) {
@@ -442,7 +442,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             // A standalone server's online list only contains its own players.
             webServer.setOnlineScope("server");
             // copy the live player view into a snapshot first - streaming the
-            // view directly on a Jetty thread races with joins/quits
+            // view directly on a panel request thread races with joins/quits
             webServer.setOnlinePlayersSupplier(() -> {
                 List<Player> snapshot = new ArrayList<>(getServer().getOnlinePlayers());
                 return snapshot.stream()
@@ -464,8 +464,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 return performLocalPremiumToggle(playerName, premium);
             });
 
-            // Set the TCCL to the plugin classloader so Javalin's ServiceLoader
-            // can discover SLF4J's SPI provider inside the shaded JAR. Bukkit's
+            // Set the TCCL to the plugin classloader so the panel's SLF4J
+            // provider can be discovered inside the shaded JAR. Bukkit's
             // TCCL is the server classloader, which cannot see META-INF/services
             // files bundled in plugin JARs.
             ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
@@ -487,7 +487,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     /**
      * Stop the web management panel, if one is running.
      *
-     * <p>Releases the HTTP port and the Jetty threads so a following
+     * <p>Releases the HTTP port and the panel worker threads so a following
      * re-enable (e.g. after /reload) can bind the same port again.</p>
      */
     private void stopWebPanel() {

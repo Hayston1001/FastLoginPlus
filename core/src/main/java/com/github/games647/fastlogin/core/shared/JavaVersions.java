@@ -8,7 +8,7 @@ package com.github.games647.fastlogin.core.shared;
 /**
  * Java runtime version detection.
  *
- * <p>The web panel stack (Javalin 7 / Jetty 12) is Java 17 bytecode while the
+ * <p>The web panel stack is Java 17 bytecode while the
  * platform main classes stay on release 8. Platform code therefore must check
  * the JVM version <em>before</em> touching any web class - this helper is
  * Java 8 safe itself (it reads {@code java.class.version}, unlike
@@ -18,9 +18,8 @@ package com.github.games647.fastlogin.core.shared;
 public final class JavaVersions {
 
     /**
-     * Minimum Java feature version required by the web panel stack
-     * (Javalin 7 hard requirement). Single source of truth - bump when
-     * upgrading Javalin (e.g. a future Javalin 8).
+     * Minimum Java feature version required by the web panel stack.
+     * Single source of truth - bump when the panel's bytecode floor changes.
      */
     public static final int MINIMUM_WEB_JAVA = 17;
 

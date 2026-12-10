@@ -1,0 +1,264 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+package com.github.hayston1001.fastloginplus.web;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import com.github.games647.fastlogin.core.shared.FloodgateState;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
+import com.github.games647.fastlogin.core.storage.SQLStorage;
+import com.github.games647.fastlogin.core.storage.StoredProfile;
+
+/**
+ * Regression tests for the JDK HttpServer layer: static assets, exact route
+ * matching, CORS preflight, the request body limit and the bounded worker
+ * pool.
+ */
+class WebServerHttpLayerTest {
+
+    private static final String TOKEN = "unit-test-token-0123456789abcdef";
+
+    private WebServer server;
+    private HttpClient client;
+    private String baseUri;
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    private void start(List<String> corsOrigins) {
+        server = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", null);
+        server.start("127.0.0.1", 0, TOKEN, corsOrigins);
+        baseUri = "http://127.0.0.1:" + server.port();
+        client = HttpClient.newHttpClient();
+    }
+
+    private HttpResponse<String> get(String path, String authorization) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUri + path)).GET();
+        if (authorization != null) {
+            request.header("Authorization", authorization);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // ---- static panel assets ---------------------------------------------
+
+    @Test
+    void rootServesThePanelIndexWithSecurityHeaders() throws Exception {
+        start(List.of());
+
+        HttpResponse<String> response = get("/", null);
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("text/html"),
+                "index must be served as HTML");
+        assertTrue(response.body().contains("FastLoginPlus"), "unexpected index body");
+        assertEquals("nosniff",
+                response.headers().firstValue("X-Content-Type-Options").orElse(null));
+        assertEquals("DENY", response.headers().firstValue("X-Frame-Options").orElse(null));
+        assertTrue(response.headers().firstValue("Content-Security-Policy").isPresent());
+    }
+
+    @Test
+    void staticAssetsKeepTheirContentTypes() throws Exception {
+        start(List.of());
+
+        assertTrue(get("/dashboard.js", null).headers().firstValue("Content-Type")
+                .orElse("").startsWith("text/javascript"));
+        assertTrue(get("/style.css", null).headers().firstValue("Content-Type")
+                .orElse("").startsWith("text/css"));
+        assertEquals("image/svg+xml", get("/fastloginplus-logo.svg", null).headers()
+                .firstValue("Content-Type").orElse(null));
+        assertEquals("image/png", get("/fastloginplus-logo-32.png", null).headers()
+                .firstValue("Content-Type").orElse(null));
+    }
+
+    @Test
+    void headRequestsReturnHeadersWithoutABody() throws Exception {
+        start(List.of());
+
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/")).method("HEAD",
+                        HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().isEmpty(), "a HEAD response must not carry a body");
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+    }
+
+    @Test
+    void missingAssetsAndTraversalAttemptsAre404() throws Exception {
+        start(List.of());
+
+        assertEquals(404, get("/missing.js", null).statusCode());
+        // the language files live at the JAR root, not under /web
+        assertEquals(404, get("/webui_en.json", null).statusCode());
+        // an encoded slash must not escape the /web resource root
+        assertEquals(404, get("/..%2Fbuild.gradle", null).statusCode());
+    }
+
+    // ---- exact routing ---------------------------------------------------
+
+    @Test
+    void wrongMethodIs405AndUnknownPathIs404() throws Exception {
+        start(List.of());
+
+        HttpResponse<String> wrongMethod = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/players"))
+                .method("PATCH", HttpRequest.BodyPublishers.noBody())
+                .header("Authorization", "Bearer " + TOKEN)
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(405, wrongMethod.statusCode());
+        assertTrue(wrongMethod.headers().firstValue("Allow").orElse("").contains("GET"));
+
+        assertEquals(404, get("/api/unknown", "Bearer " + TOKEN).statusCode());
+    }
+
+    // ---- CORS preflight --------------------------------------------------
+
+    @Test
+    void corsPreflightOnlyAnswersWhitelistedOrigins() throws Exception {
+        start(List.of("http://allowed.example"));
+
+        HttpResponse<String> allowed = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/players"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", "http://allowed.example")
+                .header("Access-Control-Request-Method", "GET")
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, allowed.statusCode());
+        assertEquals("http://allowed.example",
+                allowed.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+
+        HttpResponse<String> evil = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/players"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", "http://evil.example")
+                .header("Access-Control-Request-Method", "GET")
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, evil.statusCode());
+        assertFalse(evil.headers().firstValue("Access-Control-Allow-Origin").isPresent());
+
+        server.stop();
+        start(List.of());
+        HttpResponse<String> noCors = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/players"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", "http://allowed.example")
+                .header("Access-Control-Request-Method", "GET")
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(405, noCors.statusCode(),
+                "without a whitelist there is no preflight handling");
+    }
+
+    // ---- request limits --------------------------------------------------
+
+    @Test
+    void oversizedRequestBodyIsRejectedWith413() throws Exception {
+        start(List.of());
+
+        String body = "x".repeat(WebServer.MAX_REQUEST_BODY_BYTES + 1);
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/antibot/ban"))
+                .header("Authorization", "Bearer " + TOKEN)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(413, response.statusCode());
+    }
+
+    @Test
+    void waitingToggleDoesNotStarveOtherRequests() throws Exception {
+        SQLStorage storage = mock(SQLStorage.class);
+        when(storage.findProfileByName("Alice")).thenReturn(new StoredProfile(1L,
+                UUID.randomUUID(), "Alice", false, FloodgateState.FALSE,
+                "203.0.113.7", Instant.now()));
+        when(storage.getDatabaseType()).thenReturn("sqlite");
+
+        CompletableFuture<PremiumToggleResult> pending = new CompletableFuture<>();
+        CountDownLatch toggleStarted = new CountDownLatch(1);
+
+        server = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                storage, null, "test", null);
+        server.setToggleConfirmWaitMs(3000);
+        server.setPremiumToggleListener((name, premium) -> {
+            toggleStarted.countDown();
+            return pending;
+        });
+        server.start("127.0.0.1", 0, TOKEN);
+        baseUri = "http://127.0.0.1:" + server.port();
+        client = HttpClient.newHttpClient();
+
+        CompletableFuture<HttpResponse<String>> toggle = client.sendAsync(HttpRequest.newBuilder(
+                        URI.create(baseUri + "/api/players/Alice/premium"))
+                .header("Authorization", "Bearer " + TOKEN)
+                .PUT(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertTrue(toggleStarted.await(2, TimeUnit.SECONDS), "the toggle request must reach the listener");
+
+        long begin = System.nanoTime();
+        HttpResponse<String> status = get("/api/status", "Bearer " + TOKEN);
+        long elapsedMs = Duration.ofNanos(System.nanoTime() - begin).toMillis();
+
+        assertEquals(200, status.statusCode());
+        assertTrue(elapsedMs < 2000,
+                "a waiting toggle must not block other requests (took " + elapsedMs + " ms)");
+
+        pending.complete(PremiumToggleResult.noop());
+        assertEquals(200, toggle.get(5, TimeUnit.SECONDS).statusCode());
+    }
+
+    // ---- failed bind -----------------------------------------------------
+
+    @Test
+    void failedBindIsReportedAndThePortStaysUsable() throws Exception {
+        WebServer first = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", null);
+        first.start("127.0.0.1", 0, TOKEN);
+        int port = first.port();
+        try {
+            WebServer second = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                    mock(SQLStorage.class), null, "test", null);
+            assertThrows(IllegalStateException.class,
+                    () -> second.start("127.0.0.1", port, TOKEN),
+                    "a taken port must fail loudly");
+
+            first.stop();
+            second.start("127.0.0.1", port, TOKEN);
+            assertEquals(port, second.port());
+            second.stop();
+        } finally {
+            first.stop();
+        }
+    }
+}

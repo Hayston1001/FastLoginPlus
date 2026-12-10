@@ -13,9 +13,6 @@ import java.nio.file.Path;
 
 import org.slf4j.Logger;
 
-import io.javalin.http.ContentType;
-import io.javalin.http.Context;
-
 /**
  * Serves webui language files from the plugin config directory.
  * Falls back to classpath resources if the file doesn't exist on disk.
@@ -30,7 +27,7 @@ public class LangApiHandler {
         this.pluginFolder = pluginFolder;
     }
 
-    public void handle(Context ctx) {
+    public void handle(PanelContext ctx) {
         String lang = ctx.pathParam("code");
 
         // Validate language code: only allow alphanumeric + hyphen
@@ -46,7 +43,7 @@ public class LangApiHandler {
         if (Files.exists(fileOnDisk)) {
             try {
                 byte[] bytes = Files.readAllBytes(fileOnDisk);
-                ctx.contentType(ContentType.APPLICATION_JSON).result(new String(bytes, StandardCharsets.UTF_8));
+                ctx.contentType("application/json").result(new String(bytes, StandardCharsets.UTF_8));
                 return;
             } catch (IOException e) {
                 log.warn("Failed to read language file: {}", fileOnDisk, e);
@@ -66,7 +63,7 @@ public class LangApiHandler {
             while ((bytesRead = stream.read(chunk)) != -1) {
                 buffer.write(chunk, 0, bytesRead);
             }
-            ctx.contentType(ContentType.APPLICATION_JSON)
+            ctx.contentType("application/json")
                 .result(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
         } catch (IOException e) {
             log.warn("Failed to read bundled language file: {}", resourcePath, e);

@@ -208,7 +208,8 @@ subprojects {
                                 'fastlogin/mariadb/jdbc/Driver.class'])
                     if (moduleName in ['bukkit', 'bungee', 'velocity']) {
                         required += ['com/github/hayston1001/fastloginplus/web/WebServer.class',
-                            'io/javalin/Javalin.class', 'web/index.html', 'web/dashboard.html',
+                            'com/github/hayston1001/fastloginplus/web/PanelContext.class',
+                            'web/index.html', 'web/dashboard.html',
                             'webui_en.json', 'webui_zh.json']
                     }
                     required.each { name ->
@@ -254,8 +255,7 @@ subprojects {
                                 // Bukkit remains Java 8 for its platform code. The isolated
                                 // panel stack is gated at Java 17 before it is touched.
                                 def webOnly = moduleName == 'bukkit' && [
-                                    'com/github/hayston1001/fastloginplus/web/', 'io/javalin/',
-                                    'org/eclipse/jetty/', 'jakarta/'
+                                    'com/github/hayston1001/fastloginplus/web/'
                                 ].any { entry.name.startsWith(it) }
                                 int allowedFloor = webOnly ? 17 : javaFloor.get()
                                 if (major > allowedFloor + 44) throw new GradleException(

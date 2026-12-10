@@ -40,7 +40,7 @@ import com.github.games647.fastlogin.core.storage.StoredProfile;
  * proper error status and must NOT carry any business data in its body.</p>
  *
  * <p>They guard the property that made the original bug silent: a middleware
- * that only writes the error status without interrupting the Javalin pipeline
+ * that only writes the error status without interrupting the request pipeline
  * still lets the endpoint handler run and overwrite the body with business
  * data.</p>
  */

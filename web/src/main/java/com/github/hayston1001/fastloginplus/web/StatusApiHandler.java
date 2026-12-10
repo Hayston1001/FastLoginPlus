@@ -13,8 +13,6 @@ import java.util.function.Supplier;
 import com.github.games647.fastlogin.core.antibot.AntiBotService;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 
-import io.javalin.http.Context;
-
 /**
  * Handler for the server status API endpoint.
  */
@@ -61,13 +59,13 @@ public class StatusApiHandler {
     /**
      * Handle GET /api/status request.
      *
-     * @param ctx the Javalin context
+     * @param ctx the panel context
      */
-    public void handle(Context ctx) {
+    public void handle(PanelContext ctx) {
         handle(ctx, null);
     }
 
-    void handle(Context ctx, String updateVersion) {
+    void handle(PanelContext ctx, String updateVersion) {
         // Same null-storage protection as PlayerApiHandler
         if (storage == null) {
             ctx.status(503).json(java.util.Collections.singletonMap("error",

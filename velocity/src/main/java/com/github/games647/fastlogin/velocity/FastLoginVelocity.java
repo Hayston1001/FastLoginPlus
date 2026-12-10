@@ -181,7 +181,7 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
                 return;
             }
 
-            // the web stack (Javalin 7 / Jetty 12) is Java 17 bytecode. On an
+            // the web panel stack is Java 17 bytecode. On an
             // older JVM loading it would throw UnsupportedClassVersionError (an
             // Error the catch below cannot cover) and disable the whole plugin.
             if (!JavaVersions.isAtLeast(JavaVersions.MINIMUM_WEB_JAVA)) {
@@ -232,8 +232,8 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
                 return task.getResult();
             });
 
-            // Set the TCCL to the plugin classloader so Javalin's ServiceLoader
-            // can discover SLF4J's SPI provider inside the shaded JAR.
+            // Set the TCCL to the plugin classloader so the panel's SLF4J
+            // provider can be discovered inside the shaded JAR.
             ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
             Thread.currentThread().setContextClassLoader(getClass().getClassLoader());
             try {
@@ -254,7 +254,7 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
     /**
      * Stop the web management panel, if one is running.
      *
-     * <p>Releases the HTTP port and the Jetty threads so a following
+     * <p>Releases the HTTP port and the panel worker threads so a following
      * re-enable can bind the same port again.</p>
      */
     private void stopWebPanel() {
