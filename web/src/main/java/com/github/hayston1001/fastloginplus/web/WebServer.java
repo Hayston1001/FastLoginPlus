@@ -378,6 +378,7 @@ public class WebServer {
         boolean head = "HEAD".equals(requestMethod);
         String method = head ? "GET" : requestMethod;
         PanelContext ctx = null;
+        boolean clientAborted = false;
         try {
             String[] segments = decodeSegments(splitPath(exchange.getRequestURI().getRawPath()));
             String path = "/" + String.join("/", segments);
@@ -442,6 +443,13 @@ public class WebServer {
             } else {
                 sendFallback(exchange, 413, "Request body too large");
             }
+        } catch (IOException e) {
+            // The client disconnected before sending the whole request (or
+            // while its body was read). That is not a server error, and there
+            // is no one left to answer.
+            clientAborted = true;
+            log.warn("Web panel request aborted: {} {} ({})", requestMethod,
+                    exchange.getRequestURI(), e.getMessage());
         } catch (Throwable t) {
             log.error("Web panel request failed: {} {}", requestMethod,
                     exchange.getRequestURI(), t);
@@ -451,7 +459,7 @@ public class WebServer {
                 sendFallback(exchange, 500, "Internal error");
             }
         } finally {
-            if (ctx != null) {
+            if (ctx != null && !clientAborted) {
                 try {
                     ctx.send(!head);
                 } catch (IOException e) {
