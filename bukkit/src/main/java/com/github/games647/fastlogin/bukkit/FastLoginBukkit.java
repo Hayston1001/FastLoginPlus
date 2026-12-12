@@ -78,7 +78,14 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     /** Claim nonces already admitted in the current freshness window. */
     private static final com.github.games647.fastlogin.protocol.IdentityClaimReplayCache
             IDENTITY_CLAIM_REPLAY_CACHE =
-            new com.github.games647.fastlogin.protocol.IdentityClaimReplayCache();
+            new com.github.games647.fastlogin.protocol.IdentityClaimReplayCache(
+                    com.github.games647.fastlogin.protocol.IdentityClaimReplayCache.DEFAULT_CAPACITY,
+                    com.github.games647.fastlogin.protocol.IdentityClaim.MAX_AGE_MILLIS
+                            + com.github.games647.fastlogin.protocol.IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
+    // Paper can replace the profile between pre-login and configuration.
+    private final com.google.common.cache.Cache<String, UUID> admittedLegacyNonces =
+            com.google.common.cache.CacheBuilder.newBuilder().maximumSize(16384)
+                    .expireAfterWrite(3, java.util.concurrent.TimeUnit.MINUTES).build();
     /** Kick messages for logins refused during the configuration phase. */
     private final java.util.concurrent.ConcurrentMap<String, String> pendingKicks =
             new ConcurrentHashMap<>();
@@ -910,6 +917,15 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 .getMethod("getClientAddress").invoke(connection);
             forwardedPremiumUuid = readForwardedPremiumUuid(profile);
             identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
+            if (identityDeclaration != null && !bungeeManager.isSignedForwarding()
+                    && !admittedLegacyNonces.asMap().remove(playerName, identityDeclaration.getNonce())) {
+                return;
+            }
+            if (identityDeclaration != null && forwardedPremiumUuid != null
+                    && !forwardedPremiumUuid.equals(identityDeclaration.getVerifiedMojangUuid())) {
+                logger.warn("Refusing conflicting premium attestation for {}", playerName);
+                return;
+            }
             identityFacts = identityDeclaration == null ? null : identityDeclaration.getFacts();
             // an attestation only counts when this very login already carried it,
             // before Paper's profile cache could have supplied a stale profile.
@@ -1256,29 +1272,17 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      */
     private com.github.games647.fastlogin.protocol.IdentityClaim readIdentityDeclaration(
             Object profile, String playerName, UUID connectionUuid) {
-        return readIdentityDeclaration(profile, playerName, connectionUuid, false);
-    }
-
-    private com.github.games647.fastlogin.protocol.IdentityClaim readIdentityDeclaration(
-            Object profile, String playerName, UUID connectionUuid, boolean consumeNonce) {
         try {
             SpigotProfileReader.Snapshot snapshot = SpigotProfileReader.readProfile(profile, "profile");
-            return validateIdentityDeclaration(snapshot.claims, snapshot.signatures, playerName,
-                    connectionUuid, consumeNonce);
+            return validateIdentityDeclaration(snapshot.claims, snapshot.signatures, playerName, connectionUuid);
         } catch (Exception untrustworthy) {
             return null;
         }
     }
 
     private com.github.games647.fastlogin.protocol.IdentityClaim validateIdentityDeclaration(
-            java.util.List<String> values, String playerName, UUID connectionUuid) {
-        return validateIdentityDeclaration(values, java.util.Collections.emptyList(), playerName,
-                connectionUuid, false);
-    }
-
-    private com.github.games647.fastlogin.protocol.IdentityClaim validateIdentityDeclaration(
             java.util.List<String> values, java.util.List<String> signatures, String playerName,
-            UUID connectionUuid, boolean consumeNonce) {
+            UUID connectionUuid) {
         try {
             com.github.games647.fastlogin.protocol.IdentityClaim claim =
                     com.github.games647.fastlogin.protocol.IdentityClaim.parseExactlyOne(
@@ -1303,17 +1307,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     return null;
                 }
             }
-            if (claim.hasFreshness()) {
-                long now = System.currentTimeMillis();
-                if (!claim.isFresh(now)) {
-                    logger.warn("Refusing stale identity claim for {}", playerName);
-                    return null;
-                }
-                // consume only at admission: the same claim is read again in later phases
-                if (consumeNonce && !IDENTITY_CLAIM_REPLAY_CACHE.register(claim.getNonce(), now)) {
-                    logger.warn("Refusing replayed identity claim for {}", playerName);
-                    return null;
-                }
+            if (claim.hasFreshness() && !claim.isFresh(System.currentTimeMillis())) {
+                logger.warn("Refusing stale identity claim for {}", playerName);
+                return null;
             }
             return claim;
         } catch (Exception untrustworthy) {
@@ -1338,7 +1334,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     }
 
     /**
-     * Rejects unsigned premium UUIDs before AuthMe can trust the handshake UUID.
+     * Admits each legacy claim once, including claims bound to an offline UUID.
      *
      * @param profile the current connection's forwarded profile
      * @param playerName the logging-in name
@@ -1349,12 +1345,29 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         if (proxyBedrockPreLogin.hasTrustedDeclaration(playerName, connectionUuid)) {
             return false;
         }
-        if (!isUntrustedPremiumConnection(bungeeManager.isEnabled(), bungeeManager.isSignedForwarding(),
-                connectionUuid, false)) {
+        if (!bungeeManager.isEnabled() || bungeeManager.isSignedForwarding()) {
             return false;
         }
-        return rejectUntrustedPremiumConnection(playerName, connectionUuid,
-                readIdentityDeclaration(profile, playerName, connectionUuid, true));
+        com.github.games647.fastlogin.protocol.IdentityClaim claim =
+                readIdentityDeclaration(profile, playerName, connectionUuid);
+        if (rejectUntrustedPremiumConnection(playerName, connectionUuid, claim)) {
+            return true;
+        }
+        if (claim == null) {
+            admittedLegacyNonces.invalidate(playerName);
+            return false;
+        }
+        UUID attested = readForwardedPremiumUuid(profile);
+        if (attested != null && !attested.equals(claim.getVerifiedMojangUuid())) {
+            logger.warn("Refusing conflicting premium attestation for {}", playerName);
+            return true;
+        }
+        if (!IDENTITY_CLAIM_REPLAY_CACHE.register(claim.getNonce(), System.currentTimeMillis())) {
+            logger.warn("Refusing replayed identity claim for {}", playerName);
+            return true;
+        }
+        admittedLegacyNonces.put(playerName, claim.getNonce());
+        return false;
     }
 
     private boolean rejectUntrustedPremiumConnection(String playerName, UUID connectionUuid,
@@ -1401,7 +1414,12 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         try {
             SpigotProfileReader.Snapshot snapshot = SpigotProfileReader.read(player);
             claim = validateIdentityDeclaration(
-                    snapshot.claims, snapshot.signatures, playerName, player.getUniqueId(), synchronize);
+                    snapshot.claims, snapshot.signatures, playerName, player.getUniqueId());
+            if (synchronize && claim != null && claim.hasFreshness()
+                    && !IDENTITY_CLAIM_REPLAY_CACHE.register(claim.getNonce(), System.currentTimeMillis())) {
+                logger.warn("Refusing replayed identity claim for {}", playerName);
+                claim = null;
+            }
             if (core.isDebug()) {
                 logger.info("Spigot identity visibility: phase={} name={} source={} claimCount={} trusted={}",
                         phase, playerName, snapshot.source, snapshot.claims.size(), claim != null);

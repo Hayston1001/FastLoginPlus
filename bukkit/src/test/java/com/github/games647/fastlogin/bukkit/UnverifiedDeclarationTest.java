@@ -68,6 +68,7 @@ class UnverifiedDeclarationTest {
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", new ProxyBedrockPreLogin(plugin));
         set("preLoginAttestations", new ConcurrentHashMap<String, UUID>());
+        set("admittedLegacyNonces", com.google.common.cache.CacheBuilder.newBuilder().build());
         set("crackedOverrides", new ConcurrentHashMap<String, Long>());
         doReturn(plugin).when(core).getPlugin();
         doReturn("FastLoginPlus").when(plugin).getName();
@@ -149,7 +150,8 @@ class UnverifiedDeclarationTest {
     void configureOfflineClaimRejectsBeforeLegacyPremiumShortcuts() throws Exception {
         when(manager.isSignedForwarding()).thenReturn(false);
         IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.OFFLINE, "TestUser", uuid, null, facts(), proxy, System.currentTimeMillis(), UUID.randomUUID());
-        ConfigureConnection connection = new ConfigureConnection(new Profile(uuid, claim.encode()).signed(proxy));
+        ConfigureConnection connection = new ConfigureConnection(new Profile(uuid, claim.encode(), null).signed(proxy));
+        assertFalse(plugin.isUntrustedPremiumConnection(connection.getProfile(), "TestUser", uuid));
         Method configure = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
         configure.setAccessible(true);
         configure.invoke(plugin, new ConfigureEvent(connection));
@@ -165,7 +167,7 @@ class UnverifiedDeclarationTest {
         UUID mojang = UUID.randomUUID();
         IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED,
                 "TestUser", mojang, mojang, facts(), proxy, System.currentTimeMillis(), UUID.randomUUID());
-        ConfigureConnection connection = new ConfigureConnection(new Profile(mojang, claim.encode()));
+        ConfigureConnection connection = new ConfigureConnection(new Profile(mojang, claim.encode(), null));
         Method configure = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
         configure.setAccessible(true);
         configure.invoke(plugin, new ConfigureEvent(connection));
@@ -405,7 +407,9 @@ class UnverifiedDeclarationTest {
         IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.OFFLINE, "TestUser", uuid, null,
                 new IdentityClaim.Facts(false, true, IdentityClaim.Consent.NO, true, true, false), proxy,
                 System.currentTimeMillis(), UUID.randomUUID());
-        configureWithLookup(new Profile(uuid, claim.encode(), UUID.randomUUID()).signed(proxy), UUID.randomUUID());
+        Profile profile = new Profile(uuid, claim.encode(), null).signed(proxy);
+        assertFalse(plugin.isUntrustedPremiumConnection(profile, "TestUser", uuid));
+        configureWithLookup(profile, UUID.randomUUID());
         assertNoPremiumGrant();
         verify(core, never()).getResolver();
     }
@@ -426,10 +430,30 @@ class UnverifiedDeclarationTest {
                 "TestUser", uuid, premium,
                 new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, true, true, false), proxy,
                 System.currentTimeMillis(), UUID.randomUUID()).encode();
-        configureWithLookup(new Profile(uuid, rewrittenClaim, premium).signed(proxy), premium);
-        configureWithLookup(new Profile(premium, verifiedClaim(premium, null), null).signed(proxy), premium);
+        Profile rewritten = new Profile(uuid, rewrittenClaim, premium).signed(proxy);
+        Profile direct = new Profile(premium, verifiedClaim(premium, null), null).signed(proxy);
+        assertFalse(plugin.isUntrustedPremiumConnection(rewritten, "TestUser", uuid));
+        configureWithLookup(rewritten, premium);
+        configureWithLookup(rewritten, premium);
+        assertFalse(plugin.isUntrustedPremiumConnection(direct, "TestUser", premium));
+        configureWithLookup(direct, premium);
         verify(integrator, times(2)).markPlayerAsPremium("TestUser", premium);
         verify(core, never()).getResolver();
+    }
+
+    @Test
+    void conflictingAttestationCannotOverrideVerifiedIdentity() throws Exception {
+        when(manager.isSignedForwarding()).thenReturn(false);
+        UUID premium = UUID.randomUUID();
+        String value = new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED, "TestUser", uuid, premium,
+                IdentityClaim.Facts.defaults(), null, System.currentTimeMillis(), UUID.randomUUID()).encode();
+        Profile conflict = new Profile(uuid, value, UUID.randomUUID()).signed(proxy);
+        assertTrue(plugin.isUntrustedPremiumConnection(conflict, "TestUser", uuid));
+        assertFalse(plugin.isUntrustedPremiumConnection(new Profile(uuid, value, premium).signed(proxy),
+                "TestUser", uuid));
+        configureWithLookup(conflict, premium);
+        verify(hook, never()).inspectAccount(anyString());
+        assertNoPremiumGrant();
     }
 
     @Test

@@ -49,6 +49,7 @@ class ProxyAdmissionTest {
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", new ProxyBedrockPreLogin(plugin));
         set("logger", logger);
+        set("admittedLegacyNonces", com.google.common.cache.CacheBuilder.newBuilder().build());
         when(manager.isEnabled()).thenReturn(true);
         when(manager.isProxyAllowed(proxy)).thenReturn(true);
         when(manager.getAllowedProxyIds()).thenReturn(java.util.Collections.singleton(proxy));
@@ -160,6 +161,30 @@ class ProxyAdmissionTest {
         new PaperCacheListener(plugin).onAsyncPlayerPreLogin(offline);
         verify(offline, never()).disallow(any(AsyncPlayerPreLoginEvent.Result.class), anyString());
         verifyNoInteractions(logger);
+    }
+
+    @Test
+    void offlineConnectionRegistersNonceBeforeConfigureAndRejectsReplay() throws Exception {
+        String value = claim(NAME, offlineUuid, null);
+        PlayerProfile profile = signedProfile(value, proxy);
+        profile.getProperties().add(new ProfileProperty("flp-premium-uuid", uuid.toString()));
+        PaperCacheListener listener = new PaperCacheListener(plugin);
+        AsyncPlayerPreLoginEvent first = event(profile);
+        when(first.getUniqueId()).thenReturn(offlineUuid);
+        listener.onAsyncPlayerPreLogin(first);
+        verify(first, never()).disallow(any(AsyncPlayerPreLoginEvent.Result.class), anyString());
+
+        Field field = FastLoginBukkit.class.getDeclaredField("IDENTITY_CLAIM_REPLAY_CACHE");
+        field.setAccessible(true);
+        com.github.games647.fastlogin.protocol.IdentityClaimReplayCache cache =
+                (com.github.games647.fastlogin.protocol.IdentityClaimReplayCache) field.get(null);
+        UUID nonce = IdentityClaim.parseExactlyOne(java.util.Collections.singletonList(value), NAME, offlineUuid)
+                .getNonce();
+        assertFalse(cache.register(nonce, System.currentTimeMillis()));
+        AsyncPlayerPreLoginEvent replay = event(profile);
+        when(replay.getUniqueId()).thenReturn(offlineUuid);
+        listener.onAsyncPlayerPreLogin(replay);
+        verify(replay).disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, KICK);
     }
 
     @Test
