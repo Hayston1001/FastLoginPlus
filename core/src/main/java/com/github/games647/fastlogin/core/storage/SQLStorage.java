@@ -12,7 +12,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import static java.sql.Statement.RETURN_GENERATED_KEYS;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -78,8 +77,6 @@ public abstract class SQLStorage implements AuthStorage {
     protected static final String INSERT_PROFILE = "INSERT INTO `" + PREMIUM_TABLE
             + "` (`UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, `LastIp`) "
             + "VALUES (?, ?, ?, ?, ?, ?) ";
-    // fallback row-id lookup for the upsert update branch, where
-    // getGeneratedKeys() behavior is driver-dependent and may return no row
     protected static final String SELECT_ID_BY_NAME = "SELECT `UserID` FROM `" + PREMIUM_TABLE
             + "` WHERE `Name`=?";
     // limit not necessary here, because it's unique
@@ -517,8 +514,7 @@ public abstract class SQLStorage implements AuthStorage {
                         saveStmt.execute();
                     }
                 } else {
-                    try (PreparedStatement saveStmt = con.prepareStatement(getInsertProfileStmt(),
-                            RETURN_GENERATED_KEYS)) {
+                    try (PreparedStatement saveStmt = con.prepareStatement(getInsertProfileStmt())) {
                         saveStmt.setString(1, uuid);
 
                         saveStmt.setString(2, playerProfile.getName());
@@ -528,8 +524,8 @@ public abstract class SQLStorage implements AuthStorage {
                         saveStmt.setString(6, playerProfile.getLastIp());
 
                         saveStmt.execute();
-                        backfillRowId(playerProfile, con, saveStmt);
                     }
+                    backfillRowId(playerProfile, con);
                 }
             } finally {
                 playerProfile.getSaveLock().unlock();
@@ -541,29 +537,8 @@ public abstract class SQLStorage implements AuthStorage {
         }
     }
 
-    /**
-     * Fill in the row id of a freshly upserted profile.
-     *
-     * <p>When the upsert takes the update branch (the name already exists) the
-     * behavior of {@code getGeneratedKeys()} is driver-dependent and may yield no
-     * row, so fall back to a SELECT on the unique name column.  A stable row id
-     * keeps the {@code isExistingPlayer()} semantics intact for later UPDATE
-     * saves.</p>
-     *
-     * @param playerProfile the profile that was just upserted
-     * @param con the connection the upsert ran on
-     * @param upsertStmt the executed upsert statement
-     * @throws SQLException on database errors
-     */
-    private void backfillRowId(StoredProfile playerProfile, Connection con, PreparedStatement upsertStmt)
-            throws SQLException {
-        try (ResultSet generatedKeys = upsertStmt.getGeneratedKeys()) {
-            if (generatedKeys.next()) {
-                playerProfile.setRowId(generatedKeys.getInt(1));
-                return;
-            }
-        }
-
+    private void backfillRowId(StoredProfile playerProfile, Connection con) throws SQLException {
+        // SQLite generated keys can refer to another player's last insert after ON CONFLICT DO UPDATE.
         try (PreparedStatement selectStmt = con.prepareStatement(SELECT_ID_BY_NAME)) {
             selectStmt.setString(1, playerProfile.getName());
             try (ResultSet resultSet = selectStmt.executeQuery()) {

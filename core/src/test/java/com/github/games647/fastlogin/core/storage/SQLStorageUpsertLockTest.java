@@ -240,22 +240,28 @@ class SQLStorageUpsertLockTest {
 
     @Test
     void upsertUpdateBranchBackfillsRowId() {
-        storage.saveQuietly(newProfile("Steve", false, "1.1.1.1"));
+        StoredProfile first = newProfile("Steve", false, "1.1.1.1");
+        assertTrue(storage.saveQuietly(first));
+        assertEquals(storage.loadProfile("Steve").getRowId(), first.getRowId());
 
-        // this upsert takes the ON CONFLICT DO UPDATE branch where
-        // getGeneratedKeys() is driver-dependent; the SELECT fallback must
-        // still fill in a usable row id so the profile stays saveable
+        // SQLite keeps Alex's last_insert_rowid() when the next upsert updates Steve.
+        StoredProfile other = newProfile("Alex", false, "4.4.4.4");
+        assertTrue(storage.saveQuietly(other));
+        assertEquals(storage.loadProfile("Alex").getRowId(), other.getRowId());
+
         StoredProfile second = newProfile("Steve", true, "2.2.2.2");
         assertTrue(storage.saveQuietly(second));
 
         assertTrue(second.isExistingPlayer(), "upsert update branch must mark the profile existing");
-        assertNotEquals(0, second.getRowId(), "row id must be backfilled");
+        assertEquals(first.getRowId(), second.getRowId());
+        assertNotEquals(other.getRowId(), second.getRowId());
 
         // the backfilled id must point at the real row (a follow-up UPDATE save works)
         second.setLastIp("3.3.3.3");
         assertTrue(storage.saveQuietly(second));
         StoredProfile loaded = storage.loadProfile("Steve");
         assertEquals("3.3.3.3", loaded.getLastIp());
+        assertEquals("4.4.4.4", storage.loadProfile("Alex").getLastIp());
     }
 
     @Test
