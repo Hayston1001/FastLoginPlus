@@ -35,7 +35,8 @@ class BedrockLoginWiringTest {
         var connection = mock(Connection.class);
         var context = mock(PacketContext.class);
         when(context.orElseThrow(PacketContext.CONNECTION)).thenReturn(connection);
-        var profile = FabricBedrockLoginTest.profile(FabricBedrockLoginTest.claim(false, "true", System.currentTimeMillis()));
+        long issued = System.currentTimeMillis() - 180_000L;
+        var profile = FabricBedrockLoginTest.profile(FabricBedrockLoginTest.claim(false, "true", issued));
         var owner = FabricBedrockLoginTest.owner();
         when(bridge.beforeBedrock(server, profile.name(), profile.id())).thenReturn(owner);
         var listener = mock(ServerConfigurationPacketListenerImpl.class);
@@ -48,7 +49,7 @@ class BedrockLoginWiringTest {
         try (var config = mockStatic(FabricConfig.class); var messages = mockStatic(FabricMessages.class)) {
             config.when(FabricConfig::startup).thenReturn(new FabricConfig.StartupSettings(
                     FabricBedrockLoginTest.PROXY.toString(), false, 24, false));
-            FastLoginFabric.beforeConfigure(listener, server, bridge, notice);
+            FastLoginFabric.beforeConfigure(listener, server, bridge, notice, issued);
             FastLoginFabric.onJoin(handler, bridge, notice);
             FastLoginFabric.onJoin(handler, bridge, notice);
             verify(bridge).beforeBedrock(server, profile.name(), profile.id());

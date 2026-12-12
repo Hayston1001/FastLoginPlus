@@ -76,13 +76,13 @@ class FabricClaimVerificationTest {
         return config;
     }
 
-    private static IdentityClaim claim(long issuedAt) {
+    static IdentityClaim claim(long issuedAt) {
         return new IdentityClaim(IdentityClaim.Decision.OFFLINE, NAME, OFFLINE, null,
                 new IdentityClaim.Facts(false, false, IdentityClaim.Consent.NO, true, false, false),
                 null, issuedAt, UUID.randomUUID());
     }
 
-    private static GameProfile profile(IdentityClaim claim, String signature) {
+    static GameProfile profile(IdentityClaim claim, String signature) {
         var properties = ArrayListMultimap.<String, Property>create();
         properties.put(IdentityClaim.PROPERTY_NAME, new Property(IdentityClaim.PROPERTY_NAME, claim.encode()));
         if (signature != null) {

@@ -58,10 +58,10 @@ class FabricBedrockLoginTest {
         GameProfile profile = profile(claim(false, policy, NOW));
         capture(profile);
         Object player = new Object();
-        assertNotNull(login.take(connection, player, profile, NOW));
-        assertNull(login.take(connection, player, profile, NOW));
-        assertThrows(RuntimeException.class, () -> login.take(connection, new Object(), profile, NOW));
-        assertThrows(RuntimeException.class, () -> login.take(new Object(), player, profile, NOW));
+        assertNotNull(login.take(connection, player, profile));
+        assertNull(login.take(connection, player, profile));
+        assertThrows(RuntimeException.class, () -> login.take(connection, new Object(), profile));
+        assertThrows(RuntimeException.class, () -> login.take(new Object(), player, profile));
     }
 
     @ParameterizedTest
@@ -80,7 +80,7 @@ class FabricBedrockLoginTest {
         var profile = profile(claim(false, "true", NOW));
         assertThrows(FabricMessages.PlayerFailure.class,
                 () -> login.capture(connection, profile, PROXY.toString(), NOW, () -> null));
-        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile, NOW));
+        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile));
         var empty = new EasyAuth344Bridge.BedrockOwner(new BedrockAccount(".Name", UUID_B, "", "UNKNOWN", null), new Object());
         assertThrows(FabricMessages.PlayerFailure.class, () -> login.capture(connection,
                 profile(claim(false, "true", NOW)), PROXY.toString(), NOW, () -> empty));
@@ -124,24 +124,26 @@ class FabricBedrockLoginTest {
         GameProfile profile = profile(claim(false, "true", NOW));
         capture(profile);
         login.disconnect(connection);
-        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile, NOW));
+        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile));
         assertThrows(BedrockClaimException.class, () -> login.capture(new Object(), profile, PROXY.toString(), NOW,
                 FabricBedrockLoginTest::owner));
         Object next = new Object();
         var fresh = profile(claim(false, "true", NOW));
         login.capture(next, fresh, PROXY.toString(), NOW, FabricBedrockLoginTest::owner);
-        assertNotNull(login.take(next, new Object(), fresh, NOW));
+        assertNotNull(login.take(next, new Object(), fresh));
     }
 
     @Test
-    void ageIsRecheckedAtJoinAndWrongProfileCannotConsumeTheOwner() {
+    void joinRequiresTheExactSignedClaimButDoesNotRecheckAge() {
         var old = profile(claim(false, "true", NOW - BedrockClaim.MAX_AGE_MILLIS + 1));
         capture(old);
-        assertThrows(BedrockClaimException.class, () -> login.take(connection, new Object(), old, NOW + 2));
+        assertNotNull(login.take(connection, new Object(), old));
         var fresh = profile(claim(false, "true", NOW));
         capture(fresh);
         assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(),
-                new GameProfile(UUID.randomUUID(), ".Name"), NOW));
+                new GameProfile(UUID.randomUUID(), ".Name")));
+        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(),
+                profile(claim(false, "true", NOW))));
     }
 
     @Test
@@ -149,7 +151,7 @@ class FabricBedrockLoginTest {
         var profile = profile(claim(false, "true", NOW));
         assertThrows(AuthUnavailableException.class, () -> login.capture(connection, profile, PROXY.toString(), NOW,
                 () -> { throw new AuthUnavailableException("SQLITE_BUSY: database is locked"); }));
-        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile, NOW));
+        assertThrows(FabricMessages.PlayerFailure.class, () -> login.take(connection, new Object(), profile));
     }
 
     @Test
@@ -160,7 +162,7 @@ class FabricBedrockLoginTest {
                     login.disconnect(connection);
                     return owner();
                 }));
-        assertThrows(RuntimeException.class, () -> login.take(connection, new Object(), profile, NOW));
+        assertThrows(RuntimeException.class, () -> login.take(connection, new Object(), profile));
     }
 
     @Test
@@ -171,6 +173,6 @@ class FabricBedrockLoginTest {
                     () -> login.disconnect(new Object())).get(2, java.util.concurrent.TimeUnit.SECONDS));
             return owner();
         });
-        assertNotNull(login.take(connection, new Object(), profile, NOW));
+        assertNotNull(login.take(connection, new Object(), profile));
     }
 }

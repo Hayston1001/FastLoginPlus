@@ -10,7 +10,9 @@ import com.google.common.collect.ArrayListMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
+import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.minecraft.SharedConstants;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
@@ -41,6 +43,21 @@ class BedrockBoundaryWiringTest {
     private final EasyAuth344Bridge bridge = mock(EasyAuth344Bridge.class);
     private final FabricCrackedNotice notice = mock(FabricCrackedNotice.class);
     private final MinecraftServer server = mock(MinecraftServer.class);
+    private final PacketContext context = context();
+
+    static PacketContext context() {
+        var context = mock(PacketContext.class);
+        var connection = mock(Connection.class);
+        when(context.orElseThrow(PacketContext.CONNECTION)).thenReturn(connection);
+        return context;
+    }
+
+    static ServerConfigurationPacketListenerImpl listener(GameProfile profile, PacketContext context) {
+        var listener = mock(ServerConfigurationPacketListenerImpl.class);
+        when(listener.getOwner()).thenReturn(profile);
+        when(listener.getPacketContext()).thenReturn(context);
+        return listener;
+    }
 
     @BeforeAll
     static void bootstrap() {
@@ -66,14 +83,14 @@ class BedrockBoundaryWiringTest {
     @ParameterizedTest
     @MethodSource("bedrockProfiles")
     void configureRefusesBedrockOnceBeforeClaimsAndAccountChecks(GameProfile profile) {
-        ServerConfigurationPacketListenerImpl listener = mock(ServerConfigurationPacketListenerImpl.class);
-        when(listener.getOwner()).thenReturn(profile);
+        var listener = listener(profile, context);
         Component reason = Component.literal("Bedrock unsupported");
         try (var messages = mockStatic(FabricMessages.class)) {
             messages.when(() -> FabricMessages.text("bedrock-unsupported")).thenReturn(reason);
             FastLoginFabric.beforeConfigure(listener, server, bridge, notice);
             verify(listener).disconnect(reason);
             verify(listener).getOwner();
+            verify(listener).getPacketContext();
             verifyNoMoreInteractions(listener);
             messages.verify(() -> FabricMessages.text("bedrock-unsupported"));
             messages.verifyNoMoreInteractions();
@@ -100,8 +117,7 @@ class BedrockBoundaryWiringTest {
     @ParameterizedTest
     @MethodSource("javaProfiles")
     void configurePreservesValidJavaClaimsWithoutDisconnecting(GameProfile profile) {
-        ServerConfigurationPacketListenerImpl listener = mock(ServerConfigurationPacketListenerImpl.class);
-        when(listener.getOwner()).thenReturn(profile);
+        var listener = listener(profile, context);
         try (var messages = mockStatic(FabricMessages.class)) {
             FastLoginFabric.beforeConfigure(listener, server, bridge, notice);
             verify(listener, never()).disconnect(any(Component.class));
@@ -110,6 +126,7 @@ class BedrockBoundaryWiringTest {
             verify(bridge).beforeConfigure(org.mockito.ArgumentMatchers.eq(server), claim.capture());
             assertEquals(FastLoginFabric.parseClaim(profile).encode(), claim.getValue().encode());
             verify(notice).beforeConfigure(listener, claim.getValue());
+            FastLoginFabric.disconnect(context.orElseThrow(PacketContext.CONNECTION));
             messages.verifyNoInteractions();
         }
     }
@@ -119,6 +136,7 @@ class BedrockBoundaryWiringTest {
     void loginPreservesValidJavaClaimsWithoutDisconnecting(GameProfile profile) {
         ServerGamePacketListenerImpl handler = handler(profile);
         try (var messages = mockStatic(FabricMessages.class)) {
+            FastLoginFabric.beforeConfigure(listener(profile, context), server, bridge, notice);
             FastLoginFabric.onJoin(handler, bridge, notice);
             verify(handler, never()).disconnect(any(Component.class));
             var claim = org.mockito.ArgumentCaptor.forClass(IdentityClaim.class);
@@ -130,9 +148,57 @@ class BedrockBoundaryWiringTest {
     }
 
     @Test
+    void slowConfigurationKeepsSignedIdentityButNewConnectionMustStillBeFresh() {
+        long issued = System.currentTimeMillis() - IdentityClaim.MAX_AGE_MILLIS - 10_000;
+        var claim = FabricClaimVerificationTest.claim(issued);
+        var profile = FabricClaimVerificationTest.profile(claim,
+                IdentityClaim.sign(claim.encode(), FabricBedrockLoginTest.PROXY));
+        var handler = handler(profile);
+        try (var config = mockStatic(FabricConfig.class)) {
+            config.when(FabricConfig::startup).thenReturn(
+                    new FabricConfig.StartupSettings(FabricBedrockLoginTest.PROXY.toString()));
+            FastLoginFabric.beforeConfigure(listener(profile, context), server, bridge, notice, issued);
+            FastLoginFabric.onJoin(handler, bridge, notice);
+            verify(bridge).onJoin(org.mockito.ArgumentMatchers.eq(handler.player), any());
+            verify(handler, never()).disconnect(any(Component.class));
+
+            var next = listener(profile, context());
+            FastLoginFabric.beforeConfigure(next, server, bridge, notice);
+            verify(next).disconnect(any(Component.class));
+        }
+    }
+
+    @Test
+    void missingDisconnectedOrChangedIdentityCannotJoin() {
+        var claim = FabricClaimVerificationTest.claim(System.currentTimeMillis());
+        var profile = withClaim(claim);
+        var handler = handler(profile);
+        FastLoginFabric.onJoin(handler, bridge, notice);
+        verify(handler).disconnect(any(Component.class));
+        verifyNoInteractions(bridge, notice);
+
+        FastLoginFabric.beforeConfigure(listener(profile, context), server, bridge, notice);
+        FastLoginFabric.disconnect(context.orElseThrow(PacketContext.CONNECTION));
+        var disconnected = handler(profile);
+        FastLoginFabric.onJoin(disconnected, bridge, notice);
+        verify(disconnected).disconnect(any(Component.class));
+
+        for (var changed : java.util.List.of(new GameProfile(profile.id(), "Other", profile.properties()),
+                new GameProfile(UUID.randomUUID(), profile.name(), profile.properties()),
+                withClaim(FabricClaimVerificationTest.claim(System.currentTimeMillis())),
+                FabricClaimVerificationTest.profile(claim,
+                        IdentityClaim.sign(claim.encode(), FabricBedrockLoginTest.PROXY)))) {
+            FastLoginFabric.beforeConfigure(listener(profile, context), server, bridge, notice);
+            var replacement = handler(changed);
+            FastLoginFabric.onJoin(replacement, bridge, notice);
+            verify(replacement).disconnect(any(Component.class));
+        }
+        verify(bridge, never()).onJoin(any(), any());
+    }
+
+    @Test
     void malformedJavaClaimStillUsesInvalidIdentityDuringConfigure() {
-        ServerConfigurationPacketListenerImpl listener = mock(ServerConfigurationPacketListenerImpl.class);
-        when(listener.getOwner()).thenReturn(new GameProfile(UUID.randomUUID(), "Name"));
+        var listener = listener(new GameProfile(UUID.randomUUID(), "Name"), context);
         Component reason = Component.literal("Invalid identity");
         try (var messages = mockStatic(FabricMessages.class)) {
             messages.when(() -> FabricMessages.text("invalid-identity")).thenReturn(reason);
@@ -156,7 +222,7 @@ class BedrockBoundaryWiringTest {
         assertThrows(IllegalArgumentException.class, () -> FastLoginFabric.parseClaim(profile));
     }
 
-    private static GameProfile withClaim(IdentityClaim claim) {
+    static GameProfile withClaim(IdentityClaim claim) {
         var properties = ArrayListMultimap.<String, Property>create();
         properties.put(IdentityClaim.PROPERTY_NAME, new Property(IdentityClaim.PROPERTY_NAME, claim.encode()));
         return new GameProfile(claim.getForwardedUuid(), claim.getPlayerName(), new PropertyMap(properties));
@@ -165,6 +231,7 @@ class BedrockBoundaryWiringTest {
     private ServerGamePacketListenerImpl handler(GameProfile profile) {
         ServerGamePacketListenerImpl handler = mock(ServerGamePacketListenerImpl.class);
         handler.player = mock(ServerPlayer.class);
+        when(handler.getPacketContext()).thenReturn(context);
         when(handler.player.getGameProfile()).thenReturn(profile);
         return handler;
     }

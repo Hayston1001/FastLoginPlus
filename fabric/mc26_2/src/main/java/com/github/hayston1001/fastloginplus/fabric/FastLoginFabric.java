@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -27,8 +28,11 @@ import net.minecraft.server.permissions.Permissions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +49,8 @@ public final class FastLoginFabric implements ModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("fastloginplus_fabric");
     private static ScheduledExecutorService updateExecutor;
     private static final FabricBedrockLogin BEDROCK_LOGIN = new FabricBedrockLogin();
+    private static final Map<Connection, JavaAttempt> JAVA_LOGINS =
+            Collections.synchronizedMap(new IdentityHashMap<>());
 
     @Override
     public void onInitialize() {
@@ -78,9 +84,14 @@ public final class FastLoginFabric implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 onJoin(handler, bridge, crackedNotice));
         ServerConfigurationConnectionEvents.DISCONNECT.register((handler, server) ->
-                BEDROCK_LOGIN.disconnect(handler.getPacketContext().orElseThrow(PacketContext.CONNECTION)));
+                disconnect(handler.getPacketContext().orElseThrow(PacketContext.CONNECTION)));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                BEDROCK_LOGIN.disconnect(handler.getPacketContext().orElseThrow(PacketContext.CONNECTION)));
+                disconnect(handler.getPacketContext().orElseThrow(PacketContext.CONNECTION)));
+    }
+
+    static void disconnect(Connection connection) {
+        JAVA_LOGINS.remove(connection);
+        BEDROCK_LOGIN.disconnect(connection);
     }
 
     static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher, EasyAuth344Bridge bridge) {
@@ -176,7 +187,14 @@ public final class FastLoginFabric implements ModInitializer {
 
     static void beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
                                 EasyAuth344Bridge bridge, FabricCrackedNotice crackedNotice) {
+        beforeConfigure(listener, server, bridge, crackedNotice, System.currentTimeMillis());
+    }
+
+    static void beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
+                                EasyAuth344Bridge bridge, FabricCrackedNotice crackedNotice, long now) {
         GameProfile profile = listener.getOwner();
+        Connection connection = listener.getPacketContext().orElseThrow(PacketContext.CONNECTION);
+        disconnect(connection);
         if (FabricBedrockLogin.hasClaim(profile)) {
             try {
                 String allowedProxyIds;
@@ -185,8 +203,7 @@ public final class FastLoginFabric implements ModInitializer {
                 } catch (RuntimeException unavailable) {
                     throw new AuthUnavailableException("Fabric configuration is unavailable", unavailable);
                 }
-                BEDROCK_LOGIN.capture(listener.getPacketContext().orElseThrow(PacketContext.CONNECTION),
-                        profile, allowedProxyIds, System.currentTimeMillis(),
+                BEDROCK_LOGIN.capture(connection, profile, allowedProxyIds, now,
                         () -> bridge.beforeBedrock(server, profile.name(), profile.id()));
             } catch (RuntimeException failure) {
                 FabricLoginFailure.reject(LOGGER, profile.name(), failure, listener::disconnect);
@@ -201,20 +218,26 @@ public final class FastLoginFabric implements ModInitializer {
             listener.disconnect(FabricMessages.text("bedrock-unsupported"));
             return;
         }
+        JavaAttempt attempt = new JavaAttempt();
+        JAVA_LOGINS.put(connection, attempt);
         try {
             try {
                 bridge.verifyPolicy();
             } catch (RuntimeException unavailable) {
                 throw new AuthUnavailableException("EasyAuth policy check failed", unavailable);
             }
-            IdentityClaim claim = parseVerifiedClaim(profile);
+            VerifiedIdentity verified = parseVerifiedClaim(profile, now);
+            IdentityClaim claim = verified.claim();
             bridge.beforeConfigure(server, claim);
             crackedNotice.beforeConfigure(listener, claim);
             if (FabricConfig.isDebug()) {
                 LOGGER.info("Validated {} forwarding claim for {}; profile property names={}",
                         claim.getDecision(), profile.name(), profile.properties().keySet().size());
             }
+            // Publish only to this attempt. Disconnect or replacement detaches it during account reads.
+            attempt.verified = verified;
         } catch (RuntimeException failure) {
+            JAVA_LOGINS.remove(connection, attempt);
             FabricLoginFailure.reject(LOGGER, profile.name(), failure, listener::disconnect);
         }
     }
@@ -225,7 +248,7 @@ public final class FastLoginFabric implements ModInitializer {
         if (FabricBedrockLogin.hasClaim(profile)) {
             try {
                 var attempt = BEDROCK_LOGIN.take(handler.getPacketContext().orElseThrow(PacketContext.CONNECTION),
-                        handler.player, profile, System.currentTimeMillis());
+                        handler.player, profile);
                 if (attempt != null) {
                     bridge.onBedrockJoin(handler.player, attempt.owner);
                 }
@@ -243,7 +266,13 @@ public final class FastLoginFabric implements ModInitializer {
             return;
         }
         try {
-            IdentityClaim claim = parseVerifiedClaim(profile);
+            Connection connection = handler.getPacketContext().orElseThrow(PacketContext.CONNECTION);
+            JavaAttempt attempt = JAVA_LOGINS.remove(connection);
+            VerifiedIdentity verified = attempt == null ? null : attempt.verified;
+            if (verified == null || !verified.identity().equals(JavaIdentity.from(profile))) {
+                throw new IllegalArgumentException("Missing or changed configured Java identity");
+            }
+            IdentityClaim claim = verified.claim();
             bridge.onJoin(handler.player, claim);
             crackedNotice.onJoin(handler.player, claim);
         } catch (RuntimeException failure) {
@@ -293,51 +322,54 @@ public final class FastLoginFabric implements ModInitializer {
     }
 
     static IdentityClaim parseClaim(GameProfile profile) {
-        return parseClaim(profile, false);
+        return JavaIdentity.from(profile).parse();
     }
 
-    /**
-     * Parses a claim for login admission. In addition to the signature, a v2
-     * claim must still be inside its freshness window; a command issued later in
-     * the same session keeps using {@link #parseClaim(GameProfile)}.
-     *
-     * @param profile the forwarded profile
-     * @return the verified claim
-     */
     static IdentityClaim parseVerifiedClaim(GameProfile profile) {
-        return parseClaim(profile, true);
+        return parseVerifiedClaim(profile, System.currentTimeMillis()).claim();
     }
 
-    private static IdentityClaim parseClaim(GameProfile profile, boolean requireFresh) {
-        List<String> values = new ArrayList<>();
-        for (Property property : profile.properties().get(IdentityClaim.PROPERTY_NAME)) {
-            values.add(property.value());
+    private static VerifiedIdentity parseVerifiedClaim(GameProfile profile, long now) {
+        JavaIdentity identity = JavaIdentity.from(profile);
+        IdentityClaim claim = identity.parse();
+        if (claim.hasFreshness() && !claim.isFresh(now)) {
+            throw new IllegalArgumentException("Stale identity claim");
         }
-        List<String> signatures = new ArrayList<>();
-        for (Property property : profile.properties().get(IdentityClaim.SIGNATURE_PROPERTY_NAME)) {
-            signatures.add(property.value());
+        return new VerifiedIdentity(identity, claim);
+    }
+
+    private static final class JavaAttempt {
+        private volatile VerifiedIdentity verified;
+    }
+
+    private record VerifiedIdentity(JavaIdentity identity, IdentityClaim claim) {
+    }
+
+    // Keep the exact signed bytes and signature presence, independent of unrelated profile properties.
+    private record JavaIdentity(String name, UUID uuid, List<String> values, List<String> signatures) {
+        static JavaIdentity from(GameProfile profile) {
+            return new JavaIdentity(profile.name(), profile.id(),
+                    profile.properties().get(IdentityClaim.PROPERTY_NAME).stream().map(Property::value).toList(),
+                    profile.properties().get(IdentityClaim.SIGNATURE_PROPERTY_NAME).stream()
+                            .map(Property::value).toList());
         }
-        IdentityClaim claim = IdentityClaim.parseForFabric(values, profile.name(), profile.id());
-        verifyClaim(claim, values.get(0), signatures, requireFresh);
-        return claim;
+
+        IdentityClaim parse() {
+            IdentityClaim claim = IdentityClaim.parseForFabric(values, name, uuid);
+            verifySignature(values.get(0), signatures);
+            return claim;
+        }
     }
 
     /**
-     * Verifies the proxy signature when the profile carries one and rejects a
-     * v2 claim outside its freshness window at login. A missing signature keeps
+     * Verifies the proxy signature when the profile carries one. A missing signature keeps
      * the FabricProxy-Lite transport as the trust anchor, the same split the
      * classic backends use for signed forwarding.
      *
-     * @param claim parsed claim
      * @param value exact encoded claim the signature covers
      * @param signatures values of the signature property
-     * @param requireFresh whether the login-time freshness window applies
      */
-    private static void verifyClaim(IdentityClaim claim, String value, List<String> signatures,
-                                    boolean requireFresh) {
-        if (requireFresh && claim.hasFreshness() && !claim.isFresh(System.currentTimeMillis())) {
-            throw new IllegalArgumentException("Stale identity claim");
-        }
+    private static void verifySignature(String value, List<String> signatures) {
         if (signatures.isEmpty()) {
             return;
         }

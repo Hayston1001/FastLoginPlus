@@ -24,20 +24,15 @@ final class FabricBedrockLogin {
     static final class Attempt {
         final String name;
         final UUID uuid;
-        final long deadline;
         final EasyAuth344Bridge.BedrockOwner owner;
         final String encoded;
-        final java.util.List<UUID> allowed;
         Object player;
 
-        Attempt(GameProfile profile, long deadline, EasyAuth344Bridge.BedrockOwner owner,
-                String encoded, java.util.List<UUID> allowed) {
+        Attempt(GameProfile profile, EasyAuth344Bridge.BedrockOwner owner, String encoded) {
             name = profile.name();
             uuid = profile.id();
-            this.deadline = deadline;
             this.owner = owner;
             this.encoded = encoded;
-            this.allowed = allowed;
         }
     }
 
@@ -94,14 +89,15 @@ final class FabricBedrockLogin {
             if (captures.get(connection) != ticket) {
                 throw new IllegalStateException("Bedrock configuration attempt disconnected or was replaced");
             }
-            pending.put(connection, new Attempt(profile, now + BedrockClaim.MAX_AGE_MILLIS, owner, encoded, allowed));
+            pending.put(connection, new Attempt(profile, owner, encoded));
         }
     }
 
-    synchronized Attempt take(Object connection, Object player, GameProfile profile, long now) {
+    synchronized Attempt take(Object connection, Object player, GameProfile profile) {
         Attempt attempt = pending.get(connection);
+        var properties = profile.properties().get(BedrockClaim.PROPERTY_NAME);
         if (attempt == null || !attempt.name.equals(profile.name()) || !attempt.uuid.equals(profile.id())
-                || now > attempt.deadline) {
+                || properties.size() != 1 || !attempt.encoded.equals(properties.iterator().next().value())) {
             throw FabricMessages.failure("bedrock-unsupported");
         }
         if (attempt.player != null) {
@@ -112,7 +108,6 @@ final class FabricBedrockLogin {
         }
         // Consume before account reads/persistence, including every failure path.
         attempt.player = player;
-        verify(attempt.encoded, profile.name(), profile.id(), attempt.allowed, now);
         return attempt;
     }
 

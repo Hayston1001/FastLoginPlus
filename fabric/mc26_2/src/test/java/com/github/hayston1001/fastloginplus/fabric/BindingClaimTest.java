@@ -36,7 +36,6 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -238,10 +237,14 @@ class BindingClaimTest {
     }
 
     private void joinThroughEntrypoint(IdentityClaim claim) {
-        try (var fabric = mockStatic(FastLoginFabric.class, CALLS_REAL_METHODS)) {
-            fabric.when(() -> FastLoginFabric.parseVerifiedClaim(player.getGameProfile())).thenReturn(claim);
-            FastLoginFabric.onJoin(player.connection, bridge, mock(FabricCrackedNotice.class));
-        }
+        var profile = BedrockBoundaryWiringTest.withClaim(claim);
+        var context = BedrockBoundaryWiringTest.context();
+        when(player.getGameProfile()).thenReturn(profile);
+        when(player.connection.getPacketContext()).thenReturn(context);
+        var notice = mock(FabricCrackedNotice.class);
+        FastLoginFabric.beforeConfigure(BedrockBoundaryWiringTest.listener(profile, context),
+                mock(MinecraftServer.class), mock(EasyAuth344Bridge.class), notice);
+        FastLoginFabric.onJoin(player.connection, bridge, notice);
     }
 
     private IdentityClaim claim(IdentityClaim.Consent consent) {
