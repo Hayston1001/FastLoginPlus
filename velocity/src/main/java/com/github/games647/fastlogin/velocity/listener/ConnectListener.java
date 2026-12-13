@@ -211,9 +211,9 @@ public class ConnectListener {
 
     @Subscribe(order = PostOrder.LAST)
     public void onGameProfileRequest(GameProfileRequestEvent event) {
-        LoginSession claimSession = plugin.getSession().get(event.getConnection().getRemoteAddress());
+        VelocityLoginSession claimSession = plugin.getSession().get(event.getConnection().getRemoteAddress());
         if (event.isOnlineMode()) {
-            LoginSession session = plugin.getSession().get(event.getConnection().getRemoteAddress());
+            LoginSession session = claimSession;
             if (session == null) {
                 plugin.getLog().error("No active login session found for onlinemode player {}", event.getUsername());
                 earlyDeclarations.attempt(EarlyDeclarationSupport.FailureKind.PREMIUM_CLAIM,
@@ -242,19 +242,10 @@ public class ConnectListener {
             playerProfile.setId(verifiedUUID);
             if (!(boolean) plugin.getCore().getConfig().get("premiumUuid")) {
                 UUID offlineUUID = UUIDAdapter.generateOfflineId(event.getUsername());
-                // hand the verified Mojang UUID to the backend as a GameProfile
-                // property. It rides the modern player-info forwarding payload, which the
-                // backend decodes in the login phase — before AuthMe's preJoin dialog — so
-                // the backend can pre-create the record and close the dialog on the very
-                // first login. A separate plugin message cannot get there that early.
-                // The forwarding HMAC protects the payload in transit,
-                // but authorship is the proxy process as a whole, not this plugin: any
-                // proxy-side code could inject the same property. Written BEFORE withId so the
-                // rewrite below cannot discard it.
-                // Property's constructor rejects a null signature; an empty string is
-                // accepted and serialises as hasSignature=false.
+                // Paper filters legacy property names before configure. The underscore spelling
+                // survives both transports and reaches AuthMe before play-stage plugin messages.
                 event.setGameProfile(event.getGameProfile().addProperty(new GameProfile.Property(
-                        ForwardingAttributes.PREMIUM_UUID, verifiedUUID.toString(), "")));
+                        ForwardingAttributes.PREMIUM_UUID_LEGACY, verifiedUUID.toString(), "")));
                 if (plugin.getCore().isDebug()) {
                     plugin.getLog().info("Attaching verified premium UUID {} to the forwarded profile",
                             verifiedUUID);
@@ -316,7 +307,29 @@ public class ConnectListener {
         player.setGameProfileProperties(properties);
     }
 
-    private void attachIdentityClaim(GameProfileRequestEvent event, LoginSession session) {
+    @Subscribe(order = PostOrder.LAST)
+    public void refreshIdentityClaim(ServerPreConnectEvent event) {
+        Player player = event.getPlayer();
+        VelocityLoginSession session = plugin.getSession().get(player.getRemoteAddress());
+        IdentityClaim identity = session == null ? null : session.getForwardingIdentity();
+        if (identity == null || !identity.getPlayerName().equals(player.getUsername())
+                || !identity.getForwardedUuid().equals(player.getUniqueId())
+                || player.isOnlineMode() != (identity.getDecision() == IdentityClaim.Decision.PREMIUM_VERIFIED)) {
+            return;
+        }
+
+        // Only the login session supplies facts. Never renew claims read from mutable profile properties.
+        IdentityClaim fresh = new IdentityClaim(identity.getDecision(), identity.getPlayerName(),
+                identity.getForwardedUuid(), identity.getVerifiedMojangUuid(), identity.getFacts(),
+                null, System.currentTimeMillis(), UUID.randomUUID());
+        List<Property> properties = new ArrayList<>(player.getGameProfileProperties());
+        properties.removeIf(property -> ForwardingAttributes.IDENTITY.equals(property.getName())
+                || ForwardingAttributes.IDENTITY_SIGNATURE.equals(property.getName()));
+        addSignedIdentity(properties, fresh);
+        player.setGameProfileProperties(properties);
+    }
+
+    private void attachIdentityClaim(GameProfileRequestEvent event, VelocityLoginSession session) {
         GameProfile profile = event.getGameProfile();
         UUID forwardedUuid = profile.getId();
         if (forwardedUuid == null) {
@@ -349,13 +362,7 @@ public class ConnectListener {
         } catch (IllegalArgumentException invalidProfile) {
             throw new IllegalArgumentException("Cannot attach identity claim for an invalid profile", invalidProfile);
         }
-        String identityValue = claim.encode();
-        properties.add(new Property(ForwardingAttributes.IDENTITY, identityValue, ""));
-        // Legacy and BungeeGuard forwarding do not sign the profile, so the backend
-        // authenticates flp_identity with this HMAC keyed by the shared proxy id.
-        // Modern forwarding signs the whole payload and ignores the extra property.
-        properties.add(new Property(ForwardingAttributes.IDENTITY_SIGNATURE,
-                IdentityClaim.sign(identityValue, plugin.getProxyId()), ""));
+        addSignedIdentity(properties, claim);
         if (claim.getDecision() == IdentityClaim.Decision.OFFLINE && claim.isSameNameCracked()) {
             try {
                 CrackedNoticeClaim notice = plugin.getCrackedNoticeDelivery().prepare(
@@ -369,6 +376,17 @@ public class ConnectListener {
             }
         }
         event.setGameProfile(profile.withProperties(properties));
+        if (session != null && claim.getDecision() != IdentityClaim.Decision.UNDECIDED) {
+            session.setForwardingIdentity(claim);
+        }
+    }
+
+    private void addSignedIdentity(List<Property> properties, IdentityClaim claim) {
+        String identityValue = claim.encode();
+        properties.add(new Property(ForwardingAttributes.IDENTITY, identityValue, ""));
+        // Legacy and BungeeGuard forwarding need a separate HMAC over the exact encoded value.
+        properties.add(new Property(ForwardingAttributes.IDENTITY_SIGNATURE,
+                IdentityClaim.sign(identityValue, plugin.getProxyId()), ""));
     }
 
     private List<GameProfile.Property> removeSkin(Collection<Property> oldProperties) {

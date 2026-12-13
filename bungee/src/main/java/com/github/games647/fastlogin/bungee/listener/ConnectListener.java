@@ -398,12 +398,9 @@ public class ConnectListener implements Listener {
      *
      * <p>BungeeCord serialises those properties into the handshake it sends to the backend when
      * IP forwarding is enabled, and the backend reads the value back in the configuration phase
-     * — before AuthMe can show its preJoin dialog. Velocity achieves the same with its own
-     * modern-forwarding property.</p>
-     *
-     * <p>The name is not the one Velocity uses: Paper drops legacy-forwarded properties whose
-     * name is not {@code \w{0,16}}, and that spelling contains hyphens
-     * ({@link ForwardingAttributes#PREMIUM_UUID_LEGACY}).</p>
+     * — before AuthMe can show its preJoin dialog. Velocity writes the same name: Paper drops
+     * legacy-forwarded properties whose name is not {@code \w{0,16}}, and the hyphenated spelling
+     * cannot survive there ({@link ForwardingAttributes#PREMIUM_UUID_LEGACY}).</p>
      *
      * @param connection  the login connection being established
      * @param username    the player name, for log messages

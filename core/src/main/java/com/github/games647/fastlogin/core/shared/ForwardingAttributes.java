@@ -27,11 +27,8 @@ import com.github.games647.fastlogin.protocol.IdentityClaim;
  * victim's Mojang UUID. Modern forwarding therefore needs no second signature. Legacy
  * identity claims instead carry a separate HMAC keyed by the existing proxy UUID.</p>
  *
- * <p><b>Two transports, two names.</b> BungeeCord's legacy forwarding appends the login profile's
- * properties to the handshake's host field as JSON, so the same attestation can ride it — but Paper
- * rebuilds the profile from that payload through a name filter, which is why that path cannot reuse
- * {@link #PREMIUM_UUID}. Both names are read by the backend, so a network mixing proxy software (or
- * running an older jar on one side) keeps working.</p>
+ * <p>Both proxies write {@link #PREMIUM_UUID_LEGACY} because Velocity also supports legacy
+ * forwarding. Backends accept both names for compatibility with older Velocity plugins.</p>
  */
 public final class ForwardingAttributes {
 
@@ -42,21 +39,18 @@ public final class ForwardingAttributes {
     public static final String IDENTITY_SIGNATURE = IdentityClaim.SIGNATURE_PROPERTY_NAME;
 
     /**
-     * Carries the Mojang UUID the proxy verified for this connection, over Velocity's modern
-     * player-information forwarding. Written only when the connection actually was verified as
-     * premium; absent otherwise (cracked, Floodgate).
+     * Original spelling used by older Velocity plugins with modern forwarding.
      */
     public static final String PREMIUM_UUID = "flp-premium-uuid";
 
     /**
-     * The same attestation over BungeeCord's legacy forwarding, where the name cannot be
-     * {@link #PREMIUM_UUID}.
+     * Verified Mojang UUID for a premium connection whose forwarded UUID was rewritten.
      *
      * <p>The reason is mechanical: Paper rebuilds the player profile from the legacy handshake
      * and discards every property whose name does not match {@code \w{0,16}} — letters, digits
      * and underscores only, at most 16 characters — so a name containing hyphens disappears
      * there without an error or a log line. Velocity's modern forwarding reads the names
-     * verbatim, which is why that transport keeps the original spelling.</p>
+     * verbatim, so the underscore spelling works there too.</p>
      */
     public static final String PREMIUM_UUID_LEGACY = "flp_premium_uuid";
 

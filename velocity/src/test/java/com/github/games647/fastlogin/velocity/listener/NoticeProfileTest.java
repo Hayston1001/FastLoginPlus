@@ -108,6 +108,7 @@ class NoticeProfileTest {
                 .map(GameProfile.Property::getValue).collect(Collectors.toList());
         assertEquals(1, identityValues.size());
         IdentityClaim identity = IdentityClaim.parseExactlyOne(identityValues, "TestUser", id);
+        assertEquals(identity.encode(), session.getForwardingIdentity().encode());
         assertFalse(identity.isAutoLogin());
         assertEquals(IdentityClaim.Decision.OFFLINE, identity.getDecision());
         assertEquals(14, identity.encode().split(":").length);
