@@ -169,6 +169,37 @@ class BedrockBoundaryWiringTest {
     }
 
     @Test
+    void switchingRequiresANewNonceEvenWithinTheFreshnessWindow() {
+        long now = System.currentTimeMillis();
+        var original = FabricClaimVerificationTest.claim(now);
+        var renewed = FabricClaimVerificationTest.claim(now);
+        var first = FabricClaimVerificationTest.profile(original,
+                IdentityClaim.sign(original.encode(), FabricBedrockLoginTest.PROXY));
+        var second = FabricClaimVerificationTest.profile(renewed,
+                IdentityClaim.sign(renewed.encode(), FabricBedrockLoginTest.PROXY));
+        try (var config = mockStatic(FabricConfig.class)) {
+            config.when(FabricConfig::startup).thenReturn(
+                    new FabricConfig.StartupSettings(FabricBedrockLoginTest.PROXY.toString()));
+            var initial = listener(first, context);
+            FastLoginFabric.beforeConfigure(initial, server, bridge, notice, now);
+            verify(initial, never()).disconnect(any(Component.class));
+            FastLoginFabric.disconnect(context.orElseThrow(PacketContext.CONNECTION));
+
+            var replay = listener(first, context());
+            FastLoginFabric.beforeConfigure(replay, server, bridge, notice, now);
+            verify(replay).disconnect(any(Component.class));
+            verify(bridge).beforeConfigure(any(), any());
+
+            var nextContext = context();
+            var next = listener(second, nextContext);
+            FastLoginFabric.beforeConfigure(next, server, bridge, notice, now);
+            verify(next, never()).disconnect(any(Component.class));
+            verify(notice).beforeConfigure(org.mockito.ArgumentMatchers.eq(next), any());
+            FastLoginFabric.disconnect(nextContext.orElseThrow(PacketContext.CONNECTION));
+        }
+    }
+
+    @Test
     void missingDisconnectedOrChangedIdentityCannotJoin() {
         var claim = FabricClaimVerificationTest.claim(System.currentTimeMillis());
         var profile = withClaim(claim);
@@ -183,12 +214,19 @@ class BedrockBoundaryWiringTest {
         FastLoginFabric.onJoin(disconnected, bridge, notice);
         verify(disconnected).disconnect(any(Component.class));
 
-        for (var changed : java.util.List.of(new GameProfile(profile.id(), "Other", profile.properties()),
-                new GameProfile(UUID.randomUUID(), profile.name(), profile.properties()),
-                withClaim(FabricClaimVerificationTest.claim(System.currentTimeMillis())),
-                FabricClaimVerificationTest.profile(claim,
-                        IdentityClaim.sign(claim.encode(), FabricBedrockLoginTest.PROXY)))) {
-            FastLoginFabric.beforeConfigure(listener(profile, context), server, bridge, notice);
+        for (int change = 0; change < 4; change++) {
+            var fresh = FabricClaimVerificationTest.claim(System.currentTimeMillis());
+            var current = withClaim(fresh);
+            var changed = switch (change) {
+                case 0 -> new GameProfile(current.id(), "Other", current.properties());
+                case 1 -> new GameProfile(UUID.randomUUID(), current.name(), current.properties());
+                case 2 -> withClaim(FabricClaimVerificationTest.claim(System.currentTimeMillis()));
+                default -> FabricClaimVerificationTest.profile(fresh,
+                        IdentityClaim.sign(fresh.encode(), FabricBedrockLoginTest.PROXY));
+            };
+            var configured = listener(current, context);
+            FastLoginFabric.beforeConfigure(configured, server, bridge, notice);
+            verify(configured, never()).disconnect(any(Component.class));
             var replacement = handler(changed);
             FastLoginFabric.onJoin(replacement, bridge, notice);
             verify(replacement).disconnect(any(Component.class));

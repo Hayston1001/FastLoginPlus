@@ -6,6 +6,7 @@
 package com.github.hayston1001.fastloginplus.fabric;
 
 import com.github.hayston1001.fastloginplus.fabric.protocol.IdentityClaim;
+import com.github.hayston1001.fastloginplus.fabric.protocol.IdentityClaimReplayCache;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.brigadier.CommandDispatcher;
@@ -49,6 +50,9 @@ public final class FastLoginFabric implements ModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("fastloginplus_fabric");
     private static ScheduledExecutorService updateExecutor;
     private static final FabricBedrockLogin BEDROCK_LOGIN = new FabricBedrockLogin();
+    private static final IdentityClaimReplayCache JAVA_NONCES = new IdentityClaimReplayCache(
+            IdentityClaimReplayCache.DEFAULT_CAPACITY,
+            IdentityClaim.MAX_AGE_MILLIS + IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
     private static final Map<Connection, JavaAttempt> JAVA_LOGINS =
             Collections.synchronizedMap(new IdentityHashMap<>());
 
@@ -228,6 +232,9 @@ public final class FastLoginFabric implements ModInitializer {
             }
             VerifiedIdentity verified = parseVerifiedClaim(profile, now);
             IdentityClaim claim = verified.claim();
+            if (claim.hasFreshness() && !JAVA_NONCES.register(claim.getNonce(), now)) {
+                throw new IllegalArgumentException("Replayed identity claim or full replay cache");
+            }
             bridge.beforeConfigure(server, claim);
             crackedNotice.beforeConfigure(listener, claim);
             if (FabricConfig.isDebug()) {
