@@ -68,7 +68,7 @@ class UnverifiedDeclarationTest {
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", new ProxyBedrockPreLogin(plugin));
         set("preLoginAttestations", new ConcurrentHashMap<String, UUID>());
-        set("admittedLegacyNonces", com.google.common.cache.CacheBuilder.newBuilder().build());
+        set("legacyAdmissions", new LegacyAdmissions());
         set("crackedOverrides", new ConcurrentHashMap<String, Long>());
         doReturn(plugin).when(core).getPlugin();
         doReturn("FastLoginPlus").when(plugin).getName();
@@ -151,7 +151,7 @@ class UnverifiedDeclarationTest {
         when(manager.isSignedForwarding()).thenReturn(false);
         IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.OFFLINE, "TestUser", uuid, null, facts(), proxy, System.currentTimeMillis(), UUID.randomUUID());
         ConfigureConnection connection = new ConfigureConnection(new Profile(uuid, claim.encode(), null).signed(proxy));
-        assertFalse(plugin.isUntrustedPremiumConnection(connection.getProfile(), "TestUser", uuid));
+        assertFalse(plugin.isUntrustedPremiumConnection(connection.getProfile(), "TestUser", uuid, address));
         Method configure = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
         configure.setAccessible(true);
         configure.invoke(plugin, new ConfigureEvent(connection));
@@ -408,7 +408,7 @@ class UnverifiedDeclarationTest {
                 new IdentityClaim.Facts(false, true, IdentityClaim.Consent.NO, true, true, false), proxy,
                 System.currentTimeMillis(), UUID.randomUUID());
         Profile profile = new Profile(uuid, claim.encode(), null).signed(proxy);
-        assertFalse(plugin.isUntrustedPremiumConnection(profile, "TestUser", uuid));
+        assertFalse(plugin.isUntrustedPremiumConnection(profile, "TestUser", uuid, address));
         configureWithLookup(profile, UUID.randomUUID());
         assertNoPremiumGrant();
         verify(core, never()).getResolver();
@@ -431,14 +431,66 @@ class UnverifiedDeclarationTest {
                 new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, true, true, false), proxy,
                 System.currentTimeMillis(), UUID.randomUUID()).encode();
         Profile rewritten = new Profile(uuid, rewrittenClaim, premium).signed(proxy);
+        assertTrue(rewritten.getProperties().stream().allMatch(p -> p.getName().matches("\\w{0,16}")));
         Profile direct = new Profile(premium, verifiedClaim(premium, null), null).signed(proxy);
-        assertFalse(plugin.isUntrustedPremiumConnection(rewritten, "TestUser", uuid));
+        assertFalse(plugin.isUntrustedPremiumConnection(rewritten, "TestUser", uuid, address));
         configureWithLookup(rewritten, premium);
         configureWithLookup(rewritten, premium);
-        assertFalse(plugin.isUntrustedPremiumConnection(direct, "TestUser", premium));
+        assertFalse(plugin.isUntrustedPremiumConnection(direct, "TestUser", premium, address));
         configureWithLookup(direct, premium);
         verify(integrator, times(2)).markPlayerAsPremium("TestUser", premium);
         verify(core, never()).getResolver();
+    }
+
+    @Test
+    void paperKeepsTheUnderscoreAttestationAndDropsTheHyphenatedOne() throws Exception {
+        when(manager.isSignedForwarding()).thenReturn(false);
+        when(integrator.isAuthMePremiumEnabled()).thenReturn(true);
+        UUID premium = UUID.randomUUID();
+
+        // The old Velocity spelling. Paper's legacy handshake parser discards it before the
+        // pre-login and configure profiles exist, so the fast path never runs.
+        Profile dropped = new Profile(uuid, premiumClaim(premium), premium,
+                ForwardingAttributes.PREMIUM_UUID).signed(proxy).filteredByPaper();
+        assertTrue(dropped.getProperties().stream()
+                .noneMatch(p -> ForwardingAttributes.PREMIUM_UUID.equals(p.getName())));
+        assertFalse(plugin.isUntrustedPremiumConnection(dropped, "TestUser", uuid, address));
+        configureWithLookup(dropped, premium);
+        assertNoPremiumGrant();
+
+        // The spelling both proxies write now survives the same filter and reaches configure.
+        Profile kept = new Profile(uuid, premiumClaim(premium), premium,
+                ForwardingAttributes.PREMIUM_UUID_LEGACY).signed(proxy).filteredByPaper();
+        assertEquals(premium.toString(), kept.getProperties().stream()
+                .filter(p -> ForwardingAttributes.PREMIUM_UUID_LEGACY.equals(p.getName()))
+                .findFirst().map(Property::getValue).orElse(null));
+        assertFalse(plugin.isUntrustedPremiumConnection(kept, "TestUser", uuid, address));
+        configureWithLookup(kept, premium);
+        verify(integrator).markPlayerAsPremium("TestUser", premium);
+    }
+
+    @Test
+    void rapidReconnectUsesFreshAdmissionDespiteCachedDeclaration() throws Exception {
+        when(manager.isSignedForwarding()).thenReturn(false);
+        when(integrator.isAuthMePremiumEnabled()).thenReturn(true);
+        UUID premium = UUID.randomUUID();
+        Profile cached = new Profile(uuid, new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED,
+                "TestUser", uuid, premium, facts(), proxy, System.currentTimeMillis(), UUID.randomUUID())
+                .encode(), premium).signed(proxy);
+        InetSocketAddress previous = new InetSocketAddress("127.0.0.1", 12345);
+        assertFalse(plugin.isUntrustedPremiumConnection(cached, "TestUser", uuid, previous));
+        configureWithLookup(cached, premium);
+        verify(integrator, never()).applyProxyAutoLogin(anyBoolean());
+        Profile fresh = new Profile(uuid, new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED,
+                "TestUser", uuid, premium,
+                new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, true, true, false),
+                proxy, System.currentTimeMillis(), UUID.randomUUID()).encode(), premium).signed(proxy);
+        assertFalse(plugin.isUntrustedPremiumConnection(fresh, "TestUser", uuid, address));
+        assertTrue(plugin.isUntrustedPremiumConnection(cached, "TestUser", uuid, previous));
+        configureWithLookup(cached, premium);
+        configureWithLookup(cached, premium);
+        verify(integrator).markPlayerAsPremium("TestUser", premium);
+        verify(integrator).applyProxyAutoLogin(true);
     }
 
     @Test
@@ -450,7 +502,7 @@ class UnverifiedDeclarationTest {
         Profile conflict = new Profile(uuid, value, UUID.randomUUID()).signed(proxy);
         assertTrue(plugin.isUntrustedPremiumConnection(conflict, "TestUser", uuid));
         assertFalse(plugin.isUntrustedPremiumConnection(new Profile(uuid, value, premium).signed(proxy),
-                "TestUser", uuid));
+                "TestUser", uuid, address));
         configureWithLookup(conflict, premium);
         verify(hook, never()).inspectAccount(anyString());
         assertNoPremiumGrant();
@@ -478,6 +530,12 @@ class UnverifiedDeclarationTest {
         assertTrue(message.getValue().contains("backend port must be reachable only by your proxy"));
         assertTrue(message.getValue().contains("direct connections can impersonate players"));
         assertTrue(message.getValue().contains("plaintext"));
+    }
+
+    private String premiumClaim(UUID premium) {
+        return new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED, "TestUser", uuid, premium,
+                new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, true, true, false),
+                proxy, System.currentTimeMillis(), UUID.randomUUID()).encode();
     }
 
     private String verifiedClaim(UUID connection, UUID source) {
@@ -519,12 +577,12 @@ class UnverifiedDeclarationTest {
         public ConfigureConnection getConnection() { return connection; }
     }
 
-    public static final class ConfigureConnection implements PlayerConnection {
+    public final class ConfigureConnection implements PlayerConnection {
         private final Profile profile;
         private Component reason;
         public ConfigureConnection(Profile profile) { this.profile = profile; }
         public Profile getProfile() { return profile; }
-        public InetSocketAddress getClientAddress() { return new InetSocketAddress("127.0.0.1", 12345); }
+        public InetSocketAddress getClientAddress() { return address; }
         @Override
         public void disconnect(Component reason) { this.reason = reason; }
     }
@@ -533,6 +591,8 @@ class UnverifiedDeclarationTest {
         private final UUID uuid;
         private final String claim;
         private final UUID premium;
+        private String premiumProperty = ForwardingAttributes.PREMIUM_UUID_LEGACY;
+        private boolean paperFilter;
         private boolean duplicate;
         private String signature;
         public Profile signed(UUID proxy) { signature = IdentityClaim.sign(claim, proxy); return this; }
@@ -540,21 +600,38 @@ class UnverifiedDeclarationTest {
         public Profile(UUID uuid, String claim, UUID premium) {
             this.uuid = uuid; this.claim = claim; this.premium = premium;
         }
+        public Profile(UUID uuid, String claim, UUID premium, String premiumProperty) {
+            this(uuid, claim, premium);
+            this.premiumProperty = premiumProperty;
+        }
+        /** Rebuilds this profile the way Paper rebuilds it from a legacy handshake. */
+        public Profile filteredByPaper() {
+            Profile copy = new Profile(uuid, claim, premium, premiumProperty);
+            copy.paperFilter = true;
+            copy.duplicate = duplicate;
+            copy.signature = signature;
+            return copy;
+        }
         public String getName() { return "TestUser"; }
         public UUID getId() { return uuid; }
         public Collection<Property> getProperties() {
             java.util.List<Property> properties = new java.util.ArrayList<>();
             if (claim != null) {
-                properties.add(new Property(IdentityClaim.PROPERTY_NAME, claim));
-                if (duplicate) { properties.add(new Property(IdentityClaim.PROPERTY_NAME, claim)); }
+                add(properties, IdentityClaim.PROPERTY_NAME, claim);
+                if (duplicate) { add(properties, IdentityClaim.PROPERTY_NAME, claim); }
             }
             if (premium != null) {
-                properties.add(new Property(ForwardingAttributes.PREMIUM_UUID_LEGACY, premium.toString()));
+                add(properties, premiumProperty, premium.toString());
             }
             if (signature != null) {
-                properties.add(new Property(IdentityClaim.SIGNATURE_PROPERTY_NAME, signature));
+                add(properties, IdentityClaim.SIGNATURE_PROPERTY_NAME, signature);
             }
             return properties;
+        }
+        private void add(java.util.List<Property> properties, String name, String value) {
+            if (!paperFilter || name.matches("\\w{0,16}")) {
+                properties.add(new Property(name, value));
+            }
         }
     }
 

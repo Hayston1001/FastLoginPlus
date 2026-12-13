@@ -82,29 +82,16 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     com.github.games647.fastlogin.protocol.IdentityClaimReplayCache.DEFAULT_CAPACITY,
                     com.github.games647.fastlogin.protocol.IdentityClaim.MAX_AGE_MILLIS
                             + com.github.games647.fastlogin.protocol.IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
-    // Paper can replace the profile between pre-login and configuration.
-    private final com.google.common.cache.Cache<String, UUID> admittedLegacyNonces =
-            com.google.common.cache.CacheBuilder.newBuilder().maximumSize(16384)
-                    .expireAfterWrite(3, java.util.concurrent.TimeUnit.MINUTES).build();
+    private final LegacyAdmissions legacyAdmissions = new LegacyAdmissions();
     /** Kick messages for logins refused during the configuration phase. */
     private final java.util.concurrent.ConcurrentMap<String, String> pendingKicks =
             new ConcurrentHashMap<>();
     private final Map<UUID, FloodgateState> playerFloodgateState = new ConcurrentHashMap<>();
 
     /**
-     * Premium UUIDs observed on the profile at {@code AsyncPlayerPreLoginEvent}, keyed by player
-     * name. Consumed during the configuration phase to prove that an attestation seen there
-     * actually arrived with this login.
-     *
-     * <p>Paper keeps the fully filled profile — properties included — in its
-     * {@code filledProfileCache}, indexed by both name and UUID. With {@code premiumUuid: false}
-     * a premium login is rewritten to the name-derived offline UUID, i.e. the very UUID a cracked
-     * login with the same name carries, so a later cracked connection can be handed that cached
-     * profile and would be mistaken for proxy-attested premium. The pre-login profile is not
-     * affected by that cache, so requiring the two to agree makes an attestation single-use.
-     *
-     * <p>The entry is overwritten or cleared on every pre-login and removed when consumed; a name
-     * that never reaches configuration leaves at most one stale entry behind.
+     * Signed forwarding checks cached premium properties against the pre-login UUID.
+     * With premiumUuid disabled, Paper can reuse a premium profile for an offline player
+     * with the same name and UUID. Legacy forwarding uses its connection snapshot instead.
      */
     private final ConcurrentMap<String, UUID> preLoginAttestations = new ConcurrentHashMap<>();
     private final ProxyBedrockPreLogin proxyBedrockPreLogin = new ProxyBedrockPreLogin(this);
@@ -916,10 +903,18 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             address = (java.net.InetSocketAddress) connection.getClass()
                 .getMethod("getClientAddress").invoke(connection);
             forwardedPremiumUuid = readForwardedPremiumUuid(profile);
-            identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
-            if (identityDeclaration != null && !bungeeManager.isSignedForwarding()
-                    && !admittedLegacyNonces.asMap().remove(playerName, identityDeclaration.getNonce())) {
-                return;
+            UUID preLoginAttestation = preLoginAttestations.remove(playerName);
+            if (bungeeManager.isSignedForwarding()) {
+                identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
+            } else {
+                LegacyAdmissions.Snapshot admission = legacyAdmissions.consume(address, playerName, connectionUuid);
+                if (admission == null) {
+                    trustsPremiumAttestation(playerName, null, forwardedPremiumUuid != null
+                            || usesForwardedUuidAttestation(null, connectionUuid, playerName));
+                    return;
+                }
+                identityDeclaration = admission.claim;
+                preLoginAttestation = admission.attestation;
             }
             if (identityDeclaration != null && forwardedPremiumUuid != null
                     && !forwardedPremiumUuid.equals(identityDeclaration.getVerifiedMojangUuid())) {
@@ -930,7 +925,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             // an attestation only counts when this very login already carried it,
             // before Paper's profile cache could have supplied a stale profile.
             UUID configureAttestation = forwardedPremiumUuid;
-            UUID preLoginAttestation = preLoginAttestations.remove(playerName);
             forwardedPremiumUuid = resolveAttestedUuid(configureAttestation, preLoginAttestation);
             if (configureAttestation != null && forwardedPremiumUuid == null) {
                 logger.warn("Ignoring premium attestation for {} — it was not present on this "
@@ -1230,10 +1224,10 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * and holds a version-4 UUID — a malformed or non-v4 value is treated as "not attested",
      * falling back to the Mojang-lookup path, exactly as if the property were absent.</p>
      *
-     * <p>Both proxy transports use this carrier but spell the name differently: Velocity's
-     * modern forwarding keeps {@link ForwardingAttributes#PREMIUM_UUID}, while BungeeCord's
-     * legacy handshake needs {@link ForwardingAttributes#PREMIUM_UUID_LEGACY} because Paper
-     * filters legacy property names. Either one counts as an attestation.</p>
+     * <p>Both proxies write {@link ForwardingAttributes#PREMIUM_UUID_LEGACY}: Paper rebuilds a
+     * legacy-forwarded profile through a {@code \w{0,16}} name filter, and the underscore spelling
+     * is also read verbatim on modern forwarding. The hyphenated
+     * {@link ForwardingAttributes#PREMIUM_UUID} is still accepted for older proxies.</p>
      *
      * @param profile the Paper player profile from the configure event
      * @return the attested premium UUID, or null if the proxy attested nothing
@@ -1342,6 +1336,12 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @return whether admission must be refused
      */
     public boolean isUntrustedPremiumConnection(Object profile, String playerName, UUID connectionUuid) {
+        return isUntrustedPremiumConnection(profile, playerName, connectionUuid, null);
+    }
+
+    public boolean isUntrustedPremiumConnection(Object profile, String playerName, UUID connectionUuid,
+                                                java.net.InetSocketAddress address) {
+        legacyAdmissions.clear(address);
         if (proxyBedrockPreLogin.hasTrustedDeclaration(playerName, connectionUuid)) {
             return false;
         }
@@ -1354,7 +1354,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             return true;
         }
         if (claim == null) {
-            admittedLegacyNonces.invalidate(playerName);
             return false;
         }
         UUID attested = readForwardedPremiumUuid(profile);
@@ -1366,7 +1365,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             logger.warn("Refusing replayed identity claim for {}", playerName);
             return true;
         }
-        admittedLegacyNonces.put(playerName, claim.getNonce());
+        legacyAdmissions.remember(address, claim, attested);
         return false;
     }
 

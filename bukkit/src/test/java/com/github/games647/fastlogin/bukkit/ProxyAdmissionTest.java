@@ -49,7 +49,7 @@ class ProxyAdmissionTest {
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", new ProxyBedrockPreLogin(plugin));
         set("logger", logger);
-        set("admittedLegacyNonces", com.google.common.cache.CacheBuilder.newBuilder().build());
+        set("legacyAdmissions", new LegacyAdmissions());
         when(manager.isEnabled()).thenReturn(true);
         when(manager.isProxyAllowed(proxy)).thenReturn(true);
         when(manager.getAllowedProxyIds()).thenReturn(java.util.Collections.singleton(proxy));
@@ -163,6 +163,14 @@ class ProxyAdmissionTest {
         verifyNoInteractions(logger);
     }
 
+    public interface ConnectionEvent {
+        LoginConnection getConnection();
+    }
+
+    public interface LoginConnection {
+        java.net.InetSocketAddress getClientAddress();
+    }
+
     @Test
     void offlineConnectionRegistersNonceBeforeConfigureAndRejectsReplay() throws Exception {
         String value = claim(NAME, offlineUuid, null);
@@ -170,8 +178,13 @@ class ProxyAdmissionTest {
         profile.getProperties().add(new ProfileProperty("flp-premium-uuid", uuid.toString()));
         PaperCacheListener listener = new PaperCacheListener(plugin);
         AsyncPlayerPreLoginEvent first = event(profile);
+        java.net.InetSocketAddress address = new java.net.InetSocketAddress("127.0.0.1", 12345);
+        LoginConnection connection = mock(LoginConnection.class);
+        when(connection.getClientAddress()).thenReturn(address);
+        when(((ConnectionEvent) first).getConnection()).thenReturn(connection);
         when(first.getUniqueId()).thenReturn(offlineUuid);
         listener.onAsyncPlayerPreLogin(first);
+        verify(plugin).isUntrustedPremiumConnection(same(profile), eq(NAME), eq(offlineUuid), same(address));
         verify(first, never()).disallow(any(AsyncPlayerPreLoginEvent.Result.class), anyString());
 
         Field field = FastLoginBukkit.class.getDeclaredField("IDENTITY_CLAIM_REPLAY_CACHE");
@@ -240,7 +253,8 @@ class ProxyAdmissionTest {
     }
 
     private AsyncPlayerPreLoginEvent event(PlayerProfile profile) {
-        AsyncPlayerPreLoginEvent event = mock(AsyncPlayerPreLoginEvent.class);
+        AsyncPlayerPreLoginEvent event = mock(AsyncPlayerPreLoginEvent.class,
+                withSettings().extraInterfaces(ConnectionEvent.class));
         when(event.getName()).thenReturn(NAME);
         when(event.getUniqueId()).thenReturn(uuid);
         when(event.getPlayerProfile()).thenReturn(profile);

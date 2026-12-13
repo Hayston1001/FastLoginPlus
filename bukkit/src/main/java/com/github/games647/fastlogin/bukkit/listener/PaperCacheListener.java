@@ -50,7 +50,11 @@ public class PaperCacheListener implements Listener {
         }
 
         // Before configuration/preJoin: AuthMe must not trust an unsigned handshake's v4 UUID.
-        if (plugin.isUntrustedPremiumConnection(event.getPlayerProfile(), event.getName(), event.getUniqueId())) {
+        java.net.InetSocketAddress address = clientAddress(event);
+        if (address == null
+                ? plugin.isUntrustedPremiumConnection(event.getPlayerProfile(), event.getName(), event.getUniqueId())
+                : plugin.isUntrustedPremiumConnection(event.getPlayerProfile(), event.getName(),
+                        event.getUniqueId(), address)) {
             event.disallow(Result.KICK_OTHER, plugin.getCore().getMessage("proxy-claim-required"));
             return;
         }
@@ -89,6 +93,17 @@ public class PaperCacheListener implements Listener {
 
         session.getSkin().ifPresent(skin -> event.getPlayerProfile().setProperty(new ProfileProperty(Textures.KEY,
                 skin.getValue(), skin.getSignature())));
+    }
+
+    private static java.net.InetSocketAddress clientAddress(AsyncPlayerPreLoginEvent event) {
+        try {
+            Object connection = event.getClass().getMethod("getConnection").invoke(event);
+            return connection == null ? null : (java.net.InetSocketAddress) connection.getClass()
+                    .getMethod("getClientAddress").invoke(connection);
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            // Older Paper versions lack the connection API. Admission still checks the nonce.
+            return null;
+        }
     }
 
     /**
