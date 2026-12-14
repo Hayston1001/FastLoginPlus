@@ -70,6 +70,7 @@ public class VerifyResponseTask implements Runnable {
     private final BukkitLoginSession session;
 
     private final byte[] sharedSecret;
+    private final OptionsLogin options;
 
     // resolved once per server version and published as one immutable holder,
     // so no thread can observe a half-initialised set of methods
@@ -97,6 +98,17 @@ public class VerifyResponseTask implements Runnable {
         this.session = session;
         this.sharedSecret = Arrays.copyOf(sharedSecret, sharedSecret.length);
         this.serverKey = keyPair;
+        this.options = null;
+    }
+
+    VerifyResponseTask(FastLoginBukkit plugin, Player player, BukkitLoginSession session, OptionsLogin options) {
+        this.plugin = plugin;
+        this.player = player;
+        this.session = session;
+        this.options = options;
+        this.packetEvent = null;
+        this.sharedSecret = null;
+        this.serverKey = null;
     }
 
     @Override
@@ -132,7 +144,10 @@ public class VerifyResponseTask implements Runnable {
         }
 
         String serverId = EncryptionUtil.getServerIdHashString("", loginKey, serverKey.getPublic());
+        verifySession(serverId);
+    }
 
+    void verifySession(String serverId) {
         String requestedUsername = session.getRequestUsername();
         InetSocketAddress socketAddress = player.getAddress();
         int retryCount = Math.max(1, ((Number) plugin.getCore().getConfig().get("mojang-retry-count")).intValue());
@@ -145,6 +160,9 @@ public class VerifyResponseTask implements Runnable {
             plugin.getLog().info("Verifying session for {} ...", requestedUsername);
         }
         for (int attempt = 1; attempt <= retryCount; attempt++) {
+            if (options != null && !options.active()) {
+                return;
+            }
             // The player may have disconnected (e.g. the user cancelled the connection)
             // while this async task was queued or during a previous retry. Abort instead
             // of querying Mojang for a player that is no longer connecting.
@@ -159,8 +177,16 @@ public class VerifyResponseTask implements Runnable {
 
             try {
                 Optional<Verification> response = resolver.hasJoined(requestedUsername, serverId, address);
+                if (options != null && !options.active()) {
+                    return;
+                }
                 if (response.isPresent()) {
-                    completeLogin(session, requestedUsername, response.get());
+                    Verification result = response.get();
+                    if (options == null) {
+                        completeLogin(session, requestedUsername, result);
+                    } else if (requestedUsername.equalsIgnoreCase(result.getName()) && result.getId() != null) {
+                        options.apply(result);
+                    }
                     return;
                 }
 
@@ -193,6 +219,9 @@ public class VerifyResponseTask implements Runnable {
                 plugin.getLog().warn(ADDRESS_VERIFY_WARNING);
                 return;
             } catch (IOException ioEx) {
+                if (options != null && !options.active()) {
+                    return;
+                }
                 plugin.getLog().warn("Session server request failed for {} (attempt {}/{}): {}",
                         requestedUsername, attempt, retryCount, ioEx.getMessage());
 
@@ -244,7 +273,7 @@ public class VerifyResponseTask implements Runnable {
         }
     }
 
-    private void completeLogin(BukkitLoginSession session, String requestedUsername, Verification verification) {
+    void completeLogin(BukkitLoginSession session, String requestedUsername, Verification verification) {
         if (plugin.getCore().isDebug()) {
             plugin.getLog().info("Profile {} has a verified premium account", requestedUsername);
         }
@@ -276,7 +305,12 @@ public class VerifyResponseTask implements Runnable {
         // refresh the session cache: its TTL starts at the pre-login write, so
         // a slow Mojang answer could otherwise let it expire before
         // PlayerJoinEvent and drop the player into the password flow
-        plugin.putSession(player.getAddress(), session);
+        if (options == null) {
+            plugin.putSession(player.getAddress(), session);
+        } else if (!plugin.getLoginSessions().replace(plugin.getSessionId(player.getAddress()), session, session)) {
+            options.abort();
+            return;
+        }
 
         plugin.prepareVerifiedAccount(requestedUsername, session);
 
@@ -292,6 +326,10 @@ public class VerifyResponseTask implements Runnable {
         UUID uuid = verification.getId();
         ClientPublicKey clientKey = session.getClientPublicKey();
         channel.eventLoop().execute(() -> {
+            if (options != null) {
+                options.resume(username, uuid);
+                return;
+            }
             if (!channel.isActive()) {
                 return;
             }
@@ -317,7 +355,7 @@ public class VerifyResponseTask implements Runnable {
     }
 
     //try to get the networkManager from ProtocolLib
-    private Object getNetworkManager() throws ClassNotFoundException {
+    Object getNetworkManager() throws ClassNotFoundException {
         NettyChannelInjector injectorContainer = ProtocolLibCompat.getInjector(
                 plugin.getLog(), plugin.getCore().isDebug(), player);
 

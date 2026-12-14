@@ -63,10 +63,9 @@ public class NameCheckTask extends JoinManagement<Player, CommandSender, Protoco
                 synchronized (packetEvent.getAsyncMarker().getProcessingLock()) {
                     packetEvent.setCancelled(true);
                 }
-            } else {
-                ProtocolLibrary.getProtocolManager().getAsynchronousManager()
-                    .signalPacketTransmission(packetEvent);
             }
+            ProtocolLibrary.getProtocolManager().getAsynchronousManager()
+                    .signalPacketTransmission(packetEvent);
         }
     }
 
@@ -83,6 +82,19 @@ public class NameCheckTask extends JoinManagement<Player, CommandSender, Protoco
     @Override
     public void requestPremiumLogin(ProtocolLibLoginSource source, StoredProfile profile,
                                     String username, boolean registered) {
+        if (OptionsLogin.MODERN) {
+            synchronized (packetEvent.getAsyncMarker().getProcessingLock()) {
+                packetEvent.setCancelled(true);
+            }
+            OptionsLogin login = OptionsLogin.current(plugin, player);
+            try {
+                login.request(username, registered, profile);
+            } catch (Exception ex) {
+                login.abort();
+                plugin.getLog().error("Cannot start 26.4 login for {}", username, ex);
+            }
+            return;
+        }
         try {
             source.enableOnlinemode();
         } catch (Exception ex) {

@@ -67,7 +67,7 @@ public class ProtocolLibListener extends PacketAdapter {
         //run async in order to not block the server, because we are making api calls to Mojang
         super(params()
                 .plugin(plugin)
-                .types(START, ENCRYPTION_BEGIN)
+                .types(OptionsLogin.types(START, ENCRYPTION_BEGIN))
                 .optionAsync());
 
         this.plugin = plugin;
@@ -154,14 +154,31 @@ public class ProtocolLibListener extends PacketAdapter {
                         onLoginStart(packetEvent, sender, username);
                         break;
                 }
+            } else if (OptionsLogin.MODERN && (packetType == ENCRYPTION_BEGIN || packetType == OptionsLogin.ACK)) {
+                synchronized (packetEvent.getAsyncMarker().getProcessingLock()) {
+                    packetEvent.setCancelled(true);
+                }
+                OptionsLogin login = OptionsLogin.current(plugin, sender);
+                try {
+                    if (packetType == OptionsLogin.ACK) {
+                        login.acknowledge();
+                    } else {
+                        login.respond(packetEvent.getPacket().getHandle());
+                    }
+                } catch (Exception ex) {
+                    login.abort();
+                    throw ex;
+                }
             } else if (packetType == ENCRYPTION_BEGIN) {
                 onEncryptionBegin(packetEvent, sender);
             } else {
                 plugin.getLog().warn("Unknown packet type received {}", packetType);
             }
         } catch (FieldAccessException fieldAccessEx) {
+            refuseLogin(packetEvent, sender, plugin.getCore().getMessage("invalid-request"));
             plugin.getLog().error("Failed to parse packet {}", packetEvent.getPacketType(), fieldAccessEx);
         } catch (Exception unexpectedEx) {
+            refuseLogin(packetEvent, sender, plugin.getCore().getMessage("invalid-request"));
             // an unexpected reflective failure must not abort the
             // remaining packet handling for this connection
             plugin.getLog().error("Unexpected error processing packet {}",
@@ -292,6 +309,9 @@ public class ProtocolLibListener extends PacketAdapter {
     }
 
     private void onLoginStart(PacketEvent packetEvent, Player player, String username) {
+        if (OptionsLogin.MODERN) {
+            OptionsLogin.begin(plugin, player);
+        }
         //this includes ip:port. Should be unique for an incoming login request with a timeout of 2 minutes
         String sessionKey = player.getAddress().toString();
 
