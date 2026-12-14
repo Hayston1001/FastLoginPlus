@@ -323,10 +323,10 @@ public class ProtocolLibListener extends PacketAdapter {
 
             // start reading from index 1, because 0 is already used by the public key
             Optional<UUID> sessionUUID = packet.getOptionals(Converters.passthrough(UUID.class)).readSafely(1);
-            if (verifyClientKeys && sessionUUID.isPresent() && clientKey.isPresent()
-                    && verifyPublicKey(clientKey.get(), sessionUUID.get())) {
-                // missing or incorrect
-                // expired always not allowed
+            // Missing, expired, forged and owner-mismatched keys are all refused; a key
+            // that passes Mojang signature verification continues to the name check.
+            if (ClientKeyPolicy.shouldRefuse(verifyClientKeys, clientKey.orElse(null),
+                    sessionUUID.orElse(null), Instant.now())) {
                 refuseLogin(packetEvent, player, plugin.getCore().getMessage("invalid-public-key"));
                 plugin.getLog().warn("Invalid public key from player {}", username);
                 return;
@@ -342,14 +342,6 @@ public class ProtocolLibListener extends PacketAdapter {
                 plugin, random, player, packetEvent, username, clientKey.orElse(null), keyPair.getPublic()
         );
         plugin.getScheduler().runAsync(nameCheckTask);
-    }
-
-    private boolean verifyPublicKey(ClientPublicKey clientKey, UUID sessionPremiumUUID) {
-        try {
-            return EncryptionUtil.verifyClientKey(clientKey, Instant.now(), sessionPremiumUUID);
-        } catch (SignatureException | InvalidKeyException | NoSuchAlgorithmException ex) {
-            return false;
-        }
     }
 
     private String getUsername(PacketContainer packet) {
