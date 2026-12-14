@@ -15,9 +15,11 @@
 | `premium-warning` | `true` | 玩家自己申请正版绑定时需要再次输入命令确认; 管理员指定其他玩家时不需要 |
 | `kick-toggle` | `true` | 适用的账号状态变化后踢出玩家; 玩家需要手动重连. `false` 保留当前连接 |
 | `respectIpLimit` | `false` | 后端 AuthMe 注册 IP 限制检查, 代理后面也生效, 不是所有钩子的通用能力 |
-| `verifyClientKeys` | `false` | 独立服 ProtocolLib 对适用客户端的公钥签名验证, 不是 Mojang 会话验证, 也不是代理选项 |
+| `verifyClientKeys` | `false` | 独立服 ProtocolLib 对适用 Java 客户端的公钥签名验证. 经本地 Floodgate 判定的 Bedrock 连接豁免. 不是 Mojang 会话验证, 也不是代理选项 |
 | `useProxyAgnosticResolver` | `true` | 独立服会话验证省略 IP 参数, 用于 DNAT 等环境. 代理模板不包含此项, 代理原生验证另行处理 |
 | `verify-backend-messages` | `true` | 代理检查后端发送的账号管理消息. 仅在受控的旧版本升级期间临时关闭 |
+
+`verifyClientKeys` 只作用于 Java 客户端. Bedrock 玩家连接时不携带 Java 公钥, 因此对本地 Floodgate 判定为 Bedrock 的连接跳过该检查; 名字前缀或 UUID 形状不作为判定依据. Java 客户端缺少公钥, 或公钥过期, 伪造, 归属不符时仍然拒绝.
 
 ## 按目标选择配置
 
