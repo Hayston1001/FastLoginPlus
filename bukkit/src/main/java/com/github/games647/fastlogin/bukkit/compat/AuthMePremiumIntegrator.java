@@ -345,12 +345,7 @@ public final class AuthMePremiumIntegrator {
             try {
                 Object verifier = getPremiumLoginVerifier();
                 if (verifier != null) {
-                    Field verifiedField = verifier.getClass().getDeclaredField("verified");
-                    verifiedField.setAccessible(true);
-                    @SuppressWarnings("unchecked")
-                    java.util.concurrent.ConcurrentHashMap<String, Object> verifiedMap =
-                        (java.util.concurrent.ConcurrentHashMap<String, Object>) verifiedField.get(verifier);
-                    verifiedMap.remove(lowerName);
+                    AuthMeRegistrationCleanup.prepareVerifiedRemoval(verifier, lowerName).remove();
                     if (plugin.getCore().isDebug()) {
                         plugin.getLog().info("Removed {} from AuthMe PremiumLoginVerifier", playerName);
                     }
@@ -591,16 +586,12 @@ public final class AuthMePremiumIntegrator {
                             throw new IllegalStateException("AuthMe premium caches unavailable");
                         }
                         Method removePending = pending.getClass().getMethod("removePending", String.class);
-                        Field verifiedField = verifier.getClass().getDeclaredField("verified");
-                        verifiedField.setAccessible(true);
-                        java.util.Map<?, ?> verified = (java.util.Map<?, ?>) verifiedField.get(verifier);
-                        if (verified == null) {
-                            throw new IllegalStateException("AuthMe verified cache unavailable");
-                        }
+                        AuthMeRegistrationCleanup.VerifiedRemoval verified =
+                                AuthMeRegistrationCleanup.prepareVerifiedRemoval(verifier, lowerName);
                         auditPlaceholderRelease(playerName, verifiedUuid, originalUuid, "ATTEMPT");
                         boolean removed = (boolean) removeAuth.invoke(ds, lowerName);
                         removePending.invoke(pending, lowerName);
-                        verified.remove(lowerName);
+                        verified.remove();
                         if (getAuth.invoke(ds, lowerName) != null) {
                             outcome = ReleaseOutcome.FAILED;
                             plugin.getLog().error("AuthMe placeholder release readback still found a row for {}",

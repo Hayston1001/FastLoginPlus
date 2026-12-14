@@ -339,6 +339,30 @@ class AuthMeRegistrationCleanupTest {
         assertEquals(0, source.deletes);
     }
 
+    static final class Sessions {
+        private final ConcurrentHashMap<String, Object> sessions = new ConcurrentHashMap<>();
+    }
+
+    @Test
+    void nestedSessionIsRemovedOnRollback() {
+        Sessions wrapper = new Sessions();
+        verifier.verified = wrapper;
+        wrapper.sessions.put(NAME, new Object());
+        assertTrue(integrator.deleteRegistration(capture()));
+        assertTrue(wrapper.sessions.isEmpty());
+    }
+
+    @Test
+    void nestedSessionReplacedByEqualReconnectSurvivesRollback() {
+        Sessions wrapper = new Sessions();
+        verifier.verified = wrapper;
+        wrapper.sessions.put(NAME, new String(NAME));
+        Object replacement = new String(NAME);
+        source.afterRemove = () -> wrapper.sessions.put(NAME, replacement);
+        assertFalse(integrator.deleteRegistration(capture()));
+        assertSame(replacement, wrapper.sessions.get(NAME));
+    }
+
     enum Cache { PLAYER, PENDING, VERIFIED }
 
     @ParameterizedTest

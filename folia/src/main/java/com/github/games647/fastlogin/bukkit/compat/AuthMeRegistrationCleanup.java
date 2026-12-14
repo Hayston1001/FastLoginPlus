@@ -89,7 +89,10 @@ final class AuthMeRegistrationCleanup {
             // PlayerAuth.equals() is not a row fingerprint, and a reconnect can replace a cache entry.
             CacheEntry playerEntry = new CacheEntry(playerMap(players), name);
             CacheEntry pendingEntry = new CacheEntry(fieldMap(pending, "pending"), name);
-            CacheEntry verifiedEntry = new CacheEntry(fieldMap(verifier, "verified"), name);
+            // removeVerified is unconditional and could erase a reconnect, even for the same UUID.
+            Object verified = fieldValue(verifier, "verified");
+            CacheEntry verifiedEntry = new CacheEntry(atomicMap(verified instanceof ConcurrentHashMap
+                    ? verified : fieldValue(verified, "sessions")), name);
             if (!registration.matches(snapshot(getAuth.invoke(source, name)))
                     || playerEntry.value != null && !registration.matches(snapshot(playerEntry.value))) {
                 return false;
@@ -138,11 +141,36 @@ final class AuthMeRegistrationCleanup {
         return (ConcurrentMap<String, Object>) map;
     }
 
-    @SuppressWarnings("unchecked")
+    interface VerifiedRemoval {
+        void remove() throws Exception;
+    }
+
+    static VerifiedRemoval prepareVerifiedRemoval(Object verifier, String name) throws Exception {
+        Method remove;
+        try {
+            remove = verifier.getClass().getMethod("removeVerified", String.class);
+        } catch (NoSuchMethodException legacy) {
+            ConcurrentMap<String, Object> verified = fieldMap(verifier, "verified");
+            return () -> verified.remove(name);
+        }
+        if (remove.getReturnType() != void.class || java.lang.reflect.Modifier.isStatic(remove.getModifiers())) {
+            throw new NoSuchMethodException("Unsupported AuthMe removeVerified signature");
+        }
+        return () -> remove.invoke(verifier, name);
+    }
+
     private static ConcurrentMap<String, Object> fieldMap(Object owner, String name) throws Exception {
+        return atomicMap(fieldValue(owner, name));
+    }
+
+    private static Object fieldValue(Object owner, String name) throws Exception {
         Field field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);
-        Object map = field.get(owner);
+        return field.get(owner);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConcurrentMap<String, Object> atomicMap(Object map) {
         if (!(map instanceof ConcurrentHashMap)) {
             throw new IllegalStateException("AuthMe registration cache lacks the reviewed atomic map");
         }

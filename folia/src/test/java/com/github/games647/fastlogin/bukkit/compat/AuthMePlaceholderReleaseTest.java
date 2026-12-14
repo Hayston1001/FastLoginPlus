@@ -59,6 +59,46 @@ class AuthMePlaceholderReleaseTest {
         verifier.verified.put("testuser", owner);
     }
 
+    public interface ModernVerifier {
+        void removeVerified(String name);
+    }
+
+    @Test
+    void crackedClearsModernSessionWithoutReadingPrivateFields() throws Exception {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
+        when(detector.isAuthMePresent()).thenReturn(true);
+        integrator = spy(new AuthMePremiumIntegrator(plugin, detector));
+        doReturn(false).when(integrator).notifyProxyPremiumUnset("TestUser");
+        ModernVerifier modern = mock(ModernVerifier.class);
+        set("premiumLoginVerifier", modern);
+        set("pendingPremiumCache", pending);
+        set("playerCache", new Object());
+        source.row = null;
+        set("dataSource", source);
+        integrator.clearPlayerPremium("TestUser");
+        verify(modern).removeVerified("testuser");
+        assertFalse(pending.names.contains("testuser"));
+    }
+
+    @Test
+    void releaseUsesPublicRemovalAndReportsInvocationFailure() throws Exception {
+        ModernVerifier modern = mock(ModernVerifier.class);
+        set("premiumLoginVerifier", modern);
+        doThrow(new IllegalStateException()).when(modern).removeVerified("testuser");
+        assertEquals(FAILED, release());
+        verify(modern).removeVerified("testuser");
+        assertNull(source.row);
+    }
+
+    @Test
+    void modernReleaseClearsBothCaches() throws Exception {
+        ModernVerifier modern = mock(ModernVerifier.class);
+        set("premiumLoginVerifier", modern);
+        assertEquals(RELEASED, release());
+        verify(modern).removeVerified("testuser");
+        assertFalse(pending.names.contains("testuser"));
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     void emptyOrNullHashReleasesSynchronouslyWithoutCommandOrScheduler(String hash) {
