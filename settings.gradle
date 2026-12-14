@@ -48,3 +48,16 @@ if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_25)) {
 }
 include 'fabric26_2'
 project(':fabric26_2').projectDir = file('fabric/mc26_2')
+
+// Keep additional Minecraft downloads opt-in until these targets enter the release build.
+def fabricMatrix = providers.gradleProperty('fabricMatrix').orNull
+if (fabricMatrix != null) {
+    def lines = ['26_3', '26_4']
+    if (fabricMatrix && !lines.contains(fabricMatrix)) {
+        throw new GradleException('Use -PfabricMatrix, -PfabricMatrix=26_3 or -PfabricMatrix=26_4')
+    }
+    (fabricMatrix ? [fabricMatrix] : lines).each { line ->
+        include "fabric${line}"
+        project(":fabric${line}").projectDir = file("fabric/mc${line}")
+    }
+}

@@ -1,0 +1,17 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.17.8'
+}
+
+// Loom 1.17's native library processors parse client LWJGL versions even on a
+// server-only classpath. Use the server bundle directly for 26.4 (3.4.3-mojang).
+loom {
+    serverOnlyMinecraftJar()
+    libraryProcessors.set([])
+}
+
+apply from: '../common.gradle'

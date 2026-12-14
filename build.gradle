@@ -273,7 +273,7 @@ subprojects {
     // Loom's classpath includes Minecraft and native libraries, so the generic
     // runtime-classpath guard cannot run for the Fabric module. That module has
     // its own verifyFabricJar instead, and the task is not registered here.
-    if (project.name == 'fabric26_2') {
+    if (project.name in ['fabric26_2', 'fabric26_3', 'fabric26_4']) {
         return
     }
 
