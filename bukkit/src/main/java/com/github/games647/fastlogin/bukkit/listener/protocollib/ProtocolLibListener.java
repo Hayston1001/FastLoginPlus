@@ -325,7 +325,10 @@ public class ProtocolLibListener extends PacketAdapter {
             Optional<UUID> sessionUUID = packet.getOptionals(Converters.passthrough(UUID.class)).readSafely(1);
             // Missing, expired, forged and owner-mismatched keys are all refused; a key
             // that passes Mojang signature verification continues to the name check.
-            if (ClientKeyPolicy.shouldRefuse(verifyClientKeys, clientKey.orElse(null),
+            // Bedrock clients carry no Java profile key; local Floodgate is the only
+            // accepted way to identify them — a name prefix or UUID shape is not.
+            boolean bedrockPlayer = getFloodgatePlayer(player) != null;
+            if (ClientKeyPolicy.shouldRefuse(verifyClientKeys, bedrockPlayer, clientKey.orElse(null),
                     sessionUUID.orElse(null), Instant.now())) {
                 refuseLogin(packetEvent, player, plugin.getCore().getMessage("invalid-public-key"));
                 plugin.getLog().warn("Invalid public key from player {}", username);

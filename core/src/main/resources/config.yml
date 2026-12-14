@@ -151,6 +151,7 @@ mojang-retry-delay: 500
 
 # [ignored behind proxy]
 # Verify client public key signatures (1.19+, ProtocolLib).
+# Bedrock players identified by local Floodgate are exempt.
 verifyClientKeys: false
 
 # [only paper if behind proxy]

@@ -25,33 +25,33 @@ class ClientKeyPolicyTest {
 
     @Test
     void acceptsMissingKeyWhenVerificationIsDisabled() {
-        assertFalse(ClientKeyPolicy.shouldRefuse(false, null, PREMIUM_ID, Instant.now()));
+        assertFalse(ClientKeyPolicy.shouldRefuse(false, false, null, PREMIUM_ID, Instant.now()));
     }
 
     @Test
-    void refusesMissingKeyWhenVerificationIsEnabled() {
-        assertTrue(ClientKeyPolicy.shouldRefuse(true, null, PREMIUM_ID, Instant.now()));
+    void refusesMissingKeyForJavaClient() {
+        assertTrue(ClientKeyPolicy.shouldRefuse(true, false, null, PREMIUM_ID, Instant.now()));
     }
 
     @Test
     void acceptsValidMojangSignedKey() throws Exception {
         ClientPublicKey clientKey = ResourceLoader.loadClientKey("client_keys/valid_public_key.json");
 
-        assertFalse(ClientKeyPolicy.shouldRefuse(true, clientKey, null, beforeExpiry(clientKey)));
+        assertFalse(ClientKeyPolicy.shouldRefuse(true, false, clientKey, null, beforeExpiry(clientKey)));
     }
 
     @Test
     void acceptsValidKeyBoundToItsOwner() throws Exception {
         ClientPublicKey clientKey = ResourceLoader.loadClientKey("client_keys/valid_public_key_19_1.json");
 
-        assertFalse(ClientKeyPolicy.shouldRefuse(true, clientKey, PREMIUM_ID, beforeExpiry(clientKey)));
+        assertFalse(ClientKeyPolicy.shouldRefuse(true, false, clientKey, PREMIUM_ID, beforeExpiry(clientKey)));
     }
 
     @Test
     void refusesKeySignedForAnotherOwner() throws Exception {
         ClientPublicKey clientKey = ResourceLoader.loadClientKey("client_keys/valid_public_key_19_1.json");
 
-        assertTrue(ClientKeyPolicy.shouldRefuse(true, clientKey, OTHER_ID, beforeExpiry(clientKey)));
+        assertTrue(ClientKeyPolicy.shouldRefuse(true, false, clientKey, OTHER_ID, beforeExpiry(clientKey)));
     }
 
     @Test
@@ -59,7 +59,7 @@ class ClientKeyPolicyTest {
         ClientPublicKey clientKey = ResourceLoader.loadClientKey("client_keys/valid_public_key.json");
 
         // the key stops being valid at its expiry timestamp
-        assertTrue(ClientKeyPolicy.shouldRefuse(true, clientKey, null, clientKey.expiry()));
+        assertTrue(ClientKeyPolicy.shouldRefuse(true, false, clientKey, null, clientKey.expiry()));
     }
 
     @ParameterizedTest
@@ -71,7 +71,23 @@ class ClientKeyPolicyTest {
     void refusesForgedKey(String clientKeySource) throws Exception {
         ClientPublicKey clientKey = ResourceLoader.loadClientKey(clientKeySource);
 
-        assertTrue(ClientKeyPolicy.shouldRefuse(true, clientKey, null, beforeExpiry(clientKey)));
+        assertTrue(ClientKeyPolicy.shouldRefuse(true, false, clientKey, null, beforeExpiry(clientKey)));
+    }
+
+    @Test
+    void exemptsBedrockPlayerWithoutKey() {
+        // Bedrock clients never send a Java profile key, so the missing key must
+        // not refuse a connection local Floodgate identified as Bedrock.
+        assertFalse(ClientKeyPolicy.shouldRefuse(true, true, null, PREMIUM_ID, Instant.now()));
+    }
+
+    @Test
+    void exemptsBedrockPlayerFromJavaKeyVerification() throws Exception {
+        // A key on a Floodgate-identified connection does not decide its login
+        // either; the Java key check simply does not apply to Bedrock players.
+        ClientPublicKey clientKey = ResourceLoader.loadClientKey("client_keys/invalid_wrong_signature.json");
+
+        assertFalse(ClientKeyPolicy.shouldRefuse(true, true, clientKey, PREMIUM_ID, beforeExpiry(clientKey)));
     }
 
     private static Instant beforeExpiry(ClientPublicKey clientKey) {
