@@ -20,7 +20,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
@@ -32,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -39,11 +39,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import static net.minecraft.commands.Commands.literal;
-import static net.minecraft.commands.Commands.argument;
 
 /**
  * Validates an authenticated forwarding claim before configuration and applies
- * the verified EasyAuth 3.4.x account API at the start of play.
+ * the verified EasyAuth account API at the start of play.
  */
 public final class FastLoginFabric implements ModInitializer {
 
@@ -111,13 +110,7 @@ public final class FastLoginFabric implements ModInitializer {
                                 player.sendSystemMessage(FabricMessages.reason(rejected, "auth-unavailable"));
                                 return 0;
                             }
-                        }).then(argument("player", StringArgumentType.word())
-                                .suggests((context, builder) -> {
-                                    var source = context.getSource();
-                                    return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)
-                                            ? SharedSuggestionProvider.suggest(source.getOnlinePlayerNames(), builder)
-                                            : builder.buildFuture();
-                                })
+                        }).then(adminPlayerArgument()
                                 .executes(context -> adminPremium(context.getSource(),
                                         StringArgumentType.getString(context, "player"), bridge))))
                         .then(literal("cracked").executes(context -> {
@@ -139,9 +132,16 @@ public final class FastLoginFabric implements ModInitializer {
         return RequiredArgumentBuilder.<CommandSourceStack, String>argument("player", StringArgumentType.word())
                 .suggests((context, builder) -> {
                     var source = context.getSource();
-                    return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)
-                            ? SharedSuggestionProvider.suggest(source.getOnlinePlayerNames(), builder)
-                            : builder.buildFuture();
+                    if (source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+                        String prefix = builder.getRemainingLowerCase();
+                        for (String name : source.getServer().getPlayerNames()) {
+                            String lower = name.toLowerCase(Locale.ROOT);
+                            if (lower.startsWith(prefix) || lower.contains("_" + prefix)) {
+                                builder.suggest(name);
+                            }
+                        }
+                    }
+                    return builder.buildFuture();
                 });
     }
 

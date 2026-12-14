@@ -112,9 +112,9 @@ class AdminPremiumCommandTest {
     @ValueSource(ints = {1, 2})
     void onlineSuggestionsRequireAdminPermission(int level) throws Exception {
         when(source.permissions()).thenReturn(LevelBasedPermissionSet.forLevel(PermissionLevel.byId(level)));
-        when(source.getOnlinePlayerNames()).thenReturn(List.of("OtherUser", "Admin"));
-        var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse("flp premium O", source)).get();
-        assertEquals(level == 2 ? List.of("OtherUser") : List.of(),
+        when(server.getPlayerNames()).thenReturn(new String[]{"OtherUser", "Admin", "Team_One"});
+        var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse("flp premium o", source)).get();
+        assertEquals(level == 2 ? List.of("OtherUser", "Team_One") : List.of(),
                 suggestions.getList().stream().map(suggestion -> suggestion.getText()).toList());
         verifyNoInteractions(bridge);
     }

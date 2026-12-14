@@ -107,7 +107,7 @@ class CrackedDeleteCommandTest {
     @CsvSource({"cracked,1", "cracked,2", "delete,1", "delete,2"})
     void suggestionsRespectAdminPermission(String command, int level) throws Exception {
         level(level);
-        when(source.getOnlinePlayerNames()).thenReturn(List.of("TargetUser"));
+        when(server.getPlayerNames()).thenReturn(new String[]{"TargetUser"});
         var result = dispatcher.getCompletionSuggestions(dispatcher.parse("flp " + command + " T", source)).get();
         assertEquals(level == 2 ? List.of("TargetUser") : List.of(),
                 result.getList().stream().map(suggestion -> suggestion.getText()).toList());
