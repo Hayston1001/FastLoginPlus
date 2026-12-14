@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
-/** EasyAuth 3.4.x bridge using the account and login API verified against 3.4.4. */
+/** EasyAuth account and login bridge for the supported Minecraft and mod pairs. */
 final class EasyAuth344Bridge {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("fastloginplus_fabric");
@@ -49,8 +49,6 @@ final class EasyAuth344Bridge {
     private static final String ENTRY = "xyz.nikitacartes.easyauth.storage.PlayerEntryV1";
     private static final String IP_LIMIT = "xyz.nikitacartes.easyauth.utils.IpLimitManager";
     private static final String PLAYERS_CACHE = "xyz.nikitacartes.easyauth.utils.PlayersCache";
-    private static final String EASY_AUTH_SHA256 =
-            "1945c37f98a60df5aa33c18261413b523aa949585a0e3d7b870d3cfa02e64f62";
     private static final String[] RENAME_FIELDS = {
         "password", "uuid", "lastIp", "lastAuthenticatedDate", "loginTries", "lastKickedDate",
         "onlineAccount", "registrationDate", "dataVersion", "forcedUuid"
@@ -69,9 +67,11 @@ final class EasyAuth344Bridge {
 
     EasyAuth344Bridge() {
         var mod = FabricLoader.getInstance().getModContainer("easyauth")
-                .orElseThrow(() -> new IllegalStateException("EasyAuth 3.4.x is required"));
+                .orElseThrow(() -> new IllegalStateException("EasyAuth is required"));
+        String minecraft = FabricLoader.getInstance().getModContainer("minecraft").orElseThrow()
+                .getMetadata().getVersion().getFriendlyString();
         String version = mod.getMetadata().getVersion().getFriendlyString();
-        if (!EasyAuthVersionPolicy.supports(version)) {
+        if (!EasyAuthVersionPolicy.supports(minecraft, version)) {
             throw new IllegalStateException("Unsupported EasyAuth version: " + version);
         }
         try {
@@ -90,6 +90,17 @@ final class EasyAuth344Bridge {
             playersCache.getMethod("get", String.class);
             Class<?> dbType = Class.forName("xyz.nikitacartes.easyauth.storage.database.DbApi");
             dbType.getMethod("getUserData", String.class);
+            if ("3.5.3".equals(version)) {
+                dbType.getMethod("updateUserData", entryType);
+                dbType.getMethod("deleteUserData", String.class);
+                dbType.getMethod("getAllData");
+                dbType.getMethod("isClosed");
+                playersCache.getMethod("put", String.class, entryType);
+                entryType.getConstructor(String.class, String.class, String.class, String.class);
+                for (String name : RENAME_FIELDS) {
+                    entryType.getField(name);
+                }
+            }
             entryType.getField("password");
             entryType.getField("uuid");
             entryType.getField("onlineAccount");
@@ -102,10 +113,10 @@ final class EasyAuth344Bridge {
             throw new IllegalStateException("EasyAuth " + version + " API member is unavailable: "
                     + missingMember.getMessage(), missingMember);
         }
-        warnReleaseJar(mod, LOGGER);
+        warnReleaseJar(mod, LOGGER, minecraft);
     }
 
-    static void warnReleaseJar(ModContainer mod, Logger logger) {
+    static void warnReleaseJar(ModContainer mod, Logger logger, String minecraft) {
         String actual = null;
         try {
             ModOrigin origin = mod.getOrigin();
@@ -118,7 +129,8 @@ final class EasyAuth344Bridge {
         } catch (IOException | NoSuchAlgorithmException | RuntimeException unavailable) {
             // A missing or unreadable fingerprint is advisory, including development origins.
         }
-        EasyAuthVersionPolicy.fingerprintWarning(EASY_AUTH_SHA256, actual).ifPresent(logger::warn);
+        EasyAuthVersionPolicy.fingerprintWarning(EasyAuthVersionPolicy.fingerprint(minecraft), actual)
+                .ifPresent(logger::warn);
     }
 
     private static String fingerprint(Path jar) throws IOException, NoSuchAlgorithmException {

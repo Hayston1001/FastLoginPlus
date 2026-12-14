@@ -17,8 +17,21 @@ final class EasyAuthVersionPolicy {
     private EasyAuthVersionPolicy() {
     }
 
-    static boolean supports(String version) {
-        return version != null && SUPPORTED.matcher(version).matches();
+    static boolean supports(String minecraft, String version) {
+        return switch (minecraft) {
+            case "26.2" -> version != null && SUPPORTED.matcher(version).matches();
+            case "26.3", "26.4" -> "3.5.3".equals(version);
+            default -> false;
+        };
+    }
+
+    static String fingerprint(String minecraft) {
+        return switch (minecraft) {
+            case "26.2" -> "1945c37f98a60df5aa33c18261413b523aa949585a0e3d7b870d3cfa02e64f62";
+            case "26.3" -> "fbf6130890fd7dfc24aaec5ff8ea55e36f8061fdcd66dca67ee3e62f1d7bafad";
+            case "26.4" -> "868b7e4a7df62b4ba2957035f55496244221570e7e0764c5416da08720dcef0f";
+            default -> throw new IllegalArgumentException("Unsupported Minecraft version: " + minecraft);
+        };
     }
 
     static Optional<String> fingerprintWarning(String expected, String actual) {
@@ -27,7 +40,7 @@ final class EasyAuthVersionPolicy {
         }
         return Optional.of("EasyAuth JAR SHA-256 expected=" + expected + " actual="
                 + (actual == null ? "unavailable" : actual)
-                + "; continuing because the 3.4.x API members were verified."
+                + "; continuing because the required API members were verified."
                 + " Member checks do not guarantee equivalent account or login behavior.");
     }
 }
