@@ -274,9 +274,26 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
             requestPremiumLogin(source, profile, username, true);
             return true;
         }
-        if (booleanConfig("autoRegister") && (authHook == null || !authHook.isRegistered(username))) {
-            requestPremiumLogin(source, profile, username, false);
-            return true;
+        if (booleanConfig("autoRegister")) {
+            java.util.UUID owner;
+            boolean registered;
+            try {
+                registered = authHook != null && authHook.isRegistered(username);
+                owner = registered ? authHook.getPasswordlessPremiumOwner(username) : null;
+            } catch (Exception | LinkageError failure) {
+                core.getPlugin().getLog().error("Cannot read registration for {}", username, failure);
+                source.kick(core.getMessage("database-error"));
+                return true;
+            }
+            // Admission may have failed after pre-registration. Retry the handshake, never grant consent here.
+            if (owner != null && !owner.equals(mojang.getId())) {
+                source.kick("FastLoginPlus: account ownership conflict");
+                return true;
+            }
+            if (!registered || owner != null) {
+                requestPremiumLogin(source, profile, username, registered);
+                return true;
+            }
         }
 
         if ((boolean) core.getConfig().get("offline-whitelist")) {

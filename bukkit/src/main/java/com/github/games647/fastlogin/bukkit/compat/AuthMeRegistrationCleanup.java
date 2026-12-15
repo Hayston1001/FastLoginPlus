@@ -48,6 +48,24 @@ final class AuthMeRegistrationCleanup {
         }
     }
 
+    static UUID passwordlessPremiumOwner(Object source, String playerName) throws Exception {
+        if (source == null) {
+            throw new IllegalStateException("AuthMe DataSource is unavailable");
+        }
+        String name = playerName.toLowerCase(java.util.Locale.ROOT);
+        synchronized (source) {
+            Object auth = source.getClass().getMethod("getAuth", String.class).invoke(source, name);
+            if (auth == null || !name.equals(auth.getClass().getMethod("getNickname").invoke(auth))) {
+                throw new IllegalStateException("Registered AuthMe account changed during lookup");
+            }
+            Object password = auth.getClass().getMethod("getPassword").invoke(auth);
+            if (password == null || !"".equals(password.getClass().getMethod("getHash").invoke(password))) {
+                return null;
+            }
+            return (UUID) auth.getClass().getMethod("getPremiumUuid").invoke(auth);
+        }
+    }
+
     static Registration bind(Object source, Registration registration, UUID owner,
                              java.util.function.BooleanSupplier passwordMatches) throws Exception {
         String name = registration.getPlayerName();

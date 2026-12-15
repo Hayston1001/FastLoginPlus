@@ -82,6 +82,22 @@ class AuthMeRegistrationCleanupTest {
     }
 
     @Test
+    void onlyPasswordlessBoundRowsCanRetryPremiumVerification() throws Exception {
+        UUID owner = UUID.randomUUID();
+        source.row.premiumUuid = owner;
+        assertNull(integrator.getPasswordlessPremiumOwner(NAME));
+        source.row.hash = "";
+        assertEquals(owner, integrator.getPasswordlessPremiumOwner("Bedrock"));
+        source.row.premiumUuid = null;
+        assertNull(integrator.getPasswordlessPremiumOwner(NAME));
+        source.failRead = true;
+        assertThrows(Exception.class, () -> integrator.getPasswordlessPremiumOwner(NAME));
+        source.failRead = false;
+        source.row.name = "another";
+        assertThrows(IllegalStateException.class, () -> integrator.getPasswordlessPremiumOwner(NAME));
+    }
+
+    @Test
     void matchingSnapshotDeletesSynchronouslyClearsCachesAndVerifiesReadback() {
         source.expectedThread = Thread.currentThread();
         Registration registration = capture();

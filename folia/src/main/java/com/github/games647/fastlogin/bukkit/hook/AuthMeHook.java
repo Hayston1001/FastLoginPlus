@@ -175,6 +175,13 @@ public class AuthMeHook implements AuthPlugin<Player>, PreLoginAuthPlugin, Liste
     }
 
     @Override
+    public java.util.UUID getPasswordlessPremiumOwner(String playerName) throws Exception {
+        com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator integrator =
+                plugin.getAuthMePremiumIntegrator();
+        return integrator == null ? null : integrator.getPasswordlessPremiumOwner(playerName);
+    }
+
+    @Override
     public java.util.UUID getPremiumOwner(String playerName) throws Exception {
         com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator integrator =
                 plugin.getAuthMePremiumIntegrator();

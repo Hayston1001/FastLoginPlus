@@ -17,6 +17,17 @@ import java.util.UUID;
 public interface AuthPlugin<P> {
 
     /**
+     * Routing hint only, never proof of ownership or consent.
+     *
+     * @param playerName local account name
+     * @return owner of a passwordless premium placeholder, or null if absent or unsupported
+     * @throws Exception when the registered account cannot be read
+     */
+    default UUID getPasswordlessPremiumOwner(String playerName) throws Exception {
+        return null;
+    }
+
+    /**
      * The UUID that owns this local premium account, if the integration stores one.
      *
      * @param playerName the local account name

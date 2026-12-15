@@ -9,6 +9,7 @@ package com.github.games647.fastlogin.core.shared;
 import com.github.games647.craftapi.model.Profile;
 import com.github.games647.craftapi.resolver.MojangResolver;
 import com.github.games647.craftapi.resolver.RateLimitException;
+import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPreLoginEvent;
 import com.github.games647.fastlogin.core.storage.ProfileLookupException;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -82,6 +84,87 @@ class JoinManagementTest {
                     storage.saveQuietly(sessionProfile);
                     return sessionProfile;
                 });
+    }
+
+    @Test
+    void rejectedPreRegistrationRetriesVerificationWithoutWritingConsent() throws Exception {
+        AuthPlugin<Object> hook = mock(AuthPlugin.class);
+        UUID owner = UUID.randomUUID();
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser")).thenReturn(Optional.of(new Profile(owner, "TestUser")));
+        when(config.get("autoRegister")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(false);
+        when(config.get("secondAttemptCracked")).thenReturn(false);
+        when(config.get("offline-whitelist")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(1);
+        when(config.get("mojang-retry-delay")).thenReturn(100L);
+        when(core.getMessage("database-error")).thenReturn("db");
+        StoredProfile unknown = newRow();
+        when(storage.loadProfile("TestUser")).thenReturn(unknown);
+        when(hook.isRegistered("TestUser")).thenReturn(true);
+        when(hook.getPasswordlessPremiumOwner("TestUser")).thenReturn(owner, UUID.randomUUID(), null)
+                .thenThrow(new SQLException());
+        TestJoinManagement mgmt = new TestJoinManagement(core, hook);
+        mgmt.onLogin("TestUser", new TestSource());
+        assertEquals(1, mgmt.premiumRequests);
+        assertTrue(mgmt.registeredRequest);
+        assertFalse(unknown.isOnlinemodePreferred());
+        assertNull(unknown.getId());
+        TestSource conflict = new TestSource();
+        mgmt.onLogin("TestUser", conflict);
+        assertEquals("FastLoginPlus: account ownership conflict", conflict.kicked);
+        assertEquals(0, mgmt.crackedSessions);
+        mgmt.onLogin("TestUser", new TestSource());
+        assertEquals(1, mgmt.crackedSessions);
+        TestSource failed = new TestSource();
+        mgmt.onLogin("TestUser", failed);
+        assertEquals("db", failed.kicked);
+        when(storage.loadProfile("TestUser")).thenReturn(existingRow(null, false, false));
+        mgmt.onLogin("TestUser", new TestSource());
+        assertEquals(2, mgmt.crackedSessions);
+        assertEquals(1, mgmt.premiumRequests);
+        verify(hook, times(4)).getPasswordlessPremiumOwner("TestUser");
+        verify(storage, never()).saveQuietly(any());
+    }
+
+    @Test
+    void registeredPasswordAccountKeepsPasswordFlow() throws Exception {
+        AuthPlugin<Object> hook = mock(AuthPlugin.class);
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser")).thenReturn(Optional.of(new Profile(UUID.randomUUID(), "TestUser")));
+        when(config.get("autoRegister")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(false);
+        when(config.get("secondAttemptCracked")).thenReturn(false);
+        when(config.get("offline-whitelist")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(1);
+        when(config.get("mojang-retry-delay")).thenReturn(100L);
+        StoredProfile unknown = newRow();
+        when(storage.loadProfile("TestUser")).thenReturn(unknown);
+        when(hook.isRegistered("TestUser")).thenReturn(true);
+        when(hook.getPasswordlessPremiumOwner("TestUser")).thenReturn(null);
+        TestJoinManagement mgmt = new TestJoinManagement(core, hook);
+        TestSource source = new TestSource();
+        mgmt.onLogin("TestUser", source);
+        assertNull(source.kicked);
+        assertEquals(0, mgmt.premiumRequests);
+        assertEquals(1, mgmt.crackedSessions);
+        verify(storage, never()).saveQuietly(any());
+    }
+
+    @Test
+    void explicitCrackedRowNeverConsultsAuthMeHints() {
+        AuthPlugin<Object> hook = mock(AuthPlugin.class);
+        StoredProfile profile = existingRow(null, false, false);
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(config.get("secondAttemptCracked")).thenReturn(false);
+        TestJoinManagement mgmt = new TestJoinManagement(core, hook);
+        mgmt.onLogin("TestUser", new TestSource());
+        assertEquals(0, mgmt.premiumRequests);
+        assertEquals(1, mgmt.crackedSessions);
+        verifyNoInteractions(hook);
+        verify(storage, never()).saveQuietly(any());
     }
 
     // ---- routing: consent wins over every observation ----
@@ -544,12 +627,17 @@ class JoinManagementTest {
     private static class TestJoinManagement extends JoinManagement<Object, Object, TestSource> {
 
         private int premiumRequests;
+        private boolean registeredRequest;
         private int crackedSessions;
         private int eventCalls;
         private StoredProfile eventProfile;
 
         TestJoinManagement(FastLoginCore<Object, Object, PlatformPlugin<Object>> core) {
-            super(core, null, null);
+            this(core, null);
+        }
+
+        TestJoinManagement(FastLoginCore<Object, Object, PlatformPlugin<Object>> core, AuthPlugin<Object> hook) {
+            super(core, hook, null);
         }
 
         @Override
@@ -564,6 +652,7 @@ class JoinManagementTest {
         public void requestPremiumLogin(TestSource source, StoredProfile profile, String username,
                                         boolean registered) {
             premiumRequests++;
+            registeredRequest = registered;
         }
 
         @Override

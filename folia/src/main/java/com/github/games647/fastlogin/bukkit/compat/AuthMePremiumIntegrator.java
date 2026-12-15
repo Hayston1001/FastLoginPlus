@@ -484,6 +484,11 @@ public final class AuthMePremiumIntegrator {
         }
     }
 
+    public UUID getPasswordlessPremiumOwner(String playerName) throws Exception {
+        return versionDetector.isAuthMe6()
+                ? AuthMeRegistrationCleanup.passwordlessPremiumOwner(getDataSource(), playerName) : null;
+    }
+
     public UUID getPremiumOwner(String playerName) throws Exception {
         return versionDetector.isAuthMe6() ? AuthMeRegistrationCleanup.premiumOwner(getDataSource(), playerName) : null;
     }
