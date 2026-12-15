@@ -12,12 +12,21 @@ def target = [
 
 sourceSets.matching { it.name in ['main', 'test'] }.configureEach {
     java.setSrcDirs([rootProject.file("fabric/mc26_2/src/${name}/java")])
+    if (project.name == 'fabric26_4') {
+        java.srcDir("src/${name}/java")
+    } else if (name == 'main') {
+        java.srcDir(rootProject.file('fabric/mc26_2/src/legacy/java'))
+    } else {
+        java.srcDir(rootProject.file('fabric/mc26_2/src/legacyTest/java'))
+    }
     resources.setSrcDirs([rootProject.file("fabric/mc26_2/src/${name}/resources")])
 }
 
 // The root Checkstyle task scans each project's own source directory.
-if (project.name != 'fabric26_2') {
-    tasks.named('checkstyleMain') {
+tasks.named('checkstyleMain') {
+    if (project.name == 'fabric26_2') {
+        source(fileTree('src/legacy/java') { include '**/*.java' })
+    } else {
         dependsOn ':fabric26_2:checkstyleMain'
     }
 }

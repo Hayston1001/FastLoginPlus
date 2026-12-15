@@ -31,7 +31,6 @@ import org.slf4j.LoggerFactory;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -129,20 +128,8 @@ public final class FastLoginFabric implements ModInitializer {
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> adminPlayerArgument() {
-        return RequiredArgumentBuilder.<CommandSourceStack, String>argument("player", StringArgumentType.word())
-                .suggests((context, builder) -> {
-                    var source = context.getSource();
-                    if (source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-                        String prefix = builder.getRemainingLowerCase();
-                        for (String name : source.getServer().getPlayerNames()) {
-                            String lower = name.toLowerCase(Locale.ROOT);
-                            if (lower.startsWith(prefix) || lower.contains("_" + prefix)) {
-                                builder.suggest(name);
-                            }
-                        }
-                    }
-                    return builder.buildFuture();
-                });
+        return RequiredArgumentBuilder.<CommandSourceStack, String>argument("player", FabricCommandArguments.word())
+                .suggests(FabricCommandArguments.adminPlayerSuggestions());
     }
 
     private static int adminAccountCommand(CommandSourceStack source, String name,

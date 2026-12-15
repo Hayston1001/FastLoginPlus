@@ -108,9 +108,8 @@ class CrackedDeleteCommandTest {
     void suggestionsRespectAdminPermission(String command, int level) throws Exception {
         level(level);
         when(server.getPlayerNames()).thenReturn(new String[]{"TargetUser"});
-        var result = dispatcher.getCompletionSuggestions(dispatcher.parse("flp " + command + " T", source)).get();
         assertEquals(level == 2 ? List.of("TargetUser") : List.of(),
-                result.getList().stream().map(suggestion -> suggestion.getText()).toList());
+                CommandTestSupport.suggestions(dispatcher, command, "flp " + command + " T", source));
     }
 
     @ParameterizedTest
