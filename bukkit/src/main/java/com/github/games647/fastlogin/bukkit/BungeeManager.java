@@ -7,7 +7,6 @@
 package com.github.games647.fastlogin.bukkit;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -146,16 +145,30 @@ public class BungeeManager {
         return Class.forName(className).getDeclaredField(fieldName).getBoolean(null);
     }
 
+    Object paperProxies() throws ReflectiveOperationException {
+        Class<?> globalConfig = Class.forName("io.papermc.paper.configuration.GlobalConfiguration");
+        Object global = globalConfig.getDeclaredMethod("get").invoke(null);
+        return global.getClass().getDeclaredField("proxies").get(global);
+    }
+
+    private boolean paperForwardingEnabled(String section) throws ReflectiveOperationException {
+        Object proxies = paperProxies();
+        Object config = proxies.getClass().getDeclaredField(section).get(proxies);
+        return config.getClass().getDeclaredField("enabled").getBoolean(config);
+    }
+
+    private boolean isBungeeEnabled() throws ReflectiveOperationException {
+        try {
+            return isProxySupported("org.spigotmc.SpigotConfig", "bungee");
+        } catch (ClassNotFoundException missingSpigotConfig) {
+            // Paper 26.4 moved the legacy forwarding switch into its global configuration.
+            return paperForwardingEnabled("bungeeCord");
+        }
+    }
+
     boolean isVelocityEnabled() throws ReflectiveOperationException {
         try {
-            Class<?> globalConfig = Class.forName("io.papermc.paper.configuration.GlobalConfiguration");
-            Object global = globalConfig.getDeclaredMethod("get").invoke(null);
-            Object proxiesConfiguration = global.getClass().getDeclaredField("proxies").get(global);
-
-            Field velocitySectionField = proxiesConfiguration.getClass().getDeclaredField("velocity");
-            Object velocityConfig = velocitySectionField.get(proxiesConfiguration);
-
-            return velocityConfig.getClass().getDeclaredField("enabled").getBoolean(velocityConfig);
+            return paperForwardingEnabled("velocity");
         } catch (ClassNotFoundException classNotFoundException) {
             // try again using the older Paper configuration, because the old class file still exists in newer versions
             try {
@@ -189,7 +202,7 @@ public class BungeeManager {
         boolean velocityEnabled = false;
         Exception failure = null;
         try {
-            bungeeEnabled = isProxySupported("org.spigotmc.SpigotConfig", "bungee");
+            bungeeEnabled = isBungeeEnabled();
             legacyKnown = true;
         } catch (ClassNotFoundException classNotFoundException) {
             // No supported legacy forwarding configuration is available.

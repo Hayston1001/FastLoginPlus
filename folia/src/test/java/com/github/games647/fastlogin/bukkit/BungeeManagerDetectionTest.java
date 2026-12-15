@@ -62,6 +62,32 @@ class BungeeManagerDetectionTest {
         verify(manager, times(1)).isVelocityEnabled();
     }
 
+    static class PaperProxies {
+        final Forwarding bungeeCord = new Forwarding();
+        final Forwarding velocity = new Forwarding();
+    }
+
+    static class Forwarding {
+        boolean enabled;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false, false, false", "true, false, true, false",
+            "false, true, true, true", "true, true, true, false"})
+    void paperWithoutSpigotConfigReadsBothSwitches(boolean legacy, boolean modern,
+                                                   boolean enabled, boolean signed) throws Exception {
+        PaperProxies proxies = new PaperProxies();
+        proxies.bungeeCord.enabled = legacy;
+        proxies.velocity.enabled = modern;
+        BungeeManager manager = spy(new BungeeManager(plugin));
+        doThrow(new ClassNotFoundException(SPIGOT)).when(manager).isProxySupported(SPIGOT, "bungee");
+        doReturn(proxies).when(manager).paperProxies();
+        initialize(manager);
+
+        assertEquals(enabled, manager.isEnabled());
+        assertEquals(signed, manager.isSignedForwarding());
+    }
+
     @Test
     void missingPaperClassesOnSpigotAreAnOrdinaryNegativeResult() throws Exception {
         BungeeManager manager = spy(new BungeeManager(plugin));
