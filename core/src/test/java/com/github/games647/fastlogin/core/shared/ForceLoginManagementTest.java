@@ -30,12 +30,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.mockito.ArgumentCaptor;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -114,8 +117,7 @@ class ForceLoginManagementTest {
                     StoredProfile sessionProfile = invocation.getArgument(1);
                     Consumer<StoredProfile> changes = invocation.getArgument(2);
                     changes.accept(sessionProfile);
-                    storage.saveQuietly(sessionProfile);
-                    return sessionProfile;
+                    return storage.saveQuietly(sessionProfile) ? sessionProfile : null;
                 });
     }
 
@@ -242,6 +244,106 @@ class ForceLoginManagementTest {
     }
 
     // ---- regression: successful forceLogin keeps saving + acking ----
+
+    @Test
+    void profileSaveRetriesOnceThenSucceedsAndAcknowledges() throws Exception {
+        when(core.getAuthPluginHook()).thenReturn(authPlugin);
+        when(config.get("autoLogin")).thenReturn(true);
+        when(config.get("auto-register-unknown")).thenReturn(true);
+        when(authPlugin.isRegistered("TestUser")).thenReturn(true);
+        when(authPlugin.forceLogin(any())).thenReturn(true);
+        when(storage.saveQuietly(any())).thenReturn(false, true);
+
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+
+        verify(storage, times(2)).saveProfileLocked(eq("TestUser"), same(profile), any());
+        assertNull(mgmt.denied);
+        assertEquals(1, mgmt.ackCount);
+        assertTrue(profile.isOnlinemodePreferred());
+    }
+
+    @Test
+    void profileSaveFailureAfterRetryDisconnectsWithMessageAndDoesNotAck() throws Exception {
+        when(core.getAuthPluginHook()).thenReturn(authPlugin);
+        when(config.get("autoLogin")).thenReturn(true);
+        when(config.get("auto-register-unknown")).thenReturn(true);
+        when(authPlugin.isRegistered("TestUser")).thenReturn(true);
+        when(authPlugin.forceLogin(any())).thenReturn(true);
+        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(storage.saveQuietly(any())).thenReturn(false, false);
+
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+
+        verify(storage, times(2)).saveQuietly(profile);
+        assertEquals("profile-save-failed", mgmt.denied);
+        assertEquals(0, mgmt.ackCount, "a failed profile save must not acknowledge the login");
+    }
+
+    @Test
+    void alreadyAuthenticatedPremiumStillDisconnectsWhenProfileSaveFailsAfterRetry() throws Exception {
+        when(core.getAuthPluginHook()).thenReturn(authPlugin);
+        when(authPlugin.inspectAccount("TestUser"))
+                .thenReturn(LoginMethodDecider.AccountState.PREMIUM_OWNED);
+        when(authPlugin.forceLogin(any())).thenReturn(false);
+        when(authPlugin.isAuthenticated(any())).thenReturn(true);
+        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(storage.saveQuietly(any())).thenReturn(false, false);
+
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+        session.setFacts(new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, true, false, false));
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+
+        verify(storage, times(2)).saveQuietly(profile);
+        assertEquals("profile-save-failed", mgmt.denied);
+        assertEquals(0, mgmt.ackCount, "an authenticated session must still not be acknowledged without a saved FLP profile");
+    }
+
+    @Test
+    void crackedProfileSaveFailureAfterRetryDisconnectsWithoutObservationNotice() {
+        StoredProfile profile = new StoredProfile(1, null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1",
+                java.time.Instant.now());
+        profile.setSameNameCracked(true);
+        TestLoginSession session = new TestLoginSession("TestUser", false, profile);
+        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(storage.saveQuietly(any())).thenReturn(false, false);
+
+        TestForceLoginManagement mgmt = createManagement(session, false);
+        mgmt.run();
+
+        verify(storage, times(2)).saveQuietly(profile);
+        assertEquals("profile-save-failed", mgmt.denied);
+        verify(core, never()).consumeSameNameCrackedNotice(anyString());
+    }
+
+    @Test
+    void proxyProfileSaveFailureAfterRetryDisconnectsWithoutDeclaration() {
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(storage.saveQuietly(any())).thenReturn(false, false);
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+
+        verify(storage, times(2)).saveQuietly(profile);
+        assertEquals("profile-save-failed", mgmt.denied);
+        assertEquals(0, mgmt.ackCount, "a proxy must not declare the login before persisting its profile");
+    }
 
     @Test
     void successfulForceLoginSavesAndAcKs() throws Exception {

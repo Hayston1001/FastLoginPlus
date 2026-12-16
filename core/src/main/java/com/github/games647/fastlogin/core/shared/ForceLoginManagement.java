@@ -12,6 +12,8 @@ import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.IdentityClaim.Consent;
 
+import java.util.function.Consumer;
+
 public abstract class ForceLoginManagement<P extends C, C, L extends LoginSession, T extends PlatformPlugin<C>>
         implements Runnable {
 
@@ -73,17 +75,15 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                     // backend's to confirm (SuccessMessage) or the player's to give (the
                     // premium toggle). Writing it before the backend decided is exactly the
                     // rejected-takeover leak this record model closes.
-                    onForceActionSuccess(session);
-
                     if (playerProfile != null) {
                         // persist the fields this session owns under the
                         // name-level striped lock. The row is re-read inside the
                         // window, so a concurrent toggle is not overwritten by
                         // the pre-login snapshot and a deleted record stays
-                        // deleted. A failed write is logged by saveQuietly and
-                        // the proxy remains the source of truth for this
-                        // observation.
-                        storage.saveProfileLocked(getName(player), playerProfile, current -> {
+                        // deleted. Retry once before refusing the session so a
+                        // transient database failure does not leave the player
+                        // authenticated with a stale proxy record.
+                        StoredProfile persisted = persistProfile(storage, playerProfile, current -> {
                             if (!session.isBedrockVerified()) {
                                 current.setId(session.getUuid());
                                 current.setSameNameCracked(false);
@@ -91,7 +91,11 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                             current.setFloodgate(playerProfile.getFloodgate());
                             current.setLastIp(playerProfile.getLastIp());
                         });
+                        if (persisted == null) {
+                            return;
+                        }
                     }
+                    onForceActionSuccess(session);
                 } else {
                     runAuthPluginFlow(storage, playerProfile, authPlugin);
                 }
@@ -100,11 +104,14 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                 // observations (premium UUID, same-name cracked) and the consent survive
                 // an offline join — a cracked connection under a premium name is exactly
                 // the same-name cracked case, and only an explicit toggle revokes consent.
-                StoredProfile persisted = storage.saveProfileLocked(getName(player), playerProfile,
+                StoredProfile persisted = persistProfile(storage, playerProfile,
                         current -> {
                             current.setFloodgate(playerProfile.getFloodgate());
                             current.setLastIp(playerProfile.getLastIp());
                         });
+                if (persisted == null) {
+                    return;
+                }
 
                 // the one-time notice for a freshly confirmed same-name cracked
                 // observation. Delivered here — when the player has
@@ -112,9 +119,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                 // yet; it goes only to the password flow the observation caused,
                 // and only while the observation is still recorded. A concurrent
                 // delete leaves nothing to notify about.
-                if (persisted != null) {
-                    notifySameNameCracked(persisted);
-                }
+                notifySameNameCracked(persisted);
             }
         } catch (Exception ex) {
             core.getPlugin().getLog().warn("ERROR ON FORCE LOGIN of {}", getName(player), ex);
@@ -258,14 +263,18 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                 // persist the confirmed outcome under the name-level striped
                 // lock. The row is re-read inside the window: the write must not
                 // resurrect a deleted record or overwrite a newer operator
-                // change with the pre-login snapshot.
-                storage.saveProfileLocked(getName(player), playerProfile, current -> {
+                // change with the pre-login snapshot. Retry once; if the save
+                // still fails, refuse the session instead of acknowledging it.
+                StoredProfile persisted = persistProfile(storage, playerProfile, current -> {
                     current.setId(session.getUuid());
                     current.setSameNameCracked(false);
                     current.setOnlinemodePreferred(true);
                     current.setFloodgate(playerProfile.getFloodgate());
                     current.setLastIp(playerProfile.getLastIp());
                 });
+                if (persisted == null) {
+                    return;
+                }
             }
 
             onForceActionSuccess(session);
@@ -285,6 +294,34 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                             + "despite proxy consent {}; requested proxy resynchronization",
                     playerName, session.getConsent());
         }
+    }
+
+    /**
+     * Persists the session profile with one retry for transient storage failures.
+     * If both attempts fail, disconnects the player with the localized save-failure
+     * message and returns null so callers do not acknowledge or confirm the login.
+     *
+     * @param storage the storage to persist the record with
+     * @param playerProfile the session profile snapshot
+     * @param changes the changes applied to the current stored row
+     * @return the persisted profile, or null when both attempts fail
+     */
+    private StoredProfile persistProfile(SQLStorage storage, StoredProfile playerProfile,
+                                         Consumer<StoredProfile> changes) {
+        String playerName = getName(player);
+        StoredProfile persisted = storage.saveProfileLocked(playerName, playerProfile, changes);
+        if (persisted != null) {
+            return persisted;
+        }
+        core.getPlugin().getLog().warn("Retrying profile save for {} after failure", playerName);
+        persisted = storage.saveProfileLocked(playerName, playerProfile, changes);
+        if (persisted != null) {
+            return persisted;
+        }
+        core.getPlugin().getLog().error(
+                "Failed to save profile for {} after retry; disconnecting player", playerName);
+        denyLogin(player, core.getMessage("profile-save-failed"));
+        return null;
     }
 
     public boolean forceRegister(P player) {
