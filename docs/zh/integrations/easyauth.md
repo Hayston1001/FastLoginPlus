@@ -1,6 +1,6 @@
 # EasyAuth
 
-安装见 [Fabric 指南](../installation/fabric.md). 本集成面向 Minecraft 26.2 和 EasyAuth 3.4.4, 接受 3.4.x 补丁范围并输出版本诊断. 不提供 Bukkit/Folia EasyAuth 支持.
+Minecraft 26.2 使用 EasyAuth 3.4.x (参考版本: 3.4.4), 26.3 和 26.4 使用 EasyAuth 3.5.3. 即使 EasyAuth 版本号相同, 也要下载对应 Minecraft 版本的构建. 安装见 [Fabric 指南](../installation/fabric.md). 本集成不支持 Bukkit/Folia.
 
 ## 配置与登录
 

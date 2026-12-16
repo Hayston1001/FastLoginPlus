@@ -1,6 +1,6 @@
 # EasyAuth
 
-Use the [Fabric installation guide](../installation/fabric.md). This integration targets Minecraft 26.2 and EasyAuth 3.4.4, accepting the 3.4.x patch range with version diagnostics. It does not provide Bukkit/Folia EasyAuth support.
+Use EasyAuth 3.4.x on Minecraft 26.2 (reference: 3.4.4) and EasyAuth 3.5.3 on 26.3 or 26.4. Download the EasyAuth build for your Minecraft version, even when the EasyAuth version number is the same. See the [Fabric installation guide](../installation/fabric.md). Bukkit and Folia do not support this integration.
 
 ## Configuration and login
 

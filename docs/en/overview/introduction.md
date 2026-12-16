@@ -8,7 +8,7 @@ FLP is an actively maintained fork of [FastLogin](https://github.com/TuxCoding/F
 - Coordinates automatic registration and passwordless login where policy and account ownership allow it. Existing password accounts do not become ownerless just because their names match paid accounts.
 - Maintains premium/cracked records and optional admission for known offline names.
 - Selects premium or offline connection UUIDs, forwards skins, and respects supported SkinsRestorer custom skins.
-- Supports independent Bukkit/Folia servers and BungeeCord/Velocity networks. Fabric 26.2 uses a separate Velocity/EasyAuth backend integration.
+- Supports standalone Bukkit/Folia servers and BungeeCord/Velocity networks. Fabric 26.2, 26.3 and 26.4 require Velocity and EasyAuth.
 - Integrates Floodgate identities within each platform's supported limits.
 - Provides connection limits, English/Chinese messages, update checks and backend management commands.
 

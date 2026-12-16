@@ -15,9 +15,13 @@ Defaults below come from the Bukkit/Folia and proxy templates. In a proxy networ
 | `premium-warning` | `true` | Ask a player requesting their own premium binding to repeat the command; administrators acting on others are not prompted |
 | `kick-toggle` | `true` | Disconnect players after applicable account changes; they must reconnect manually. `false` keeps the current connection |
 | `respectIpLimit` | `false` | Backend AuthMe registration IP-limit check, including behind a proxy; not a generic feature of every auth hook |
-| `verifyClientKeys` | `false` | Standalone ProtocolLib client public-key signature verification for applicable clients. Not Mojang session verification and not a proxy option |
+| `verifyClientKeys` | `false` | Standalone with ProtocolLib: check Java profile key signatures at login. FLP skips this check on servers running Minecraft 1.19.3 or later. This option does not apply to proxies or replace Mojang session verification |
 | `useProxyAgnosticResolver` | `true` | Standalone session verification omits the IP parameter for DNAT-like setups. Not included in the proxy template; native proxy session verification is separate |
 | `verify-backend-messages` | `true` | Have the proxy check account-management messages sent by backends. Disable only temporarily for a controlled upgrade from older versions |
+
+On Minecraft 1.19.3 and later, clients send the profile key separately, so FLP skips this login check even when `verifyClientKeys` is enabled. On earlier server versions, when the check is enabled, FLP rejects Java clients whose key is missing, expired, forged or belongs to another player.
+
+Bedrock players do not send a Java profile key. FLP exempts them only when local Floodgate identifies the connection as Bedrock. A name prefix or UUID format alone does not qualify.
 
 ## Examples of intent
 

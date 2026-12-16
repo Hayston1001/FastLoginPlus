@@ -24,7 +24,7 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | `kick-toggle` | `true` | Disconnect after standalone switching for manual reconnect; also relevant to queued proxy-backend toggles |
 | `respectIpLimit` | `false` | Honor AuthMe's registration limit per IP, including behind a proxy |
 | `useProxyAgnosticResolver` | `true` | Standalone: omit the IP during session verification, useful for DNAT |
-| `verifyClientKeys` | `false` | Standalone: check applicable client public-key signatures; not a replacement for premium verification |
+| `verifyClientKeys` | `false` | Standalone with ProtocolLib: check Java profile keys at login. FLP skips this check on servers running Minecraft 1.19.3 or later and for Bedrock players identified by local Floodgate. It does not replace premium verification |
 
 ## Connection limits
 

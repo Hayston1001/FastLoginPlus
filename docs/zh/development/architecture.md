@@ -10,7 +10,7 @@
 | `folia` | 21 | 按区域调度适配的手工 Bukkit 镜像 |
 | `bungee` | 17 | Bungee 身份, 名单持久化, 转发及可选 BungeeAuth 钩子 |
 | `velocity` | 17 | Velocity 身份, 名单持久化与转发声明 |
-| `fabric26_2` (`fabric/mc26_2`) | 25 | FabricProxy-Lite 转发身份与 EasyAuth 账号决策 |
+| `fabric26_2`, `fabric26_3`, `fabric26_4` | 25 | 分别打包, 共用 `fabric/common` 中的身份转发和 EasyAuth 账号逻辑. 26.2 和 26.3 还共用 `fabric/legacy` 中的适配代码. |
 
 这是插件字节码下限, 宿主软件可以要求更高 Java. 默认构建包含 Fabric, Gradle 运行在 JDK 25.
 

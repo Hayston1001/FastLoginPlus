@@ -8,7 +8,7 @@ FLP 是 [FastLogin](https://github.com/TuxCoding/FastLogin) 的活跃维护分�
 - 在策略和账号归属允许时协调自动注册与免密登录. 已有密码账号不会因为名字与正版账号相同, 就失去原有所有权.
 - 管理 premium/cracked 记录, 可限制未知离线用户名进入.
 - 选择正版或离线连接 UUID, 转发皮肤, 尊重受支持的 SkinsRestorer 自定义皮肤.
-- 支持 Bukkit/Folia 独立服以及 BungeeCord/Velocity 网络. Fabric 26.2 使用独立的 Velocity/EasyAuth 后端集成.
+- 支持 Bukkit/Folia 独立服以及 BungeeCord/Velocity 网络. Fabric 26.2, 26.3 和 26.4 需要搭配 Velocity 和 EasyAuth.
 - 在各平台允许的范围内对接 Floodgate 身份.
 - 提供连接限制, 中英文消息, 更新检查和后端管理命令.
 
