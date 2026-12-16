@@ -69,10 +69,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Fabric jar
+      - name: Upload Fabric 26.2 jar
         uses: actions/upload-artifact@v7
         with:
-          path: build/release/*-fabric-*.jar
+          path: build/release/*-fabric-26.2.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Fabric 26.3 jar
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/release/*-fabric-26.3.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Fabric 26.4 jar
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/release/*-fabric-26.4.jar
           archive: false
           if-no-files-found: error
           retention-days: 14
