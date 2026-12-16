@@ -24,6 +24,7 @@ import com.comphenix.protocol.wrappers.Converters;
 import com.comphenix.protocol.wrappers.WrappedChatComponent;
 import com.comphenix.protocol.wrappers.WrappedGameProfile;
 import com.comphenix.protocol.wrappers.WrappedProfilePublicKey.WrappedProfileKeyData;
+import com.github.games647.craftapi.UUIDAdapter;
 import com.github.games647.craftapi.model.auth.Verification;
 import com.github.games647.craftapi.model.skin.SkinProperty;
 import com.github.games647.craftapi.resolver.MojangResolver;
@@ -312,7 +313,12 @@ public class VerifyResponseTask implements Runnable {
             return;
         }
 
-        plugin.prepareVerifiedAccount(requestedUsername, session);
+        boolean allowPremiumUuid = plugin.prepareVerifiedAccount(requestedUsername, session);
+        UUID connectionUuid = session.getConnectionUuid();
+        if (!allowPremiumUuid) {
+            connectionUuid = UUIDAdapter.generateOfflineId(realUsername);
+            session.setConnectionUuid(connectionUuid);
+        }
 
         // Encryption was installed before contacting Mojang. Keep the remaining pipeline work
         // (UUID spoof and fake START injection) on the event loop without installing it again.
@@ -324,18 +330,21 @@ public class VerifyResponseTask implements Runnable {
 
         String username = realUsername;
         UUID uuid = verification.getId();
+        final UUID loginUuid = allowPremiumUuid ? uuid : connectionUuid;
         ClientPublicKey clientKey = session.getClientPublicKey();
         channel.eventLoop().execute(() -> {
             if (options != null) {
-                options.resume(username, uuid);
+                options.resume(username, loginUuid);
                 return;
             }
             if (!channel.isActive()) {
                 return;
             }
 
-            setPremiumUUID(uuid);
-            receiveFakeStartPacket(username, clientKey, uuid);
+            if (allowPremiumUuid) {
+                setPremiumUUID(uuid);
+            }
+            receiveFakeStartPacket(username, clientKey, loginUuid);
         });
     }
 

@@ -86,34 +86,56 @@ final class AuthMeIntegration {
         });
     }
 
-    void prepareStandalone(String name, BukkitLoginSession session) {
-        if (!accounts.isAuthMePremiumEnabled() || !plugin.getConfig().getBoolean("autoLogin")
-                || !session.isVerifiedPremium()) {
-            return;
+    boolean prepareStandalone(String name, BukkitLoginSession session) {
+        if (!accounts.isAuthMePremiumEnabled() || !session.isVerifiedPremium()) {
+            return true;
         }
-        // A verified identity alone does not authorize conversion of a local password account.
-        LoginMethodDecider.Outcome decision;
+        if (plugin.getConfig().getBoolean("autoLogin")) {
+            // A verified identity alone does not authorize conversion of a local password account.
+            LoginMethodDecider.Outcome decision;
+            try {
+                decision = LoginMethodDecider.decide(true, LoginMethodDecider.inspectAccount(
+                                plugin.getCore().getAuthPluginHook(), name, session.getUuid()),
+                        LoginMethodDecider.standaloneConsent(session),
+                        true, plugin.getConfig().getBoolean("auto-register-unknown"));
+            } catch (Exception unavailable) {
+                plugin.getLog().warn("Could not inspect {} before authentication; keeping the password lock",
+                        name, unavailable);
+                return true;
+            }
+            if (decision != LoginMethodDecider.Outcome.AUTO_LOGIN
+                    && decision != LoginMethodDecider.Outcome.AUTO_REGISTER_LOGIN) {
+                return true;
+            }
+            UUID uuid = session.getUuid();
+            accounts.unregisterPremiumPacketListener();
+            accounts.injectPendingPremium(name, uuid);
+            accounts.injectVerifiedUuid(name, uuid);
+            if (accounts.markPlayerAsPremium(name, uuid)) {
+                session.setRegistered(true);
+            }
+            return true;
+        }
+
+        LoginMethodDecider.AccountState account;
         try {
-            decision = LoginMethodDecider.decide(true, LoginMethodDecider.inspectAccount(
-                            plugin.getCore().getAuthPluginHook(), name, session.getUuid()),
-                    LoginMethodDecider.standaloneConsent(session),
-                    true, plugin.getConfig().getBoolean("auto-register-unknown"));
+            account = LoginMethodDecider.inspectAccount(
+                    plugin.getCore().getAuthPluginHook(), name, session.getUuid());
         } catch (Exception unavailable) {
             plugin.getLog().warn("Could not inspect {} before authentication; keeping the password lock",
                     name, unavailable);
-            return;
+            return false;
         }
-        if (decision != LoginMethodDecider.Outcome.AUTO_LOGIN
-                && decision != LoginMethodDecider.Outcome.AUTO_REGISTER_LOGIN) {
-            return;
+        if (account != LoginMethodDecider.AccountState.PREMIUM_OWNED) {
+            return true;
         }
-        UUID uuid = session.getUuid();
-        accounts.unregisterPremiumPacketListener();
-        accounts.injectPendingPremium(name, uuid);
-        accounts.injectVerifiedUuid(name, uuid);
-        if (accounts.markPlayerAsPremium(name, uuid)) {
-            session.setRegistered(true);
-        }
+        AuthMePremiumIntegrator.ReleaseOutcome release =
+                accounts.releaseUnusablePlaceholder(name, session.getUuid());
+        // A remaining premium-owned row with this UUID would satisfy AuthMe's own
+        // v4 bypass and log the player in despite the disabled policy. Keep the
+        // connection on its offline UUID unless the placeholder is gone.
+        return release == AuthMePremiumIntegrator.ReleaseOutcome.RELEASED
+                || release == AuthMePremiumIntegrator.ReleaseOutcome.ALREADY_ABSENT;
     }
 
     void prepareConfigure(String name, UUID premiumUuid, UUID connectionUuid, Object connection) {

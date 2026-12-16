@@ -536,11 +536,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         }
     }
 
-    public void prepareVerifiedAccount(String name, BukkitLoginSession session) {
+    public boolean prepareVerifiedAccount(String name, BukkitLoginSession session) {
         AuthMeIntegration selected = authMe;
-        if (selected != null) {
-            selected.prepareStandalone(name, session);
-        }
+        return selected == null || selected.prepareStandalone(name, session);
     }
 
     public void prepareCrackedAccount(String name, boolean known) {
