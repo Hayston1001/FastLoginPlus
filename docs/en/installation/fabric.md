@@ -1,11 +1,17 @@
 # Velocity and Fabric/EasyAuth
 
-This is a **server-side Minecraft 26.2** integration. Java clients do not need an FLP mod. It requires Velocity modern forwarding through FabricProxy-Lite, plus EasyAuth on the backend. It is not standalone Fabric authentication and does not support BungeeCord forwarding.
+Install FLP on Velocity and the Fabric server. Java clients do not need the mod. The backend requires EasyAuth and Velocity modern forwarding through FabricProxy-Lite. Standalone Fabric and BungeeCord forwarding are unsupported.
 
 ## Prerequisites
 
-- Java 25 on the Fabric server; Minecraft 26.2, Fabric Loader >=0.19.3 and compatible Fabric API.
-- FabricProxy-Lite and EasyAuth. The reference EasyAuth version is **3.4.4**; the allowed 3.4.x loader range is not proof of identical behavior for every build.
+Use Java 25 and a compatible Fabric API. Choose **one FLP JAR** by the backend's Minecraft version. When upgrading, remove the old FLP JAR and check the dependencies in the same row.
+
+| Minecraft | FLP file suffix | Minimum Fabric Loader | FabricProxy-Lite | EasyAuth |
+| --- | --- | --- | --- | --- |
+| 26.2 | `-fabric-26.2.jar` | 0.19.3 | Compatible build | 3.4.x (reference: 3.4.4) |
+| 26.3 (FLP beta) | `-fabric-26.3.jar` | 0.20.1 | >=2.12.0 | 3.5.3 |
+| 26.4 (FLP beta) | `-fabric-26.4.jar` | 0.20.1 | >=2.13.0 | 3.5.3 |
+
 - Local SQLite for the supported proxy/EasyAuth storage combination. Other EasyAuth stores emit a warning and are unverified, especially their distinction between a missing account and a failed read.
 - Backups of EasyAuth, FLP records and world/player data. Read [UUID implications](../accounts/uuid.md) before enabling bindings.
 
@@ -20,7 +26,7 @@ Stop the proxy and backend, then install:
 | Location | Files |
 | --- | --- |
 | Velocity `plugins/` | FLP **Velocity** edition |
-| Fabric `mods/` | FLP **Fabric 26.2** edition, Fabric API, FabricProxy-Lite and EasyAuth |
+| Fabric `mods/` | Matching FLP Fabric JAR, Fabric API, FabricProxy-Lite and EasyAuth |
 
 Do not install FLP's Bukkit/Folia edition on Fabric or install the conflicting FabricProxy mod alongside FabricProxy-Lite.
 
@@ -41,7 +47,7 @@ Set `online-mode=false` in the Fabric backend's `server.properties`. Start the p
 {% step %}
 ### Configure EasyAuth
 
-In the backend's EasyAuth 3.4.4 `config/EasyAuth/main.conf`, set:
+In the backend's `config/EasyAuth/main.conf`, set:
 
 | Option | Required value |
 | --- | --- |

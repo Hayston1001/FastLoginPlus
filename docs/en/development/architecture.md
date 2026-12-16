@@ -10,7 +10,7 @@
 | `folia` | 21 | Hand-maintained Bukkit mirror adapted to region scheduling |
 | `bungee` | 17 | Bungee identity, list persistence, forwarding and optional BungeeAuth hook |
 | `velocity` | 17 | Velocity identity, list persistence and forwarded declarations |
-| `fabric26_2` (`fabric/mc26_2`) | 25 | FabricProxy-Lite-forwarded identity and EasyAuth account decisions |
+| `fabric26_2`, `fabric26_3`, `fabric26_4` | 25 | Separate JARs share identity forwarding and EasyAuth account logic in `fabric/common`. 26.2 and 26.3 also share adapters in `fabric/legacy`. |
 
 These are plugin bytecode floors; the host software can require higher Java. All default builds include Fabric and run Gradle on JDK 25.
 

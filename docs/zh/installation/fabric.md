@@ -1,11 +1,17 @@
 # Velocity 与 Fabric/EasyAuth
 
-这是 **Minecraft 26.2 服务端**集成, Java 客户端不需要安装 FLP Mod. 后端需要 FabricProxy-Lite 的 Velocity modern forwarding 和 EasyAuth. 它不是 Fabric 独立服认证方案, 不支持 BungeeCord 转发.
+在 Velocity 和 Fabric 后端分别安装 FLP, Java 客户端无需安装. 后端需要 EasyAuth, 并通过 FabricProxy-Lite 使用 Velocity modern forwarding. 不支持 Fabric 独立服或 BungeeCord 转发.
 
 ## 前置条件
 
-- Fabric 后端使用 Java 25, Minecraft 26.2, Fabric Loader >=0.19.3 及兼容的 Fabric API.
-- FabricProxy-Lite 和 EasyAuth. EasyAuth 参考版本是 **3.4.4**, 允许加载 3.4.x 不等于每个构建都具有相同行为.
+使用 Java 25 和兼容的 Fabric API. 按后端的 Minecraft 版本**只选一个 FLP JAR**. 升级时移除旧的 FLP JAR, 并按同一行核对依赖.
+
+| Minecraft | FLP 文件后缀 | Fabric Loader 最低版本 | FabricProxy-Lite | EasyAuth |
+| --- | --- | --- | --- | --- |
+| 26.2 | `-fabric-26.2.jar` | 0.19.3 | 兼容版本 | 3.4.x (参考版本: 3.4.4) |
+| 26.3 (FLP 测试版) | `-fabric-26.3.jar` | 0.20.1 | >=2.12.0 | 3.5.3 |
+| 26.4 (FLP 测试版) | `-fabric-26.4.jar` | 0.20.1 | >=2.13.0 | 3.5.3 |
+
 - 受支持的代理/EasyAuth 存储组合使用本地 SQLite. 其他 EasyAuth 存储会告警且尚未验证, 尤其不能保证它们能正确区分账号不存在与读取失败.
 - 备份 EasyAuth, FLP 记录和世界/玩家数据. 启用绑定前阅读 [UUID 影响](../accounts/uuid.md).
 
@@ -20,7 +26,7 @@
 | 安装位置 | 文件 |
 | --- | --- |
 | Velocity `plugins/` | FLP 的 **Velocity** 版本 |
-| Fabric `mods/` | FLP 的 **Fabric 26.2** 版本, Fabric API, FabricProxy-Lite 和 EasyAuth |
+| Fabric `mods/` | 对应版本的 FLP Fabric JAR, Fabric API, FabricProxy-Lite 和 EasyAuth |
 
 不要在 Fabric 安装 Bukkit/Folia 版本, 也不要同时安装与 FabricProxy-Lite 冲突的 FabricProxy.
 
@@ -41,7 +47,7 @@ player-info-forwarding-mode = "modern"
 {% step %}
 ### 配置 EasyAuth
 
-在后端修改 EasyAuth 3.4.4 的 `config/EasyAuth/main.conf`:
+在后端修改 `config/EasyAuth/main.conf`:
 
 | 选项 | 必要值 |
 | --- | --- |
