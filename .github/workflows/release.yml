@@ -87,6 +87,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           body_path: ${{ runner.temp }}/release-notes.md
+          # GitHub prerelease status follows the tag; Modrinth channels are configured
+          # independently per platform in .github/modrinth.json.
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
@@ -101,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [Bukkit, Folia, Bungee, Velocity, Fabric]
+        platform: [Bukkit, Folia, Bungee, Velocity, "Fabric 26.2", "Fabric 26.3", "Fabric 26.4"]
     steps:
       - uses: actions/checkout@v7
 
@@ -133,9 +135,29 @@ jobs:
           ROOT = Path.cwd()
           API = "https://api.modrinth.com/v2"
           USER_AGENT = "Hayston1001/FastLoginPlus-release (https://github.com/Hayston1001/FastLoginPlus)"
+          VERSION_TYPES = ("alpha", "beta", "release")
+
+          def platform_version_type(config, platform):
+              channels = config.get("version_type")
+              if not isinstance(channels, dict):
+                  raise ValueError("Missing version_type mapping in .github/modrinth.json")
+              expected = set(config["platforms"])
+              missing = sorted(expected - set(channels))
+              extra = sorted(set(channels) - expected)
+              if missing or extra:
+                  raise ValueError(
+                      "version_type keys must match configured platforms "
+                      f"(missing: {', '.join(missing) or 'none'}; unknown: {', '.join(extra) or 'none'})")
+              for name, value in channels.items():
+                  if value not in VERSION_TYPES:
+                      raise ValueError(
+                          f"Invalid version_type for {name}: {value!r}; "
+                          "expected one of alpha, beta, release")
+              return channels[platform]
 
           def prepare_upload(config, platform, tag, directory, notes):
               entry = config["platforms"][platform]
+              version_type = platform_version_type(config, platform)
               suffix = entry["jar_suffix"]
               brand = "FastLoginPlus"
               pattern = rf"{brand}-{re.escape(tag.removeprefix('v'))}-[0-9a-f]{{7,40}}-{re.escape(suffix)}\.jar"
@@ -154,15 +176,14 @@ jobs:
                   "changelog": notes,
                   "dependencies": [],
                   "game_versions": config["game_versions"][entry["game_versions"]],
-                  "version_type": "beta" if "-" in tag.removeprefix("v") else "release",
+                  "version_type": version_type,
                   "loaders": entry["loaders"],
+                  "environment": "dedicated_server_only",
                   "featured": False,
                   "status": "listed",
                   "file_parts": ["file"],
                   "primary_file": "file",
               }
-              if "environment" in entry:
-                  metadata["environment"] = entry["environment"]
               return jar, metadata, base
 
           def existing_upload(versions, metadata, jar, legacy_number=None):
@@ -181,7 +202,7 @@ jobs:
                       and matches[0]["files"][0]["hashes"].get("sha512") == digest
                       and set(matches[0]["game_versions"]) == set(metadata["game_versions"])
                       and matches[0]["version_type"] == metadata["version_type"]
-                      and ("environment" not in metadata or matches[0].get("environment") == metadata["environment"])
+                      and matches[0].get("environment") == metadata["environment"]
                       and matches[0]["status"] == metadata["status"]):
                   return matches[0]["id"]
               raise ValueError("This platform/version already exists with different files or metadata; refusing to overwrite")
