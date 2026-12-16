@@ -1,4 +1,4 @@
-name: Bug report
+name: "🐛 Bug report"
 description: Report unexpected behavior
 title: "[Bug] "
 labels: [bug]

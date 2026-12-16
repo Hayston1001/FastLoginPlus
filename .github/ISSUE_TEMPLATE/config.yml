@@ -1,7 +1,7 @@
 contact_links:
-  - name: Feature requests and suggestions
+  - name: "💡 Feature requests and suggestions"
     url: https://github.com/Hayston1001/FastLoginPlus/discussions/categories/ideas
     about: Share feature requests and suggestions in the Ideas category.
-  - name: Questions
+  - name: "❓ Questions"
     url: https://github.com/Hayston1001/FastLoginPlus/discussions/categories/q-a
     about: Ask questions about setup or how FastLoginPlus works in Q&A.
