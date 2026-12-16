@@ -2,6 +2,27 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.5.0
+
+> This release adds support for Minecraft 26.4 and fixes login issues when switching servers or reconnecting.
+
+### Bukkit/Folia
+
+- Added support for premium account verification on Minecraft 26.4
+- With `verifyClientKeys` enabled, Java players with a valid Mojang-signed public key can now log in normally. Bedrock players identified by Floodgate are exempt from this check
+- Players can now retry premium verification by reconnecting after AuthMe rejects pre-registration. On standalone servers with automatic login disabled, temporary registration records no longer prevent players from registering
+
+### Fabric
+
+- **Support for 26.3 and 26.4**: Download the Fabric JAR that matches your server's Minecraft version. Both new versions require EasyAuth 3.5.3. FabricProxy-Lite must be at least 2.12.0 on Minecraft 26.3 and at least 2.13.0 on Minecraft 26.4. Minecraft 26.2 still uses EasyAuth 3.4.x
+- Fixed player name completion for admin commands on Minecraft 26.4
+
+### Proxies and account data
+
+- Fixed an issue where identity information from a previous connection could prevent players from logging in when switching servers or returning to the same backend through Velocity
+- Fixed an issue where updating an existing player profile in SQLite could cause subsequent operations to use another player's record
+- FLP now stops the login attempt if it cannot read or save the player's login profile. The proxy only lets the player join the backend after successfully saving the profile
+
 ## v1.4.1
 
 > This update makes the jar much smaller and improves how the web management panel holds up when network conditions are poor.
