@@ -10,24 +10,21 @@ def target = [
     fabric26_4: [mc: '26.4', loader: '0.20.1', api: '0.169.4', proxy: '>=2.13.0', auth: '3.5.3']
 ][project.name]
 
-sourceSets.matching { it.name in ['main', 'test'] }.configureEach {
-    java.setSrcDirs([rootProject.file("fabric/mc26_2/src/${name}/java")])
-    if (project.name == 'fabric26_4') {
-        java.srcDir("src/${name}/java")
-    } else if (name == 'main') {
-        java.srcDir(rootProject.file('fabric/mc26_2/src/legacy/java'))
-    } else {
-        java.srcDir(rootProject.file('fabric/mc26_2/src/legacyTest/java'))
+def sharedRoots = [file('../common/src')]
+if (project.name in ['fabric26_2', 'fabric26_3']) {
+    sharedRoots.add(file('../legacy/src'))
+}
+sourceSets.matching { it.name in ['main', 'test'] }.configureEach { set ->
+    sharedRoots.each { root ->
+        set.java.srcDir(new File(root, "${set.name}/java"))
+        set.resources.srcDir(new File(root, "${set.name}/resources"))
     }
-    resources.setSrcDirs([rootProject.file("fabric/mc26_2/src/${name}/resources")])
 }
 
-// The root Checkstyle task scans each project's own source directory.
+// The root task already scans version-specific sources. Exclude generated copies.
 tasks.named('checkstyleMain') {
-    if (project.name == 'fabric26_2') {
-        source(fileTree('src/legacy/java') { include '**/*.java' })
-    } else {
-        dependsOn ':fabric26_2:checkstyleMain'
+    sharedRoots.each { root ->
+        source(fileTree(new File(root, 'main/java')) { include '**/*.java' })
     }
 }
 
