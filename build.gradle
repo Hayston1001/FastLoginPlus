@@ -64,8 +64,8 @@ allprojects {
 }
 
 // One entry point for a release: tag guard, every module's build (tests and
-// checks) and the staged installable jars. The Fabric integration is always
-// included, so a release has five installable jars.
+// checks) and the staged installable jars. All three Fabric targets (26.2/26.3/26.4)
+// are included by default, so a release has seven installable jars.
 tasks.register('release', Sync) {
     group = 'distribution'
     description = 'Build every module and stage the installable jars.'
@@ -73,10 +73,13 @@ tasks.register('release', Sync) {
     dependsOn subprojects.collect { it.tasks.named('build') }
 
     def classicModules = ['bukkit', 'folia', 'bungee', 'velocity']
+    def fabricModules = ['fabric26_2', 'fabric26_3', 'fabric26_4']
     from(classicModules.collect { module ->
         project(":${module}").tasks.named('shadowJar')
     })
-    from(project(':fabric26_2').tasks.named('jar'))
+    from(fabricModules.collect { module ->
+        project(":${module}").tasks.named('jar')
+    })
     into layout.buildDirectory.dir('release')
 
     doFirst {
@@ -88,7 +91,7 @@ tasks.register('release', Sync) {
     }
     doLast {
         def jars = destinationDir.listFiles().findAll { it.name.endsWith('.jar') }
-        def expected = classicModules.size() + 1
+        def expected = classicModules.size() + fabricModules.size()
         if (jars.size() != expected || jars.any { it.name.endsWith('-plain.jar') }) {
             throw new GradleException("Expected ${expected} installable jars in ${destinationDir}")
         }
