@@ -566,14 +566,62 @@ class JoinManagementTest {
 
     @Test
     void preLoginEventDoesNotFireWhenTheProfileCouldNotBeRead() {
+        when(core.getMessage("database-error")).thenReturn("database-error");
         when(storage.loadProfile("TestUser")).thenReturn(null);
 
+        TestSource source = new TestSource();
         TestJoinManagement mgmt = createManagement();
-        mgmt.onLogin("TestUser", new TestSource());
+        mgmt.onLogin("TestUser", source);
 
+        assertEquals("database-error", source.kicked);
         assertEquals(0, mgmt.eventCalls);
         assertEquals(0, mgmt.premiumRequests);
         assertEquals(0, mgmt.crackedSessions);
+    }
+
+    @Test
+    void profileReadFailureRejectsAtPreLoginWithoutSessionOrWrite() {
+        when(core.getMessage("database-error")).thenReturn("database-error");
+        when(storage.loadProfile("TestUser")).thenReturn(null);
+
+        TestSource source = new TestSource();
+        TestJoinManagement mgmt = createManagement();
+        mgmt.onLogin("TestUser", source);
+
+        assertEquals("database-error", source.kicked,
+                "a read failure must reject with the database error instead of entering offline flow");
+        assertEquals(0, mgmt.eventCalls);
+        assertEquals(0, mgmt.premiumRequests);
+        assertEquals(0, mgmt.crackedSessions);
+        verify(storage, never()).saveQuietly(any());
+        verify(storage, never()).saveProfileLocked(anyString(), any(StoredProfile.class), any());
+    }
+
+    @Test
+    void emptyUnknownProfileStillUsesTheNormalAutoRegisterFlow() throws Exception {
+        AuthPlugin<Object> hook = mock(AuthPlugin.class);
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser"))
+                .thenReturn(Optional.of(new Profile(UUID.randomUUID(), "TestUser")));
+        StoredProfile empty = newRow();
+        when(storage.loadProfile("TestUser")).thenReturn(empty);
+        when(config.get("autoRegister")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(false);
+        when(config.get("secondAttemptCracked")).thenReturn(false);
+        when(config.get("offline-whitelist")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(1);
+        when(config.get("mojang-retry-delay")).thenReturn(100L);
+        when(hook.isRegistered("TestUser")).thenReturn(false);
+
+        TestSource source = new TestSource();
+        TestJoinManagement mgmt = new TestJoinManagement(core, hook);
+        mgmt.onLogin("TestUser", source);
+
+        assertNull(source.kicked);
+        assertEquals(1, mgmt.premiumRequests);
+        assertEquals(0, mgmt.crackedSessions);
+        verify(storage, never()).saveQuietly(any());
     }
 
     @Test

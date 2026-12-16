@@ -50,8 +50,13 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
         // lose for it; its later persistence goes through wrapped save windows.
         StoredProfile newPlayerProfile = core.getStorage().withNameLock(username, () -> {
             StoredProfile profile = core.getStorage().loadProfile(username);
-            //can't be a premium Java player, if it's not saved in the database
+            // A null profile is a read failure, not an empty/unknown record: fail closed
+            // in the pre-login phase instead of continuing into the offline/password flow.
             if (profile == null) {
+                core.getPlugin().getLog().warn(
+                        "Could not load profile for {}; refusing login because the database is unavailable",
+                        username);
+                source.kick(core.getMessage("database-error"));
                 return null;
             }
             if (profile.isUuidRepairRequired()) {

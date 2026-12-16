@@ -6,6 +6,7 @@
 package com.github.games647.fastlogin.velocity.task;
 
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.velocity.FastLoginVelocity;
@@ -97,17 +98,22 @@ class HandshakeDecisionTest {
     }
 
     @Test
-    void storageReadFailureLeavesForcedOnlineUntouched() {
+    void storageReadFailureDeniesWithDatabaseErrorInsteadOfForcingOnline() {
         AsyncPremiumCheck check = check();
         SQLStorage storage = mock(SQLStorage.class);
+        PlatformPlugin<Object> platform = mock(PlatformPlugin.class);
         when(core.getStorage()).thenReturn(storage);
+        when(core.getPlugin()).thenReturn(platform);
+        when(platform.getLog()).thenReturn(mock(org.slf4j.Logger.class));
+        when(core.getMessage("database-error")).thenReturn("database-error");
         doAnswer(invocation -> invocation.getArgument(1, Supplier.class).get())
                 .when(storage).withNameLock(eq("Steve"), any(Supplier.class));
         when(storage.loadProfile("Steve")).thenReturn(null);
         event.setResult(PreLoginEvent.PreLoginComponentResult.forceOnlineMode());
-        Object prior = event.getResult();
         check.run();
-        assertSame(prior, event.getResult());
+        assertFalse(event.getResult().isAllowed(),
+                "a storage read failure must deny the pre-login request");
+        verify(storage, never()).saveQuietly(any());
     }
 
     @Test
