@@ -24,7 +24,7 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 | `kick-toggle` | `true` | 独立服切换后踢出玩家以便手动重连; 代理后端的排队转发也可能使用此项 |
 | `respectIpLimit` | `false` | 在本端遵守 AuthMe 每 IP 注册限制, 代理后端也生效 |
 | `useProxyAgnosticResolver` | `true` | 独立服: 验证会话时不传 IP, 适用于 DNAT 等环境 |
-| `verifyClientKeys` | `false` | 独立服: 为适用客户端检查公钥签名, 经 Floodgate 判定的 Bedrock 玩家豁免, 不代替正版验证 |
+| `verifyClientKeys` | `false` | 独立服使用 ProtocolLib 时, 在登录阶段检查 Java 玩家公钥. 服务端为 Minecraft 1.19.3 或更高版本时跳过此项检查. 本地 Floodgate 识别的基岩版玩家也豁免. 此项检查不能代替正版验证 |
 
 ## 连接限制
 
