@@ -8,7 +8,9 @@ package com.github.games647.fastlogin.bungee.listener;
 
 import com.github.games647.fastlogin.bungee.BungeeLoginSession;
 import com.github.games647.fastlogin.bungee.FastLoginBungee;
+import com.github.games647.fastlogin.core.scheduler.AsyncScheduler;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
 import net.md_5.bungee.BungeeCord;
@@ -26,6 +28,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class ConnectListenerTest {
@@ -127,9 +131,20 @@ class ConnectListenerTest {
                         .newInstance(uuid.toString().replace("-", ""), "TestUser", null);
                 profileField.set(connection, profile);
                 doReturn(profile).when(connection).getLoginProfile();
+                StoredProfile storedProfile = mock(StoredProfile.class);
                 BungeeLoginSession session = mock(BungeeLoginSession.class);
-                when(session.getProfile()).thenReturn(mock(StoredProfile.class));
+                when(session.getProfile()).thenReturn(storedProfile);
                 when(session.getFacts()).thenReturn(IdentityClaim.Facts.defaults());
+                SQLStorage storage = mock(SQLStorage.class);
+                when(core.getStorage()).thenReturn(storage);
+                when(storage.saveProfileLocked(anyString(), any(StoredProfile.class), any()))
+                        .thenReturn(storedProfile);
+                AsyncScheduler scheduler = mock(AsyncScheduler.class);
+                when(plugin.getScheduler()).thenReturn(scheduler);
+                doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(0)).run();
+                    return java.util.concurrent.CompletableFuture.completedFuture(null);
+                }).when(scheduler).runAsync(any(Runnable.class));
                 when(session.getIdentityDecision()).thenReturn(online
                         ? IdentityClaim.Decision.PREMIUM_VERIFIED : IdentityClaim.Decision.OFFLINE);
                 when(plugin.getSession()).thenReturn(

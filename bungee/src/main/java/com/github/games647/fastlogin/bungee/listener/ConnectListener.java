@@ -18,6 +18,7 @@ import com.github.games647.fastlogin.core.antibot.AntiBotService.Action;
 import com.github.games647.fastlogin.bungee.event.BungeeFastLoginAntiBotEvent;
 import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
 import com.github.games647.fastlogin.core.shared.ForwardingAttributes;
+import com.github.games647.fastlogin.core.shared.LoginProfilePersistence;
 import com.github.games647.fastlogin.core.shared.LoginSession;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.CrackedNoticeClaim;
@@ -48,6 +49,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Enables online mode logins for specified users and sends plugin message to the Bukkit version of this plugin in
@@ -291,6 +294,62 @@ public class ConnectListener implements Listener {
                     attachCrackedNotice(connection, claim);
                 }
             }
+        }
+        scheduleProfileSaveBeforeAdmission(loginEvent, connection);
+    }
+
+    private void scheduleProfileSaveBeforeAdmission(LoginEvent loginEvent, PendingConnection connection) {
+        BungeeLoginSession session = plugin.getSession().get(connection);
+        if (session == null || session.getProfile() == null
+                || session.isProfileSavedBeforeAdmission()
+                || plugin.getCore().getAuthPluginHook() != null) {
+            return;
+        }
+        loginEvent.registerIntent(plugin);
+        AtomicBoolean finished = new AtomicBoolean(false);
+        AtomicBoolean denied = new AtomicBoolean(false);
+        Runnable deny = () -> {
+            if (denied.compareAndSet(false, true)) {
+                loginEvent.setCancelled(true);
+                loginEvent.setReason(TextComponent.fromArray(TextComponent.fromLegacyText(
+                        plugin.getCore().getMessage("profile-save-failed"))));
+            }
+        };
+        Runnable complete = () -> {
+            if (finished.compareAndSet(false, true)) {
+                loginEvent.completeIntent(plugin);
+            }
+        };
+        Runnable saveTask = () -> {
+            try {
+                LoginProfilePersistence.saveBeforeAdmission(plugin.getCore().getStorage(), plugin.getLog(),
+                        session, connection.getName(), connection.isOnlineMode(), deny);
+            } catch (RuntimeException saveError) {
+                plugin.getLog().error("Error saving login profile for {} before admission",
+                        connection.getName(), saveError);
+                deny.run();
+            } finally {
+                complete.run();
+            }
+        };
+        try {
+            CompletableFuture<Void> scheduled = plugin.getScheduler().runAsync(saveTask);
+            if (scheduled == null) {
+                throw new IllegalStateException("Login profile save task was not scheduled");
+            }
+            scheduled.whenComplete((unused, error) -> {
+                if (!finished.get()) {
+                    plugin.getLog().error("Login profile save for {} did not complete before admission",
+                            connection.getName(), error);
+                    deny.run();
+                    complete.run();
+                }
+            });
+        } catch (RuntimeException scheduleError) {
+            plugin.getLog().error("Could not schedule login profile save for {} before admission",
+                    connection.getName(), scheduleError);
+            deny.run();
+            complete.run();
         }
     }
 

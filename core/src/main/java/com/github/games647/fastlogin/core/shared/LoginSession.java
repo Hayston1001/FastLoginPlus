@@ -26,6 +26,7 @@ public abstract class LoginSession {
     private IdentityClaim.Facts facts = IdentityClaim.Facts.defaults();
     private boolean factsPresent;
     private boolean bedrockVerified;
+    private StoredProfile profileSavedBeforeAdmission;
 
     protected boolean registered;
 
@@ -71,6 +72,38 @@ public abstract class LoginSession {
 
     public StoredProfile getProfile() {
         return profile;
+    }
+
+    /**
+     * Records that the proxy persisted this login's profile before admitting
+     * the connection to a backend. The connected event uses the saved row
+     * without writing it a second time.
+     *
+     * @param persisted the row returned by the pre-admission save
+     */
+    public synchronized void markProfileSavedBeforeAdmission(StoredProfile persisted) {
+        this.profileSavedBeforeAdmission = java.util.Objects.requireNonNull(persisted, "persisted");
+    }
+
+    /**
+     * Whether a pre-admission save already completed for this session.
+     *
+     * @return true when the profile was saved before backend admission
+     */
+    public synchronized boolean isProfileSavedBeforeAdmission() {
+        return profileSavedBeforeAdmission != null;
+    }
+
+    /**
+     * Consumes the profile saved before admission so a later connected task
+     * knows not to save it again.
+     *
+     * @return the pre-admission row, or null when none was saved
+     */
+    public synchronized StoredProfile takeProfileSavedBeforeAdmission() {
+        StoredProfile saved = profileSavedBeforeAdmission;
+        profileSavedBeforeAdmission = null;
+        return saved;
     }
 
     /**

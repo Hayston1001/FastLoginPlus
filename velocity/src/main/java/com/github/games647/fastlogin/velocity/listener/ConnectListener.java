@@ -12,6 +12,7 @@ import com.github.games647.fastlogin.core.antibot.AntiBotService.Action;
 
 import com.github.games647.fastlogin.velocity.event.VelocityFastLoginAntiBotEvent;
 import com.github.games647.fastlogin.core.shared.ForwardingAttributes;
+import com.github.games647.fastlogin.core.shared.LoginProfilePersistence;
 import com.github.games647.fastlogin.core.shared.LoginSession;
 import com.github.games647.fastlogin.core.shared.LoginSource;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
@@ -291,6 +292,64 @@ public class ConnectListener {
         if (claim != null || stripped) {
             event.setGameProfile(profile.withProperties(properties));
         }
+    }
+
+    @Subscribe(order = PostOrder.LAST)
+    public EventTask onServerPreConnect(ServerPreConnectEvent event) {
+        if (!event.getResult().isAllowed()) {
+            return null;
+        }
+        Player player = event.getPlayer();
+        VelocityLoginSession session = plugin.getSession().get(player.getRemoteAddress());
+        if (session == null || session.getProfile() == null
+                || session.isProfileSavedBeforeAdmission()
+                || plugin.getCore().getAuthPluginHook() != null) {
+            return null;
+        }
+        return EventTask.withContinuation(continuation -> {
+            AtomicBoolean finished = new AtomicBoolean(false);
+            AtomicBoolean denied = new AtomicBoolean(false);
+            Runnable resume = () -> resumeOnce(continuation, finished);
+            Runnable deny = () -> {
+                if (denied.compareAndSet(false, true)) {
+                    if (event.getResult().isAllowed()) {
+                        event.setResult(ServerPreConnectEvent.ServerResult.denied());
+                    }
+                    player.disconnect(LegacyComponentSerializer.legacyAmpersand()
+                            .deserialize(plugin.getCore().getMessage("profile-save-failed")));
+                }
+            };
+            try {
+                CompletableFuture<Void> scheduled = plugin.getScheduler().runAsync(() -> {
+                    try {
+                        LoginProfilePersistence.saveBeforeAdmission(plugin.getCore().getStorage(), plugin.getLog(),
+                                session, player.getUsername(), player.isOnlineMode(), deny);
+                    } catch (Exception saveError) {
+                        plugin.getLog().error("Error saving login profile for {} before admission",
+                                player.getUsername(), saveError);
+                        deny.run();
+                    } finally {
+                        resume.run();
+                    }
+                });
+                if (scheduled == null) {
+                    throw new IllegalStateException("Login profile save task was not scheduled");
+                }
+                scheduled.whenComplete((unused, error) -> {
+                    if (!finished.get()) {
+                        plugin.getLog().error("Login profile save for {} did not complete before admission",
+                                player.getUsername(), error);
+                        deny.run();
+                        resume.run();
+                    }
+                });
+            } catch (RuntimeException scheduleError) {
+                plugin.getLog().error("Could not schedule login profile save for {} before admission",
+                        player.getUsername(), scheduleError);
+                deny.run();
+                resume.run();
+            }
+        });
     }
 
     @Subscribe(order = PostOrder.LAST)

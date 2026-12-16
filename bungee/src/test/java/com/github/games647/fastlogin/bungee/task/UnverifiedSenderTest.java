@@ -42,7 +42,8 @@ class UnverifiedSenderTest {
         Configuration config = mock(Configuration.class);
         doReturn(plugin).when(core).getPlugin();
         when(core.getConfig()).thenReturn(config);
-        when(core.getStorage()).thenReturn(mock(SQLStorage.class));
+        SQLStorage storage = mock(SQLStorage.class);
+        when(core.getStorage()).thenReturn(storage);
         when(plugin.getCore()).thenReturn(core);
         org.slf4j.Logger log = mock(org.slf4j.Logger.class);
         when(plugin.getLog()).thenReturn(log);
@@ -53,8 +54,12 @@ class UnverifiedSenderTest {
         when(player.getUniqueId()).thenReturn(uuid);
         when(player.isConnected()).thenReturn(true);
         Server server = mock(Server.class);
-        BungeeLoginSession session = new BungeeLoginSession("TestUser", true,
-                new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1"));
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        BungeeLoginSession session = new BungeeLoginSession("TestUser", true, profile);
+        when(storage.saveProfileLocked(eq("TestUser"), same(profile), any())).thenAnswer(invocation -> {
+            ((java.util.function.Consumer<StoredProfile>) invocation.getArgument(2)).accept(profile);
+            return profile;
+        });
         session.setIdentityDecision(IdentityClaim.Decision.OFFLINE);
         PendingConnection connection = mock(PendingConnection.class);
         when(connection.getName()).thenReturn("TestUser");
@@ -67,8 +72,10 @@ class UnverifiedSenderTest {
         AsyncScheduler scheduler = mock(AsyncScheduler.class);
         when(plugin.getScheduler()).thenReturn(scheduler);
         when(plugin.getCrackedNoticeDelivery()).thenReturn(mock(CrackedNoticeDelivery.class));
-        doAnswer(invocation -> { ((Runnable) invocation.getArgument(0)).run(); return null; })
-                .when(scheduler).runAsync(any(Runnable.class));
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }).when(scheduler).runAsync(any(Runnable.class));
         LoginEvent login = mock(LoginEvent.class);
         when(login.getConnection()).thenReturn(connection);
         ServerConnectedEvent connected = mock(ServerConnectedEvent.class);

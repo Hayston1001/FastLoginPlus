@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -343,6 +344,90 @@ class ForceLoginManagementTest {
         verify(storage, times(2)).saveQuietly(profile);
         assertEquals("profile-save-failed", mgmt.denied);
         assertEquals(0, mgmt.ackCount, "a proxy must not declare the login before persisting its profile");
+    }
+
+    @Test
+    void preAdmissionSaveAllowsEntryWithoutDuplicateSaveOrConfirmation() {
+        UUID premiumUuid = UUID.randomUUID();
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(premiumUuid);
+        AtomicInteger denied = new AtomicInteger();
+
+        boolean allowed = LoginProfilePersistence.saveBeforeAdmission(
+                storage, logger, session, "TestUser", true, denied::incrementAndGet);
+
+        assertTrue(allowed);
+        assertEquals(0, denied.get());
+        assertEquals(premiumUuid, profile.getId());
+        assertTrue(session.isProfileSavedBeforeAdmission());
+        verify(storage, times(1)).saveProfileLocked(eq("TestUser"), same(profile), any());
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+
+        verify(storage, times(1)).saveProfileLocked(eq("TestUser"), same(profile), any());
+        assertEquals(1, mgmt.ackCount, "the connected task must confirm once and not save again");
+        assertFalse(session.isProfileSavedBeforeAdmission());
+    }
+
+    @Test
+    void preAdmissionFirstFailureRetriesOnceThenAllowsEntry() {
+        when(storage.saveQuietly(any())).thenReturn(false, true);
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+        AtomicInteger denied = new AtomicInteger();
+
+        boolean allowed = LoginProfilePersistence.saveBeforeAdmission(
+                storage, logger, session, "TestUser", true, denied::incrementAndGet);
+
+        assertTrue(allowed);
+        assertEquals(0, denied.get());
+        assertTrue(session.isProfileSavedBeforeAdmission());
+        verify(storage, times(2)).saveProfileLocked(eq("TestUser"), same(profile), any());
+
+        TestForceLoginManagement mgmt = createManagement(session, true);
+        mgmt.run();
+        verify(storage, times(2)).saveProfileLocked(eq("TestUser"), same(profile), any());
+        assertEquals(1, mgmt.ackCount);
+    }
+
+    @Test
+    void preAdmissionRetryFailureDeniesAndDoesNotMarkSaved() {
+        when(storage.saveQuietly(any())).thenReturn(false, false);
+        StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
+        TestLoginSession session = new TestLoginSession("TestUser", true, profile);
+        session.setUuid(UUID.randomUUID());
+        AtomicInteger denied = new AtomicInteger();
+
+        boolean allowed = LoginProfilePersistence.saveBeforeAdmission(
+                storage, logger, session, "TestUser", true, denied::incrementAndGet);
+
+        assertFalse(allowed);
+        assertEquals(1, denied.get());
+        assertFalse(session.isProfileSavedBeforeAdmission());
+        verify(storage, times(2)).saveProfileLocked(eq("TestUser"), same(profile), any());
+    }
+
+    @Test
+    void preAdmissionCrackedBookkeepingIsNotSavedAgainAfterConnect() {
+        StoredProfile profile = new StoredProfile(1, null, "TestUser", false, FloodgateState.FALSE,
+                "127.0.0.1", java.time.Instant.now());
+        profile.setSameNameCracked(true);
+        TestLoginSession session = new TestLoginSession("TestUser", false, profile);
+        AtomicInteger denied = new AtomicInteger();
+
+        assertTrue(LoginProfilePersistence.saveBeforeAdmission(
+                storage, logger, session, "TestUser", false, denied::incrementAndGet));
+
+        TestForceLoginManagement mgmt = createManagement(session, false);
+        mgmt.run();
+
+        verify(storage, times(1)).saveProfileLocked(eq("TestUser"), same(profile), any());
+        assertTrue(profile.isSameNameCracked());
+        assertEquals(0, denied.get());
+        assertEquals(0, mgmt.ackCount);
     }
 
     @Test

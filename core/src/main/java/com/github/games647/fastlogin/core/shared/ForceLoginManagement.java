@@ -46,6 +46,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
 
         SQLStorage storage = core.getStorage();
         StoredProfile playerProfile = session.getProfile();
+        StoredProfile preSavedProfile = session.takeProfileSavedBeforeAdmission();
         try {
             if (!isOnlineMode() && session.isFactsPresent() && core.getAuthPluginHook() != null) {
                 // Only a proxy-facts session takes this new path. Standalone
@@ -75,7 +76,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                     // backend's to confirm (SuccessMessage) or the player's to give (the
                     // premium toggle). Writing it before the backend decided is exactly the
                     // rejected-takeover leak this record model closes.
-                    if (playerProfile != null) {
+                    if (playerProfile != null && preSavedProfile == null) {
                         // persist the fields this session owns under the
                         // name-level striped lock. The row is re-read inside the
                         // window, so a concurrent toggle is not overwritten by
@@ -104,13 +105,16 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                 // observations (premium UUID, same-name cracked) and the consent survive
                 // an offline join — a cracked connection under a premium name is exactly
                 // the same-name cracked case, and only an explicit toggle revokes consent.
-                StoredProfile persisted = persistProfile(storage, playerProfile,
-                        current -> {
-                            current.setFloodgate(playerProfile.getFloodgate());
-                            current.setLastIp(playerProfile.getLastIp());
-                        });
+                StoredProfile persisted = preSavedProfile;
                 if (persisted == null) {
-                    return;
+                    persisted = persistProfile(storage, playerProfile,
+                            current -> {
+                                current.setFloodgate(playerProfile.getFloodgate());
+                                current.setLastIp(playerProfile.getLastIp());
+                            });
+                    if (persisted == null) {
+                        return;
+                    }
                 }
 
                 // the one-time notice for a freshly confirmed same-name cracked
@@ -309,19 +313,12 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
     private StoredProfile persistProfile(SQLStorage storage, StoredProfile playerProfile,
                                          Consumer<StoredProfile> changes) {
         String playerName = getName(player);
-        StoredProfile persisted = storage.saveProfileLocked(playerName, playerProfile, changes);
-        if (persisted != null) {
-            return persisted;
+        StoredProfile persisted = LoginProfilePersistence.saveWithRetry(
+                storage, core.getPlugin().getLog(), playerName, playerProfile, changes);
+        if (persisted == null) {
+            denyLogin(player, core.getMessage("profile-save-failed"));
         }
-        core.getPlugin().getLog().warn("Retrying profile save for {} after failure", playerName);
-        persisted = storage.saveProfileLocked(playerName, playerProfile, changes);
-        if (persisted != null) {
-            return persisted;
-        }
-        core.getPlugin().getLog().error(
-                "Failed to save profile for {} after retry; disconnecting player", playerName);
-        denyLogin(player, core.getMessage("profile-save-failed"));
-        return null;
+        return persisted;
     }
 
     public boolean forceRegister(P player) {
