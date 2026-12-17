@@ -84,9 +84,11 @@ public class ProtocolLibListener extends PacketAdapter {
     public static void register(FastLoginBukkit plugin, AntiBotService antiBotService, boolean verifyClientKeys) {
         // they will be created with a static builder, because otherwise it will throw a NoClassDefFoundError
         // TODO: make synchronous processing, but do web or database requests async
+        ProtocolLibListener listener = new ProtocolLibListener(plugin, antiBotService, verifyClientKeys);
+        ViaLogin.register(plugin, listener.keyPair);
         ProtocolLibrary.getProtocolManager()
                 .getAsynchronousManager()
-                .registerAsyncHandler(new ProtocolLibListener(plugin, antiBotService, verifyClientKeys))
+                .registerAsyncHandler(listener)
                 .start();
 
         // ENCRYPTION_BEGIN interception is known to silently fail on

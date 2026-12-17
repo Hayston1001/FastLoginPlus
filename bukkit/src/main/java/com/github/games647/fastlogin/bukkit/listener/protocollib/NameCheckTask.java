@@ -95,6 +95,9 @@ public class NameCheckTask extends JoinManagement<Player, CommandSender, Protoco
             }
             return;
         }
+        if (ViaLogin.request(plugin, player, source, profile, username, registered, packetEvent)) {
+            return;
+        }
         try {
             source.enableOnlinemode();
         } catch (Exception ex) {

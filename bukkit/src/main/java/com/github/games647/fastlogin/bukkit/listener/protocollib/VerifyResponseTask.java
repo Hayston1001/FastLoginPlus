@@ -72,6 +72,7 @@ public class VerifyResponseTask implements Runnable {
 
     private final byte[] sharedSecret;
     private final OptionsLogin options;
+    private Channel translated;
 
     // resolved once per server version and published as one immutable holder,
     // so no thread can observe a half-initialised set of methods
@@ -148,6 +149,18 @@ public class VerifyResponseTask implements Runnable {
         verifySession(serverId);
     }
 
+    void verifyTranslated(Channel channel, String digest) {
+        translated = channel;
+        verifySession(digest);
+    }
+
+    private boolean active() {
+        if (translated != null) {
+            return translated.isActive() && plugin.isEnabled() && plugin.getSession(player.getAddress()) == session;
+        }
+        return options == null || options.active();
+    }
+
     void verifySession(String serverId) {
         String requestedUsername = session.getRequestUsername();
         InetSocketAddress socketAddress = player.getAddress();
@@ -161,7 +174,7 @@ public class VerifyResponseTask implements Runnable {
             plugin.getLog().info("Verifying session for {} ...", requestedUsername);
         }
         for (int attempt = 1; attempt <= retryCount; attempt++) {
-            if (options != null && !options.active()) {
+            if (!active()) {
                 return;
             }
             // The player may have disconnected (e.g. the user cancelled the connection)
@@ -178,12 +191,15 @@ public class VerifyResponseTask implements Runnable {
 
             try {
                 Optional<Verification> response = resolver.hasJoined(requestedUsername, serverId, address);
-                if (options != null && !options.active()) {
+                if (!active()) {
                     return;
                 }
                 if (response.isPresent()) {
                     Verification result = response.get();
-                    if (options == null) {
+                    if (translated != null && (!requestedUsername.equalsIgnoreCase(result.getName())
+                            || result.getId() == null)) {
+                        translated.close();
+                    } else if (options == null) {
                         completeLogin(session, requestedUsername, result);
                     } else if (requestedUsername.equalsIgnoreCase(result.getName()) && result.getId() != null) {
                         options.apply(result);
@@ -220,7 +236,7 @@ public class VerifyResponseTask implements Runnable {
                 plugin.getLog().warn(ADDRESS_VERIFY_WARNING);
                 return;
             } catch (IOException ioEx) {
-                if (options != null && !options.active()) {
+                if (!active()) {
                     return;
                 }
                 plugin.getLog().warn("Session server request failed for {} (attempt {}/{}): {}",
@@ -306,10 +322,14 @@ public class VerifyResponseTask implements Runnable {
         // refresh the session cache: its TTL starts at the pre-login write, so
         // a slow Mojang answer could otherwise let it expire before
         // PlayerJoinEvent and drop the player into the password flow
-        if (options == null) {
+        if (options == null && translated == null) {
             plugin.putSession(player.getAddress(), session);
         } else if (!plugin.getLoginSessions().replace(plugin.getSessionId(player.getAddress()), session, session)) {
-            options.abort();
+            if (translated != null) {
+                translated.close();
+            } else {
+                options.abort();
+            }
             return;
         }
 
@@ -337,7 +357,7 @@ public class VerifyResponseTask implements Runnable {
                 options.resume(username, loginUuid);
                 return;
             }
-            if (!channel.isActive()) {
+            if (!channel.isActive() || !active() || (translated != null && !ViaLogin.release(channel, session))) {
                 return;
             }
 

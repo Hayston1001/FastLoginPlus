@@ -49,8 +49,16 @@ class ProtocolLibLoginSource implements LoginSource {
 
     @Override
     public void enableOnlinemode() {
-        verifyToken = EncryptionUtil.generateVerifyToken(random);
+        prepareToken();
+        sendRequest();
+    }
 
+    byte[] prepareToken() {
+        verifyToken = EncryptionUtil.generateVerifyToken(random);
+        return getVerifyToken();
+    }
+
+    void sendRequest() {
         /*
          * Packet Information: https://wiki.vg/Protocol#Encryption_Request
          *
