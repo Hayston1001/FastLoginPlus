@@ -253,8 +253,9 @@ jobs:
                             f"{metadata['version_number']} ({length} bytes)")
                       return
                   except HTTPError as error:
-                      if error.code != 404 or attempt == 4:
+                      if error.code not in (404, 500, 502, 503, 504) or attempt == 4:
                           raise RuntimeError(f"Maven verify failed: HTTP {error.code} for {url}") from None
+                      print(f"Maven verify returned HTTP {error.code}; retrying in 5s ({attempt + 2}/5)")
                   time.sleep(5)
 
           def publish(metadata, jar, token, legacy_number):
