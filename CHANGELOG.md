@@ -2,6 +2,18 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.5.1
+
+> Fixed a disconnect affecting premium players connecting to older servers from Minecraft 26.4 through ViaVersion.
+
+### Bukkit/Folia
+
+- Standalone servers using ProtocolLib can now verify premium players connecting from Minecraft 26.4 through ViaVersion
+
+### ProtocolLib
+
+- Servers running Minecraft 26.4 require [ProtocolLib build #778 or later](https://ci.dmulloy2.net/job/ProtocolLib/)
+
 ## v1.5.0
 
 > This release adds support for Minecraft 26.4 and fixes login issues when switching servers or reconnecting.

@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## v1.5.1
+
+> 修复了 Minecraft 26.4 正版玩家通过 ViaVersion 连接旧版服务器时掉线的问题.
+
+### Bukkit/Folia
+
+- 使用 ProtocolLib 的单服现在可以正常验证通过 ViaVersion 连接的 26.4 正版玩家
+
+### ProtocolLib
+
+- 对于 Minecraft 26.4, 最低构建为 Build #778 [链接](https://ci.dmulloy2.net/job/ProtocolLib/)
+
 ## v1.5.0
 
 > 支持 mc 26.4; 修复了转服和重连时的登录问题.
