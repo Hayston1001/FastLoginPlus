@@ -1,6 +1,7 @@
 # Summary
 
 * [Welcome](README.md)
+* [Migrate from FastLogin](overview/migration.md)
 
 ## Understand FLP
 

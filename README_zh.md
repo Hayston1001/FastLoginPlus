@@ -14,6 +14,11 @@
 
 FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Floodgate 玩家免密登录, 同时为其他账号保留密码认证. 登录方式由身份验证, 服务器策略和本地账号归属共同决定, 正版用户名本身不是所有权证明.
 
+**正在用 FastLogin?** [查看迁移指南](https://hayston.gitbook.io/flp-wiki/zh/migration)
+
+* **数据库**: 复制 SQLite 文件或继续连接原来的 MySQL/MariaDB, 就能沿用玩家名单.
+* **配置文件**: FLP 可以沿用兼容的旧设置并补齐新增项. 但仍建议核对新版 `config.yml` 内容.
+
 ## 功能
 
 ### 核心功能(来自 FastLogin)

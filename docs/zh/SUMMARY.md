@@ -1,6 +1,7 @@
 # 目录
 
 * [首页](README.md)
+* [从 FastLogin 迁移](overview/migration.md)
 
 ## 认识 FLP
 
