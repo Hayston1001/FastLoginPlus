@@ -1,5 +1,33 @@
 // FastLoginPlus — i18n Module
 
+// Storage getters themselves can throw, even before getItem runs.
+function readLocal(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeLocal(key, value) {
+    try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function clearLegacySession() {
+    try {
+        sessionStorage.removeItem('flp-' + 'demo');
+        sessionStorage.removeItem('flp-token');
+    } catch {
+        // Session storage is optional; no current credentials live here.
+    }
+}
+
 const I18n = {
     _lang: {},
     _fallback: {},
@@ -17,7 +45,7 @@ const I18n = {
      */
     async init() {
         // Determine language: browser preference > server default (web.lang) > 'en'
-        const saved = localStorage.getItem('flp-lang');
+        const saved = readLocal('flp-lang');
         if (saved) {
             this._currentLang = saved;
         } else {
@@ -119,8 +147,13 @@ const I18n = {
      * Switch language, save preference, reload page.
      */
     async switchLang(lang) {
-        localStorage.setItem('flp-lang', lang);
-        location.reload();
+        if (writeLocal('flp-lang', lang)) {
+            location.reload();
+            return;
+        }
+        const select = document.getElementById('lang-select');
+        if (select) select.value = this._currentLang;
+        if (window.CustomSelect) window.CustomSelect.refreshAll();
     },
 
     /**

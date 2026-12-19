@@ -8,13 +8,7 @@ const loginBtn = document.getElementById('login-btn');
 const loginLabel = loginBtn.querySelector('.btn-label');
 const loginError = document.getElementById('login-error');
 
-// One-time cleanup of the removed demo session. The key is assembled here so
-// no production resource contains the old demo marker literally.
-const LEGACY_DEMO_KEY = 'flp-' + 'demo';
-if (sessionStorage.getItem(LEGACY_DEMO_KEY) === '1') {
-    sessionStorage.removeItem(LEGACY_DEMO_KEY);
-    sessionStorage.removeItem('flp-token');
-}
+clearLegacySession();
 
 // The error belongs to the field that is wrong, so the field carries the
 // invalid state and the shake; the button only reports progress.
@@ -52,7 +46,7 @@ function setBusy(busy) {
     }
 
     // Already have a real token → go to dashboard
-    if (localStorage.getItem('flp-token')) {
+    if (readLocal('flp-token')) {
         location.href = 'dashboard.html';
         return;
     }
@@ -110,7 +104,10 @@ function handleLogin() {
         headers: { 'Authorization': 'Bearer ' + input }
     }).then(resp => {
         if (resp.ok) {
-            localStorage.setItem('flp-token', input);
+            if (!writeLocal('flp-token', input)) {
+                showLoginError(I18n.t('msg.reason.storageUnavailable'));
+                return;
+            }
             location.href = 'dashboard.html';
         } else if (resp.status === 429) {
             // Distinguish failure classes instead of a blanket 'Invalid token'

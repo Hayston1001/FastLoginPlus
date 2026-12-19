@@ -5,12 +5,8 @@
 // ── State ──────────────────────────────────────────
 // Only the real token is accepted. Old demo sessions are cleaned once so a
 // stale demo marker can never keep the dashboard open.
-let token = localStorage.getItem('flp-token') || '';
-const LEGACY_DEMO_KEY = 'flp-' + 'demo';
-if (sessionStorage.getItem(LEGACY_DEMO_KEY) === '1' || sessionStorage.getItem('flp-token')) {
-    sessionStorage.removeItem(LEGACY_DEMO_KEY);
-    sessionStorage.removeItem('flp-token');
-}
+let token = readLocal('flp-token') || '';
+clearLegacySession();
 
 if (!token) {
     location.href = 'index.html';
@@ -619,7 +615,7 @@ const tokenDoneBtn = document.getElementById('token-done-btn');
 
     loadStatus().catch(() => {/* the disconnect overlay handles the failure */});
     // Restore saved tab, default to 'online'
-    const savedTab = localStorage.getItem('flp-tab');
+    const savedTab = readLocal('flp-tab');
     switchTab(TAB_ORDER.includes(savedTab) ? savedTab : 'online');
     // The countdown is the only refresh loop: every tick fetches the status and
     // the current tab together. It stops while the panel is disconnected, so a
@@ -633,14 +629,11 @@ function logout() {
     // Only clear the stored token when it is still the one this tab was
     // signed in with: after a rotation another tab may already hold the new
     // token and signing out here must not drop it.
-    if (localStorage.getItem('flp-token') === token) {
-        localStorage.removeItem('flp-token');
+    if (readLocal('flp-token') === token) {
+        writeLocal('flp-token', null);
     }
-    localStorage.removeItem('flp-tab');
-    // Clear the removed demo session keys as well, so an old tab cannot keep
-    // a stale demo marker around.
-    sessionStorage.removeItem(LEGACY_DEMO_KEY);
-    sessionStorage.removeItem('flp-token');
+    writeLocal('flp-tab', null);
+    clearLegacySession();
     location.href = 'index.html';
 }
 
@@ -717,7 +710,7 @@ function switchTab(tabName) {
     const previousIndex = TAB_ORDER.indexOf(currentTab);
     const nextIndex = TAB_ORDER.indexOf(tabName);
     currentTab = tabName;
-    localStorage.setItem('flp-tab', tabName);
+    writeLocal('flp-tab', tabName);
 
     tabs.forEach(t => {
         const active = t.dataset.tab === tabName;
@@ -1990,7 +1983,12 @@ function requestTokenRotation() {
             // Switch to the new token before showing it: the old one is
             // already invalid, so background polls must not 401 this tab.
             token = data.token;
-            localStorage.setItem('flp-token', token);
+            try {
+                localStorage.setItem('flp-token', token);
+            } catch {
+                // The server has committed the rotation. Always show the new token.
+                showToast('error', I18n.t('msg.reason.storageUnavailable'));
+            }
             showTokenModal(data.token);
         } catch (error) {
             if (error.status === 409) {
