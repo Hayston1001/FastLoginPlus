@@ -8,6 +8,7 @@ package com.github.games647.fastlogin.core.storage;
 
 import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.sqlite.JDBC;
 import org.sqlite.SQLiteConfig;
 
@@ -47,10 +48,37 @@ public class SQLiteStorage extends SQLStorage {
 
     private static final String SQLITE_DRIVER = "org.sqlite.SQLiteDataSource";
     private final Lock lock = new ReentrantLock();
+    private final HikariDataSource panel;
 
     public SQLiteStorage(PlatformPlugin<?> plugin, String databasePath, HikariConfig config) {
         super(plugin.getLog(), plugin.getName(), plugin.getThreadFactory(),
                 setParams(config, replacePathVariables(plugin.getPluginFolder(), databasePath)));
+        // Substring searches can still scan the table. Keep the login connection free
+        // and open at most one additional WAL reader on the first panel request.
+        String url = config.getDataSourceProperties().getProperty("url");
+        if (url.equals(JDBC.PREFIX) || url.contains(":memory:") || url.contains("mode=memory")) {
+            panel = null;
+        } else {
+            panel = new HikariDataSource();
+            panel.setPoolName(config.getPoolName() + "-panel");
+            panel.setThreadFactory(config.getThreadFactory());
+            setParams(panel, url.substring(JDBC.PREFIX.length()));
+            panel.setConnectionInitSql("PRAGMA query_only=ON");
+            panel.setMinimumIdle(0);
+        }
+    }
+
+    @Override
+    protected Connection openPanelConnection() throws SQLException {
+        return panel == null ? super.openPanelConnection() : panel.getConnection();
+    }
+
+    @Override
+    public void close() {
+        if (panel != null) {
+            panel.close();
+        }
+        super.close();
     }
 
     private static HikariConfig setParams(HikariConfig config, String path) {
@@ -235,9 +263,10 @@ public class SQLiteStorage extends SQLStorage {
     // duplicate (e.g. "Steve" vs "steve") conflicts on the NOCASE unique key
     // but does NOT overwrite the existing row - preserving the anti
     // name-stealing semantics of the MySQLStorage upsert.
-    private static final String INSERT_PROFILE_UPSERT = "INSERT INTO `" + PREMIUM_TABLE
-            + "` (`UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, `LastIp`) VALUES (?, ?, ?, ?, ?, ?) "
+    private static final String INSERT_PROFILE_UPSERT = INSERT_PROFILE
             + "ON CONFLICT(`Name`) DO UPDATE SET "
+            + "`OfflineUUID`=CASE WHEN hex(`Name`)=hex(excluded.`Name`) "
+            + "THEN excluded.`OfflineUUID` ELSE `OfflineUUID` END, "
             + "`UUID`=CASE WHEN hex(`Name`)=hex(excluded.`Name`) THEN excluded.`UUID` ELSE `UUID` END, "
             + "`Premium`=CASE WHEN hex(`Name`)=hex(excluded.`Name`) THEN excluded.`Premium` ELSE `Premium` END, "
             + "`Floodgate`=CASE WHEN hex(`Name`)=hex(excluded.`Name`) THEN excluded.`Floodgate` ELSE `Floodgate` END, "

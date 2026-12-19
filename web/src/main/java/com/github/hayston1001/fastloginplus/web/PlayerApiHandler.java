@@ -7,6 +7,7 @@ package com.github.hayston1001.fastloginplus.web;
 
 import static com.github.hayston1001.fastloginplus.web.JsonUtil.of;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,8 +117,8 @@ public class PlayerApiHandler {
         int total;
 
         if (query != null && !query.isEmpty()) {
-            // Combined search+count: total includes the offline-UUID scan matches,
-            // keeping pagination in sync with the list
+            // Combined search+count: pagination is pushed down to SQL by the
+            // storage layer, including offline UUID matches.
             SQLStorage.ProfileSearchResult result = storage.searchProfiles(query, offset, size);
             profiles = result.getProfiles();
             total = result.getTotal();
@@ -127,7 +128,7 @@ public class PlayerApiHandler {
         }
 
         // Convert to explicit DTOs so displayUuid is guaranteed in JSON output
-        List<PlayerEntry> players = new java.util.ArrayList<>();
+        List<PlayerEntry> players = new ArrayList<>();
         for (StoredProfile p : profiles) {
             players.add(new PlayerEntry(p));
         }

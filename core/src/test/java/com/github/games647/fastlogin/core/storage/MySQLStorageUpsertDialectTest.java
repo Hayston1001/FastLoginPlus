@@ -35,6 +35,7 @@ class MySQLStorageUpsertDialectTest {
         assertTrue(stmt.contains("`Floodgate`="));
         assertTrue(stmt.contains("`SameNameCracked`="));
         assertTrue(stmt.contains("`LastIp`="));
+        assertTrue(stmt.contains("`OfflineUUID`=IF(HEX(`Name`)=HEX(VALUES(`Name`))"));
         // byte-exact name comparison keeps the case-variant protection
         assertTrue(stmt.contains("HEX(`Name`)=HEX(VALUES(`Name`))"),
                 "case-variant duplicate must not overwrite the existing row");
@@ -42,7 +43,7 @@ class MySQLStorageUpsertDialectTest {
 
     /**
      * Guards the binding contract in {@code SQLStorage.saveQuietly}: the insert
-     * branch binds six positional parameters, so the dialect statement must
+     * branch binds seven positional parameters, so the dialect statement must
      * declare the same columns in the same order.  A drifted column list shifts
      * every later value (a missing SameNameCracked once wrote LastIp into it).
      */
@@ -51,6 +52,7 @@ class MySQLStorageUpsertDialectTest {
         String upsert = MySQLStorage.INSERT_PROFILE_UPSERT;
         String base = SQLStorage.INSERT_PROFILE;
 
+        assertEquals(7, countPlaceholders(base));
         assertEquals(insertColumns(base), insertColumns(upsert), "column list/order must match the base insert");
         assertEquals(countPlaceholders(base), countPlaceholders(upsert), "placeholder count must match");
     }

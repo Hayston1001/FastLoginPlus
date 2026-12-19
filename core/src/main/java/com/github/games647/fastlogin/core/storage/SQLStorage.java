@@ -14,11 +14,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadFactory;
@@ -77,14 +74,14 @@ public abstract class SQLStorage implements AuthStorage {
     protected static final String LOAD_BY_ROW_ID = "SELECT * FROM `" + PREMIUM_TABLE
             + "` WHERE `UserID`=? LIMIT 1";
     protected static final String INSERT_PROFILE = "INSERT INTO `" + PREMIUM_TABLE
-            + "` (`UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, `LastIp`) "
-            + "VALUES (?, ?, ?, ?, ?, ?) ";
+            + "` (`UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, `LastIp`, `OfflineUUID`) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?) ";
     protected static final String SELECT_ID_BY_NAME = "SELECT `UserID` FROM `" + PREMIUM_TABLE
             + "` WHERE `Name`=?";
     // limit not necessary here, because it's unique
     protected static final String UPDATE_PROFILE = "UPDATE `" + PREMIUM_TABLE
             + "` SET `UUID`=?, `Name`=?, `Premium`=?, `Floodgate`=?, `SameNameCracked`=?, `LastIp`=?, "
-            + "`LastLogin`=CURRENT_TIMESTAMP WHERE `UserID`=?";
+            + "`OfflineUUID`=?, `LastLogin`=CURRENT_TIMESTAMP WHERE `UserID`=?";
     protected static final String DELETE_BY_NAME = "DELETE FROM `" + PREMIUM_TABLE
             + "` WHERE `Name`=?";
     // observation bookkeeping: clears only the SameNameCracked
@@ -103,19 +100,12 @@ public abstract class SQLStorage implements AuthStorage {
     private final ReentrantLock[] nameLocks = new ReentrantLock[NAME_LOCK_STRIPES];
 
     // WebUI queries - pagination and search
-    protected static final String LOAD_ALL_PAGED = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` ORDER BY `LastLogin` DESC LIMIT ? OFFSET ?";
-    // No LIMIT/OFFSET: searchProfiles() merges an offline-UUID scan on top of this
-    // result, so pagination is applied in memory after the merge
-    protected static final String SEARCH_BY_NAME_OR_UUID = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` WHERE LOWER(`Name`) LIKE LOWER(?) OR LOWER(`UUID`) LIKE LOWER(?)"
-            + " ORDER BY `LastLogin` DESC";
+    private static final String PAGE_ORDER = " ORDER BY `LastLogin` DESC, `UserID` DESC LIMIT ? OFFSET ?";
+    protected static final String LOAD_ALL_PAGED = "SELECT * FROM `" + PREMIUM_TABLE + "`" + PAGE_ORDER;
+    private static final String SEARCH_FILTER = " WHERE LOWER(`Name`) LIKE LOWER(?) OR LOWER(`UUID`) LIKE ?"
+            + " OR (`UUID` IS NULL AND `OfflineUUID` LIKE ?)";
     protected static final String COUNT_ALL = "SELECT COUNT(*) FROM `" + PREMIUM_TABLE
             + "`";
-    // Cracked players have no stored UUID; their panel UUID is computed from the name.
-    // This scan feeds the offline-UUID search pass in searchProfiles().
-    protected static final String SELECT_UUID_LESS = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` WHERE `UUID` IS NULL";
 
     protected final Logger log;
     protected final HikariDataSource dataSource;
@@ -268,6 +258,52 @@ public abstract class SQLStorage implements AuthStorage {
         }
 
         migrateSchema();
+        backfillOfflineUuids();
+    }
+
+    private static String offlineUuid(String name) {
+        return UUIDAdapter.toMojangId(UUIDAdapter.generateOfflineId(name));
+    }
+
+    // Search-only data. Never expose these UUIDs to login or rename lookups.
+    // Resume interrupted upgrades in bounded batches, including databases with holes in UserID.
+    private void backfillOfflineUuids() throws SQLException {
+        try (Connection con = dataSource.getConnection();
+             Statement stmt = con.createStatement()) {
+            if (isColumnMissing(con, con.getMetaData(), "OfflineUUID")) {
+                stmt.executeUpdate("ALTER TABLE `" + PREMIUM_TABLE + "` ADD COLUMN `OfflineUUID` CHAR(32)");
+            }
+            con.setAutoCommit(false);
+            String missing = "`UUID` IS NULL AND `OfflineUUID` IS NULL";
+            try (PreparedStatement select = con.prepareStatement("SELECT `UserID`, `Name` FROM `" + PREMIUM_TABLE
+                    + "` WHERE `UserID` > ? AND " + missing + " ORDER BY `UserID` LIMIT 256");
+                 PreparedStatement update = con.prepareStatement("UPDATE `" + PREMIUM_TABLE
+                         + "` SET `OfflineUUID`=? WHERE `UserID`=? AND `Name`=? AND " + missing)) {
+                long last = Long.MIN_VALUE;
+                while (true) {
+                    select.setLong(1, last);
+                    int size = 0;
+                    try (ResultSet rs = select.executeQuery()) {
+                        while (rs.next()) {
+                            last = rs.getLong(1);
+                            String name = rs.getString(2);
+                            update.setString(1, offlineUuid(name));
+                            update.setLong(2, last);
+                            update.setString(3, name);
+                            update.addBatch();
+                            size++;
+                        }
+                    }
+                    if (size == 0) {
+                        con.commit();
+                        return;
+                    }
+                    update.executeBatch();
+                    update.clearBatch();
+                    con.commit();
+                }
+            }
+        }
     }
 
     /**
@@ -530,8 +566,12 @@ public abstract class SQLStorage implements AuthStorage {
             return false;
         }
         try (Connection con = dataSource.getConnection()) {
-            String uuid = playerProfile.getOptId().map(UUIDAdapter::toMojangId)
+            Optional<UUID> validId = playerProfile.getOptId();
+            String uuid = validId.map(UUIDAdapter::toMojangId)
                     .orElse(playerProfile.getInvalidUuid());
+            // A preserved corrupt UUID is not a valid identity: keep the offline
+            // search index derived from the name instead of clearing it.
+            String offlineIndex = validId.isPresent() ? null : offlineUuid(playerProfile.getName());
 
             playerProfile.getSaveLock().lock();
             try {
@@ -544,7 +584,8 @@ public abstract class SQLStorage implements AuthStorage {
                         saveStmt.setBoolean(5, playerProfile.isSameNameCracked());
                         saveStmt.setString(6, playerProfile.getLastIp());
 
-                        saveStmt.setLong(7, playerProfile.getRowId());
+                        saveStmt.setString(7, offlineIndex);
+                        saveStmt.setLong(8, playerProfile.getRowId());
                         saveStmt.execute();
                     }
                 } else {
@@ -556,6 +597,7 @@ public abstract class SQLStorage implements AuthStorage {
                         saveStmt.setInt(4, playerProfile.getFloodgate().getValue());
                         saveStmt.setBoolean(5, playerProfile.isSameNameCracked());
                         saveStmt.setString(6, playerProfile.getLastIp());
+                        saveStmt.setString(7, offlineIndex);
 
                         saveStmt.execute();
                     }
@@ -629,8 +671,11 @@ public abstract class SQLStorage implements AuthStorage {
      * @return a list of stored profiles
      */
     public List<StoredProfile> loadAllProfiles(int offset, int limit) {
+        if (offset < 0 || limit < 0) {
+            throw new IllegalArgumentException("Negative pagination parameter");
+        }
         List<StoredProfile> profiles = new ArrayList<>();
-        try (Connection con = dataSource.getConnection();
+        try (Connection con = openPanelConnection();
              PreparedStatement stmt = con.prepareStatement(LOAD_ALL_PAGED)) {
             stmt.setInt(1, limit);
             stmt.setInt(2, offset);
@@ -650,11 +695,6 @@ public abstract class SQLStorage implements AuthStorage {
 
     /**
      * Combined search result: one page of matches plus the total match count.
-     *
-     * <p>Search and count come from a single pass because the result set is not
-     * purely the SQL LIKE match - offline display UUIDs are computed (never stored),
-     * so a supplementary in-memory scan can contribute rows. Counting them in a
-     * separate query would desynchronize pagination.</p>
      */
     public static final class ProfileSearchResult {
 
@@ -688,9 +728,7 @@ public abstract class SQLStorage implements AuthStorage {
      * trimmed form (no dashes - {@code UUIDAdapter.toMojangId}), while users paste
      * the dashed form. Cracked players additionally have no stored UUID at all -
      * the panel shows a computed offline UUID ({@code OfflinePlayer:<name>}, see
-     * {@link StoredProfile#getDisplayUuid()}) - so when the query looks like a UUID
-     * fragment, those computed UUIDs are matched in a supplementary in-memory scan
-     * of the UUID-less rows.</p>
+     * {@link StoredProfile#getDisplayUuid()}) cached separately for UUID searches.</p>
      *
      * @param query  the search query (substring match on Name, stored UUID or offline display UUID)
      * @param offset the offset (0-based)
@@ -698,119 +736,72 @@ public abstract class SQLStorage implements AuthStorage {
      * @return the matching page and the total match count
      */
     public ProfileSearchResult searchProfiles(String query, int offset, int limit) {
-        String namePattern = "%" + query.toLowerCase(Locale.ROOT) + "%";
-        // Normalize to the stored (trimmed, lowercase) UUID form so dashed full UUIDs
-        // and dashed fragments both match the `UUID` column
-        String uuidQuery = query.replace("-", "").replace(" ", "").toLowerCase(Locale.ROOT);
-        String uuidPattern = "%" + uuidQuery + "%";
-
-        // Name-keyed merge map: Name is UNIQUE, and the SQL pass and the offline-UUID
-        // pass can both match the same row
-        Map<String, StoredProfile> matches = new LinkedHashMap<>();
-
-        // SQL pass over Name and the stored UUID column - no LIMIT/OFFSET here because
-        // the offline-UUID pass below may contribute more rows; pagination is applied
-        // after merging
-        try (Connection con = dataSource.getConnection();
-             PreparedStatement stmt = con.prepareStatement(SEARCH_BY_NAME_OR_UUID)) {
-            stmt.setString(1, namePattern);
-            stmt.setString(2, uuidPattern);
-
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    StoredProfile profile = readCurrentRow(rs);
-                    matches.put(profile.getName().toLowerCase(Locale.ROOT), profile);
+        if (offset < 0 || limit < 0) {
+            throw new IllegalArgumentException("Negative pagination parameter");
+        }
+        List<StoredProfile> matches = new ArrayList<>();
+        try (Connection con = openPanelConnection()) {
+            con.setAutoCommit(false);
+            int total = countMatches(con, query);
+            if (limit > 0 && offset < total) {
+                String sql = "SELECT * FROM `" + PREMIUM_TABLE + "`" + SEARCH_FILTER + PAGE_ORDER;
+                try (PreparedStatement stmt = con.prepareStatement(sql)) {
+                    bindSearch(stmt, query);
+                    stmt.setInt(4, limit);
+                    stmt.setInt(5, offset);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        while (rs.next()) {
+                            matches.add(readCurrentRow(rs));
+                        }
+                    }
                 }
             }
+            con.commit();
+            return new ProfileSearchResult(matches, total);
         } catch (Exception ex) {
             log.error("Failed to search profiles", ex);
-            // surface the outage instead of swallowing it
             throw new StorageUnavailableException("Failed to search profiles", ex);
         }
-
-        if (isUuidFragment(uuidQuery)) {
-            matches.putAll(findByOfflineUuid(uuidQuery));
-        }
-
-        List<StoredProfile> all = new ArrayList<>(matches.values());
-        // Mirror the SQL ORDER BY LastLogin DESC for the merged result
-        all.sort(Comparator.comparing(StoredProfile::getLastLogin,
-                Comparator.nullsFirst(Comparator.naturalOrder())).reversed());
-
-        int total = all.size();
-        int from = Math.min(offset, total);
-        int to = Math.min(from + limit, total);
-        return new ProfileSearchResult(all.subList(from, to), total);
     }
 
-    /**
-     * Check whether a normalized query looks like a UUID fragment (hex digits only).
-     *
-     * @param normalizedQuery dash/space-stripped, lowercased query
-     * @return true if it is long enough to be meaningful and contains only hex digits
-     */
-    private static boolean isUuidFragment(String normalizedQuery) {
-        return normalizedQuery.length() >= 4 && normalizedQuery.matches("[0-9a-f]+");
+    protected Connection openPanelConnection() throws SQLException {
+        return dataSource.getConnection();
     }
 
-    /**
-     * Match the query against computed offline UUIDs of players without a stored UUID.
-     *
-     * <p>Cracked (and not-yet-migrated Floodgate) players have {@code UUID = NULL};
-     * the panel displays a deterministic offline UUID computed from the name, which
-     * exists nowhere in the database - a plain LIKE search can therefore never find
-     * them by UUID.</p>
-     *
-     * @param uuidQuery dash-stripped, lowercased UUID query
-     * @return matching profiles keyed by lowercase name
-     */
-    private Map<String, StoredProfile> findByOfflineUuid(String uuidQuery) {
-        Map<String, StoredProfile> found = new LinkedHashMap<>();
-        try (Connection con = dataSource.getConnection();
-             PreparedStatement stmt = con.prepareStatement(SELECT_UUID_LESS);
-             ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) {
-                StoredProfile profile = readCurrentRow(rs);
-                String displayUuid = profile.getDisplayUuid().replace("-", "");
-                if (displayUuid.contains(uuidQuery)) {
-                    found.put(profile.getName().toLowerCase(Locale.ROOT), profile);
-                }
+    private static void bindSearch(PreparedStatement stmt, String query) throws SQLException {
+        String uuid = query.replace("-", "").replace(" ", "").toLowerCase(Locale.ROOT);
+        stmt.setString(1, "%" + query + "%");
+        stmt.setString(2, "%" + uuid + "%");
+        stmt.setString(3, uuid.matches("[0-9a-f]{4,32}") ? "%" + uuid + "%" : null);
+    }
+
+    private static int countMatches(Connection con, String query) throws SQLException {
+        boolean filtered = query != null && !query.isEmpty();
+        try (PreparedStatement stmt = con.prepareStatement(filtered ? COUNT_ALL + SEARCH_FILTER : COUNT_ALL)) {
+            if (filtered) {
+                bindSearch(stmt, query);
             }
-        } catch (Exception ex) {
-            // Best-effort supplement to the SQL pass - a failure here must not lose
-            // the rows the SQL pass already found
-            log.error("Failed to scan offline UUIDs", ex);
+            try (ResultSet rs = stmt.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
         }
-        return found;
     }
 
     /**
      * Count total profiles or profiles matching a search query.
      *
-     * <p>With a query this delegates to {@link #searchProfiles(String, int, int)} so
-     * the count includes exactly the same matches (including offline display UUIDs)
-     * as the list endpoint.</p>
-     *
      * @param query the search query, or null to count all
      * @return the count
      */
     public int countProfiles(String query) {
-        if (query != null && !query.isEmpty()) {
-            return searchProfiles(query, 0, 0).getTotal();
-        }
-
-        try (Connection con = dataSource.getConnection();
-             PreparedStatement stmt = con.prepareStatement(COUNT_ALL);
-             ResultSet rs = stmt.executeQuery()) {
-            if (rs.next()) {
-                return rs.getInt(1);
-            }
+        try (Connection con = openPanelConnection()) {
+            return countMatches(con, query);
         } catch (SQLException ex) {
             log.error("Failed to count profiles", ex);
             // surface the outage instead of reporting 0 players
             throw new StorageUnavailableException("Failed to count profiles", ex);
         }
-        return 0;
     }
 
     /**
@@ -850,8 +841,8 @@ public abstract class SQLStorage implements AuthStorage {
      * name cannot race the UNIQUE(Name) constraint and silently lose the
      * second profile.
      *
-     * @return an insert statement with six parameters
-     *         (UUID, Name, Premium, Floodgate, SameNameCracked, LastIp)
+     * @return an insert statement with seven parameters
+     *         (UUID, Name, Premium, Floodgate, SameNameCracked, LastIp, OfflineUUID)
      */
     protected String getInsertProfileStmt() {
         return INSERT_PROFILE;

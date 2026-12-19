@@ -267,6 +267,36 @@ class WebServerHardeningTest {
         verify(storage).countProfiles(null);
     }
 
+    @Test
+    void searchPaginationIsPushedDownToStorage() throws Exception {
+        SQLStorage.ProfileSearchResult result = mock(SQLStorage.ProfileSearchResult.class);
+        when(result.getProfiles()).thenReturn(List.of());
+        when(result.getTotal()).thenReturn(0);
+        when(storage.searchProfiles("ali", 5, 5)).thenReturn(result);
+
+        HttpResponse<String> response = request("GET", "/api/players?q=ali&page=2&size=5", null);
+
+        assertEquals(200, response.statusCode(), response.body());
+        verify(storage).searchProfiles("ali", 5, 5);
+        verify(storage, never()).loadAllProfiles(anyInt(), anyInt());
+    }
+
+    @Test
+    void hugeSearchPageUsesClampedPositiveOffset() throws Exception {
+        SQLStorage.ProfileSearchResult result = mock(SQLStorage.ProfileSearchResult.class);
+        when(result.getProfiles()).thenReturn(List.of());
+        when(result.getTotal()).thenReturn(3);
+        when(storage.searchProfiles("ali", Integer.MAX_VALUE, 20)).thenReturn(result);
+
+        HttpResponse<String> response =
+                request("GET", "/api/players?q=ali&page=2147483647&size=20", null);
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"players\":[]"), response.body());
+        assertTrue(response.body().contains("\"total\":3"), response.body());
+        verify(storage).searchProfiles("ali", Integer.MAX_VALUE, 20);
+    }
+
     // ---- online list honesty ----------------------------------------------
 
     // ---- JSON nesting depth ----------------------------------------------

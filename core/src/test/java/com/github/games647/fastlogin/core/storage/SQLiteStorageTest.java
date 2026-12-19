@@ -543,6 +543,51 @@ class SQLiteStorageTest {
     }
 
     @Test
+    void searchPaginatesWithStableTiesAndCountsOnlyMatchingRows() throws Exception {
+        for (String name : new String[]{"Alex1", "Alex2", "Alex3", "Other"}) {
+            storage.save(new StoredProfile(null, name, false, FloodgateState.FALSE, ""));
+        }
+        try (Connection con = storage.dataSource.getConnection();
+             Statement stmt = con.createStatement()) {
+            stmt.executeUpdate("UPDATE premium SET LastLogin='2020-01-01 10:00:00'");
+            // Keep the login connection checked out while the panel reads the same file.
+            SQLStorage.ProfileSearchResult page = storage.searchProfiles("ALEX", 1, 1);
+            assertEquals(3, page.getTotal());
+            assertEquals(1, page.getProfiles().size());
+            assertEquals("Alex2", page.getProfiles().get(0).getName());
+            assertEquals(3, storage.countProfiles("alex"));
+            assertEquals(4, storage.countProfiles(null));
+            assertEquals(3, storage.searchProfiles("alex", 0, 0).getTotal());
+            assertTrue(storage.searchProfiles("alex", Integer.MAX_VALUE, 2).getProfiles().isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> storage.searchProfiles("alex", 0, -1));
+        }
+    }
+
+    @Test
+    void offlineSearchBackfillsInBatchesAndFollowsChangesWithoutChangingIdentity() throws Exception {
+        try (Connection con = storage.dataSource.getConnection();
+             Statement stmt = con.createStatement()) {
+            stmt.executeUpdate("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<257) "
+                    + "INSERT INTO premium (Name, Premium, LastIp) SELECT 'User'||i, 0, '' FROM n");
+        }
+        storage.createTables();
+        storage.createTables();
+        StoredProfile row = storage.loadProfile("User257");
+        String before = row.getDisplayUuid();
+        assertEquals(1, storage.countProfiles(before));
+        assertNull(storage.loadProfile(UUID.fromString(before)));
+        row.setPlayerName("Renamed");
+        assertTrue(storage.saveQuietly(row));
+        String after = row.getDisplayUuid();
+        assertEquals(0, storage.countProfiles(before));
+        assertEquals(1, storage.countProfiles(after));
+        row.setId(UUID.randomUUID());
+        assertTrue(storage.saveQuietly(row));
+        assertEquals(0, storage.countProfiles(after));
+        assertEquals(1, storage.countProfiles(row.getDisplayUuid()));
+    }
+
+    @Test
     void searchFindsDashedFullUuid() {
         // The DB stores UUIDs in trimmed Mojang form (no dashes); a user pastes the
         // dashed form into the panel search. It must still match.
@@ -570,9 +615,7 @@ class SQLiteStorageTest {
 
     @Test
     void searchFindsCrackedPlayerByDisplayUuid() {
-        // Cracked rows keep UUID = NULL; the panel shows a computed offline UUID
-        // that exists nowhere in the database - both full and fragment searches
-        // must resolve through the offline-UUID scan
+        // Cracked rows keep UUID = NULL; only panel queries use the cached offline UUID.
         storage.save(new StoredProfile(null, "Alex", false, FloodgateState.FALSE, "10.0.0.5"));
         String displayUuid = storage.loadProfile("Alex").getDisplayUuid();
 
