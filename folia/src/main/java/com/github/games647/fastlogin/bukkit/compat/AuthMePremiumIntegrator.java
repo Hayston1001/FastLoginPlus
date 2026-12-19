@@ -214,34 +214,12 @@ public final class AuthMePremiumIntegrator {
      *
      * @param playerName the player name
      * @param mojangUuid the verified Mojang UUID (must not be null)
-     * @return true if the premium UUID was persisted on a new or existing record
+     * @return true if a new DB record was pre-created, false if an existing
+     *         record was updated, the UUID was null, or the operation failed
      */
     public boolean markPlayerAsPremium(String playerName, UUID mojangUuid) {
-        return stampPremium(playerName, mojangUuid) != StampResult.FAILED;
-    }
-
-    public enum StampResult {
-        CREATED, UPDATED, FAILED
-    }
-
-    /**
-     * Persists the premium UUID on an existing record or pre-creates a new one, rechecking
-     * the host's cracked override under the per-name account lock.
-     *
-     * @param playerName the player name
-     * @param mojangUuid the verified Mojang UUID (must not be null)
-     * @return whether a new record was created, an existing record updated, or the write failed
-     */
-    public StampResult stampPremium(String playerName, UUID mojangUuid) {
-        String lowerName = playerName.toLowerCase(java.util.Locale.ROOT);
-        synchronized (placeholderLocks.get(lowerName)) {
-            return stampLocked(playerName, lowerName, mojangUuid);
-        }
-    }
-
-    private StampResult stampLocked(String playerName, String lowerName, UUID mojangUuid) {
         if (!versionDetector.isAuthMe6()) {
-            return StampResult.FAILED;
+            return false;
         }
         if (!isStampablePremiumUuid(mojangUuid)) {
             // callers can arrive here with null. The proxy sends its verified Mojang UUID
@@ -256,13 +234,23 @@ public final class AuthMePremiumIntegrator {
             // verification.
             plugin.getLog().warn(
                 "Refusing to mark {} as premium in AuthMe: no verified UUID", playerName);
-            return StampResult.FAILED;
+            return false;
         }
         try {
-            Object dataSource = getDataSource();
-            if (dataSource == null) {
-                return StampResult.FAILED;
+            Object injector = getAuthMeInjector();
+            if (injector == null) {
+                return false;
             }
+
+            // Get DataSource from AuthMe's DI injector
+            Class<?> dataSourceClass = Class.forName("fr.xephi.authme.datasource.DataSource");
+            Method getSingleton = injector.getClass().getMethod("getSingleton", Class.class);
+            Object dataSource = getSingleton.invoke(injector, dataSourceClass);
+            if (dataSource == null) {
+                return false;
+            }
+
+            String lowerName = playerName.toLowerCase(java.util.Locale.ROOT);
 
             // Get the auth record
             Method getAuth = dataSource.getClass().getMethod("getAuth", String.class);
@@ -278,24 +266,17 @@ public final class AuthMePremiumIntegrator {
                 // registered on a record that was never created would make
                 // ForceLoginTask forceLogin a non-existent AuthMe record and
                 // leave the player unauthenticated
-                return preCreatePremiumAuth(dataSource, lowerName, playerName, mojangUuid)
-                        ? StampResult.CREATED : StampResult.FAILED;
+                return preCreatePremiumAuth(dataSource, lowerName, playerName, mojangUuid);
             }
 
-            // AuthMe may return a cached object. A rejected update must not leave it marked premium.
-            UUID previous = (UUID) auth.getClass().getMethod("getPremiumUuid").invoke(auth);
+            // Set premium UUID on existing record
             Method setPremiumUuid = auth.getClass().getMethod("setPremiumUuid", UUID.class);
+            setPremiumUuid.invoke(auth, mojangUuid);
+
+            // Update in database
             Method updatePremium = dataSource.getClass().getMethod(
                 "updatePremiumUuid", auth.getClass());
-            boolean success = false;
-            setPremiumUuid.invoke(auth, mojangUuid);
-            try {
-                success = (boolean) updatePremium.invoke(dataSource, auth);
-            } finally {
-                if (!success) {
-                    setPremiumUuid.invoke(auth, previous);
-                }
-            }
+            boolean success = (boolean) updatePremium.invoke(dataSource, auth);
 
             if (success) {
                 // the UUID is logged because a success line reporting a null
@@ -310,12 +291,12 @@ public final class AuthMePremiumIntegrator {
                     notifyProxyPremiumSet(playerName);
                 }
             }
-            return success ? StampResult.UPDATED : StampResult.FAILED;
+            return false;
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("markPlayerAsPremium failed: {}", e);
             }
-            return StampResult.FAILED;
+            return false;
         }
     }
 
@@ -326,6 +307,12 @@ public final class AuthMePremiumIntegrator {
      * @param playerName the player name
      */
     public void clearPlayerPremium(String playerName) {
+        synchronized (placeholderLocks.get(playerName.toLowerCase(java.util.Locale.ROOT))) {
+            clearPlayerPremiumLocked(playerName);
+        }
+    }
+
+    private void clearPlayerPremiumLocked(String playerName) {
         if (plugin.getCore().isDebug()) {
             plugin.getLog().info("clearPlayerPremium called for: {}", playerName);
         }
@@ -663,6 +650,12 @@ public final class AuthMePremiumIntegrator {
      *                              player (cracked-session path)
      */
     public void ensureNotPremium(String playerName, boolean existingCrackedPlayer) {
+        synchronized (placeholderLocks.get(playerName.toLowerCase(java.util.Locale.ROOT))) {
+            ensureNotPremiumLocked(playerName, existingCrackedPlayer);
+        }
+    }
+
+    private void ensureNotPremiumLocked(String playerName, boolean existingCrackedPlayer) {
         if (!versionDetector.isAuthMe6()) {
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("ensureNotPremium: {} skipped (not AuthMe 6.0)", playerName);
@@ -718,7 +711,7 @@ public final class AuthMePremiumIntegrator {
                     "ensureNotPremium: {} STALE (isPremium=true) → triggering cleanup",
                     playerName);
             }
-            clearPlayerPremium(playerName);
+            clearPlayerPremiumLocked(playerName);
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info(
@@ -935,7 +928,9 @@ public final class AuthMePremiumIntegrator {
      * @param lowerName lowercase player name (DB key)
      * @param playerName original-case player name (for realName field)
      * @param mojangUuid the verified Mojang UUID
-     * @return true when both the record and its premium UUID were persisted
+     * @return true when the AuthMe record was created. Its premium UUID may still be
+     *         missing — see {@link #persistPreCreatedPremium} — but the row exists either
+     *         way, which is what the callers act on. False means no row was inserted.
      * @throws Exception on reflection or database failure
      */
     private boolean preCreatePremiumAuth(Object dataSource, String lowerName,
@@ -1029,7 +1024,6 @@ public final class AuthMePremiumIntegrator {
                 + "The player counts as non-premium until that write succeeds; the next "
                 + "login retries it. If this repeats, check the database connection and "
                 + "AuthMe's schema.", playerName);
-            return false;
         }
         return true;
     }
@@ -1059,8 +1053,14 @@ public final class AuthMePremiumIntegrator {
      * failures this guards against (SQLite busy, a dropped MySQL connection); the write is
      * idempotent.</p>
      *
-     * <p>Report failure without deleting by name: a concurrent AuthMe writer may already
-     * have changed the row, and removeAuth cannot confirm which record it removed.</p>
+     * <p><b>The row is deliberately not rolled back when the write fails.</b> The decisive reason
+     * is that callers read this method's {@code true} as "an AuthMe record now exists":
+     * {@code FastLoginBukkit.applyPremiumAtConfigure} passes {@code registered=true} on anyway, so
+     * a rollback would send it into {@code forceLogin} against a row that is gone — AuthMe does
+     * nothing, the player stays unauthenticated and the proxy is told the action succeeded.
+     * Deletion is also unverifiable ({@code DataSource.removeAuth} reports success for any DELETE
+     * that runs, matched row or not) and buys little: both end states are equally unusable for a
+     * password login.</p>
      *
      * @param ops the write, injected so the retry can be tested without a datasource
      * @return true when AuthMe reports the premium UUID as persisted

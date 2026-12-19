@@ -71,6 +71,15 @@ class AuthMePremiumMutationTest {
         assertEquals(owner, source.row.getPremiumUuid());
     }
 
+    @Test
+    void cleanupAndReleaseShareTheCaseInsensitiveMonitor() {
+        accounts.ensureNotPremium("TestUser", true);
+        accounts.clearPlayerPremium("TESTUSER");
+        assertEquals(AuthMePremiumIntegrator.ReleaseOutcome.ALREADY_ABSENT,
+                accounts.releaseUnusablePlaceholder("testuser", UUID.randomUUID()));
+        assertEquals(3, source.lockedReads);
+    }
+
     public static final class Sender {
         public boolean isEnabled() {
             return true;
