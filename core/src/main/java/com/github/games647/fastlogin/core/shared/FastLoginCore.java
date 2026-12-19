@@ -1126,7 +1126,16 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     }
 
     public int getUpdateCheckInterval() {
-        return config.getInt("update-check-interval");
+        if (config == null) {
+            return 24;
+        }
+        Object value = config.get("update-check-interval");
+        if (value instanceof Integer && (Integer) value > 0) {
+            return (Integer) value;
+        }
+        int fallback = configDefaults == null ? 24 : configDefaults.getInt("update-check-interval", 24);
+        plugin.getLog().warn("update-check-interval must be a positive integer; using {} hours", fallback);
+        return fallback;
     }
 
     /**

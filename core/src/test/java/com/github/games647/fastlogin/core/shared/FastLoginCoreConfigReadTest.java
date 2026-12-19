@@ -7,12 +7,19 @@ package com.github.games647.fastlogin.core.shared;
 
 import net.md_5.bungee.config.Configuration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -20,8 +27,34 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class FastLoginCoreConfigReadTest {
+
+    @TempDir
+    Path folder;
+
+    private FastLoginCore<Object, Object, PlatformPlugin<Object>> loadCore(Logger logger) {
+        PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
+        when(plugin.getLog()).thenReturn(logger);
+        when(plugin.getPluginFolder()).thenReturn(folder);
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = new FastLoginCore<>(plugin);
+        core.load();
+        return core;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "4294967297", "1.5", "invalid"})
+    void invalidUpdateIntervalUsesTheDailyDefault(String value) throws Exception {
+        Files.write(folder.resolve("config.yml"),
+                ("update-check-interval: " + value + "\n").getBytes(StandardCharsets.UTF_8));
+        Logger logger = mock(Logger.class);
+        FastLoginCore<?, ?, ?> core = loadCore(logger);
+        assertEquals(24, core.getUpdateCheckInterval());
+        verify(logger).warn(contains("update-check-interval"), eq(24));
+        core.getConfig().set("update-check-interval", 6);
+        assertEquals(6, core.getUpdateCheckInterval());
+    }
 
     @Test
     void quotedBooleanFallsBackToTheTemplateDefaultWithAWarning() {
