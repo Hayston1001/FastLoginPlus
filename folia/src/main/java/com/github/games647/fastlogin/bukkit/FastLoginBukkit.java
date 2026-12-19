@@ -599,7 +599,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             UUID uuid = (UUID) profile.getClass().getMethod("getId").invoke(profile);
             java.net.SocketAddress raw = (java.net.SocketAddress) connection.getClass()
                     .getMethod("getAddress").invoke(connection);
-            return proxyBedrockPreLogin.configure(profile, name, uuid, raw);
+            java.net.SocketAddress client = (java.net.SocketAddress) connection.getClass()
+                    .getMethod("getClientAddress").invoke(connection);
+            return proxyBedrockPreLogin.configure(profile, name, uuid, raw, client);
         } catch (ReflectiveOperationException failure) {
             debugLog("Could not read proxy Bedrock configure profile (errorType={})",
                     failure.getClass().getSimpleName());
@@ -987,7 +989,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     public boolean isUntrustedPremiumConnection(Object profile, String playerName, UUID connectionUuid,
                                                 java.net.InetSocketAddress address) {
         legacyAdmissions.clear(address);
-        if (proxyBedrockPreLogin.hasTrustedDeclaration(playerName, connectionUuid)) {
+        if (Boolean.TRUE.equals(proxyBedrockPreLogin.admit(playerName, connectionUuid, address))) {
             return false;
         }
         if (!bungeeManager.isEnabled() || bungeeManager.isSignedForwarding()) {

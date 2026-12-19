@@ -66,6 +66,7 @@ class ProxyBedrockPreLoginTest {
         set("logger", mock(Logger.class));
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", bridge);
+        set("legacyAdmissions", new LegacyAdmissions());
         doReturn(true).when(plugin).isPaper();
         doReturn(true).when(plugin).isServerFullyStarted();
         doReturn(mock(FileConfiguration.class)).when(plugin).getConfig();
@@ -101,6 +102,7 @@ class ProxyBedrockPreLoginTest {
 
     private void configure(Profile profile) throws Exception {
         bridge.capture(NAME, uuid, profile);
+        bridge.admit(NAME, uuid, raw);
         Method handler = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
         handler.setAccessible(true);
         handler.invoke(plugin, new Configure(profile, raw));
@@ -205,13 +207,25 @@ class ProxyBedrockPreLoginTest {
     }
 
     @Test
-    void cacheOnlyChangedProfilesAndNonceReplayCannotAutoAuth() throws Exception {
+    void nonceIsConsumedAtCaptureBeforeConfigureAdmission() {
         Profile valid = profile("true", "true");
-        assertTrue(bridge.configure(valid, NAME, uuid, raw));
-        verifyNoInteractions(auth);
         bridge.capture(NAME, uuid, valid);
+        assertEquals(Boolean.TRUE, bridge.admit(NAME, uuid, raw));
+        InetSocketAddress replayAddress = new InetSocketAddress("127.0.0.1", 33446);
+        bridge.capture(NAME, uuid, valid);
+        assertEquals(Boolean.FALSE, bridge.admit(NAME, uuid, replayAddress));
+        verifyNoInteractions(auth);
+    }
+
+    @Test
+    void cacheOnlyChangedProfilesAndNonceReplayCannotAutoAuth() throws Exception {
+        Profile unreviewed = profile("true", "true");
+        assertTrue(bridge.configure(unreviewed, NAME, uuid, raw));
+        verifyNoInteractions(auth);
+        bridge.capture(NAME, uuid, unreviewed);
         assertTrue(bridge.configure(profile("true", "true"), NAME, uuid, raw));
         verifyNoInteractions(auth);
+        Profile valid = profile("true", "true");
         configure(valid);
         configure(valid);
         verify(auth).registerPlayer(eq(NAME), anyString());
@@ -532,6 +546,7 @@ class ProxyBedrockPreLoginTest {
         Object instance = type.getConstructor(FastLoginBukkit.class).newInstance(plugin);
         Profile profile = profile("true", "true");
         type.getMethod("capture", String.class, UUID.class, Object.class).invoke(instance, NAME, uuid, profile);
+        type.getMethod("admit", String.class, UUID.class, SocketAddress.class).invoke(instance, NAME, uuid, raw);
         assertEquals(true, type.getMethod("configure", Object.class, String.class, UUID.class, SocketAddress.class)
                 .invoke(instance, profile, NAME, uuid, raw));
         verify(auth).registerPlayer(eq(NAME), anyString());
@@ -567,5 +582,6 @@ class ProxyBedrockPreLoginTest {
         Connection(Object profile, SocketAddress address) { this.profile = profile; this.address = address; }
         public Object getProfile() { return profile; }
         public SocketAddress getAddress() { return address; }
+        public SocketAddress getClientAddress() { return address; }
     }
 }

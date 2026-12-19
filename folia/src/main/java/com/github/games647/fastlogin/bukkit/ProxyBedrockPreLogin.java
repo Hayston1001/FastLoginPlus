@@ -22,11 +22,14 @@ import java.util.concurrent.TimeUnit;
 /** Paper/Folia proxy-first AuthMe bridge. No optional Floodgate API is linked here. */
 public final class ProxyBedrockPreLogin {
     private final FastLoginBukkit plugin;
-    private final Cache<String, Capture> captures = CacheBuilder.newBuilder().maximumSize(4096)
+    // LOWEST and HIGHEST run on the same event thread. Configure may use another thread.
+    private final Cache<Thread, Capture> captures = CacheBuilder.newBuilder().weakKeys().maximumSize(4096)
+            .expireAfterWrite(2, TimeUnit.MINUTES).build();
+    private final Cache<SocketAddress, Capture> admitted = CacheBuilder.newBuilder().weakKeys().maximumSize(4096)
             .expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final Cache<UUID, Boolean> usedNonces = CacheBuilder.newBuilder()
             .expireAfterWrite(125, TimeUnit.SECONDS).build();
-    private final Cache<String, Decision> decisions = CacheBuilder.newBuilder().maximumSize(4096)
+    private final Cache<SocketAddress, Decision> decisions = CacheBuilder.newBuilder().maximumSize(4096)
             .expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final Cache<Player, Decision> handledPlayers = CacheBuilder.newBuilder().weakKeys()
             .maximumSize(4096).build();
@@ -37,8 +40,7 @@ public final class ProxyBedrockPreLogin {
 
     // Capture the live, pre-cache profile. Absence clears every reconnect's old pending state.
     public void capture(String name, UUID uuid, Object profile) {
-        captures.invalidate(name);
-        decisions.invalidate(name);
+        captures.invalidate(Thread.currentThread());
         if (!plugin.getBungeeManager().isEnabled()) {
             return;
         }
@@ -47,7 +49,11 @@ public final class ProxyBedrockPreLogin {
             if (!values.isEmpty()) {
                 // Even a malformed declaration must not fall back to local policy or Java auto-auth.
                 String wire = values.size() == 1 ? values.get(0) : null;
-                captures.put(name, new Capture(uuid, wire, verify(wire, name, uuid)));
+                BedrockClaim claim = verify(wire, name, uuid);
+                if (claim != null && !consumeNonce(claim.getNonce())) {
+                    claim = null;
+                }
+                captures.put(Thread.currentThread(), new Capture(name, uuid, wire, claim));
             }
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             debug("Could not read early Bedrock facts for {}", name);
@@ -55,42 +61,71 @@ public final class ProxyBedrockPreLogin {
     }
 
     public boolean hasDeclaration(String name, UUID uuid) {
-        Capture capture = captures.getIfPresent(name);
-        return capture != null && capture.uuid.equals(uuid);
+        Capture capture = captures.getIfPresent(Thread.currentThread());
+        return capture != null && capture.name.equals(name) && capture.uuid.equals(uuid);
     }
 
     public boolean hasTrustedDeclaration(String name, UUID uuid) {
-        Capture capture = captures.getIfPresent(name);
-        return capture != null && capture.claim != null && capture.uuid.equals(uuid);
+        Capture capture = captures.getIfPresent(Thread.currentThread());
+        return capture != null && capture.claim != null && capture.name.equals(name) && capture.uuid.equals(uuid);
+    }
+
+    /**
+     * Consumes this login thread's captured declaration and binds it to the client socket.
+     *
+     * @param name the logging-in player's name
+     * @param uuid the connection UUID
+     * @param client the client socket address, or null
+     * @return null when no declaration was captured, otherwise whether its claim was verified
+     */
+    public Boolean admit(String name, UUID uuid, SocketAddress client) {
+        Capture capture = captures.asMap().remove(Thread.currentThread());
+        if (capture == null || !capture.name.equals(name) || !capture.uuid.equals(uuid)) {
+            return null;
+        }
+        if (client != null) {
+            admitted.put(client, capture);
+        }
+        return capture.claim != null;
     }
 
     // Return true for Bedrock declarations, including rejected ones, to exclude Java fallback.
     public boolean configure(Object profile, String name, UUID uuid, SocketAddress address) {
+        if (address != null && !admitted.asMap().containsKey(address)) {
+            Capture capture = captures.asMap().remove(Thread.currentThread());
+            if (capture != null && capture.name.equals(name) && capture.uuid.equals(uuid)) {
+                admitted.put(address, capture);
+            }
+        }
+        return configure(profile, name, uuid, address, address);
+    }
+
+    public boolean configure(Object profile, String name, UUID uuid, SocketAddress address, SocketAddress client) {
         if (!plugin.getBungeeManager().isEnabled()) {
             return false;
         }
-        Capture captured = captures.asMap().remove(name);
+        Capture captured = client == null ? null : admitted.asMap().remove(client);
         List<String> values;
         try {
             values = SpigotProfileReader.readProfile(profile, "configure").bedrock;
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
-            if (captured != null) {
-                decisions.put(name, new Decision(uuid, address));
+            if (captured != null && address != null) {
+                decisions.put(address, new Decision(uuid, address));
             }
             return captured != null;
         }
         if (captured == null && values.isEmpty()) {
             return false;
         }
-        Decision decision = new Decision(uuid, address);
-        decisions.put(name, decision);
-        if (captured == null || captured.claim == null || !captured.uuid.equals(uuid) || values.size() != 1
-                || !captured.wire.equals(values.get(0)) || verify(captured.wire, name, uuid) == null) {
-            debug("Rejected unbound, unsigned or stale proxy Bedrock facts for {}", name);
+        if (address == null) {
             return true;
         }
-        if (!consumeNonce(captured.claim.getNonce())) {
-            debug("Rejected replayed proxy Bedrock facts for {}", name);
+        Decision decision = new Decision(uuid, address);
+        decisions.put(address, decision);
+        if (captured == null || captured.claim == null || !captured.name.equals(name)
+                || !captured.uuid.equals(uuid) || values.size() != 1
+                || !captured.wire.equals(values.get(0)) || verify(captured.wire, name, uuid) == null) {
+            debug("Rejected unbound, unsigned or stale proxy Bedrock facts for {}", name);
             return true;
         }
         execute(name, captured.claim, decision);
@@ -135,11 +170,12 @@ public final class ProxyBedrockPreLogin {
         if (handledPlayers.getIfPresent(player) != null) {
             return handledPlayers.getIfPresent(player);
         }
-        Decision request = decisions.getIfPresent(player.getName());
+        SocketAddress raw = player.spigot() == null ? null : player.spigot().getRawAddress();
+        Decision request = raw == null ? null : decisions.getIfPresent(raw);
         if (request != null && request.uuid.equals(player.getUniqueId())
                 && request.address != null && request.address.equals(player.spigot().getRawAddress())) {
             handledPlayers.put(player, request);
-            decisions.asMap().remove(player.getName(), request);
+            decisions.asMap().remove(raw, request);
             return request;
         }
         return null;
@@ -170,11 +206,13 @@ public final class ProxyBedrockPreLogin {
     }
 
     private static final class Capture {
+        private final String name;
         private final UUID uuid;
         private final String wire;
         private final BedrockClaim claim;
 
-        private Capture(UUID uuid, String wire, BedrockClaim claim) {
+        private Capture(String name, UUID uuid, String wire, BedrockClaim claim) {
+            this.name = name;
             this.uuid = uuid;
             this.wire = wire;
             this.claim = claim;
