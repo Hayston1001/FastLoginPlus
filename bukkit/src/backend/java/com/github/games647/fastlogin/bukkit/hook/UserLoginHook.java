@@ -15,7 +15,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -63,40 +67,61 @@ public final class UserLoginHook implements AuthPlugin<Player> {
     @Override
     public boolean isRegistered(String playerName) throws Exception {
         requireJavaName(playerName);
-        return storedPassword(UUIDAdapter.generateOfflineId(playerName)) != null;
+        requireCompatibleConfig();
+        return snapshot(UUIDAdapter.generateOfflineId(playerName)).password != null;
     }
 
     @Override
     public boolean forceLogin(Player player) {
-        return AuthPlayerThread.call(plugin, player, () -> apply(player, null));
+        return prepare(player, null);
     }
 
     @Override
     public boolean forceRegister(Player player, String password) {
-        return AuthPlayerThread.call(plugin, player, () -> apply(player, password));
+        return prepare(player, password);
     }
 
-    private boolean apply(Player player, String newPassword) {
+    @Override
+    public boolean notifyGeneratedPassword() {
+        // Delivery happens at the confirmed write, independently of the cancellable login below.
+        return false;
+    }
+
+    private boolean prepare(Player player, String newPassword) {
         try {
             String name = player.getName();
             requireJavaName(name);
             UUID key = UUIDAdapter.generateOfflineId(name);
-            if (!key.equals(player.getUniqueId())) {
+            // Parse on the async auth caller. The player thread checks the exact bytes before mutating.
+            Snapshot before = snapshot(key);
+            return AuthPlayerThread.call(plugin, player, () -> apply(player, key, before, newPassword));
+        } catch (Exception failure) {
+            plugin.getLog().warn("UserLogin account could not be read for {} ({})",
+                    player.getName(), failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private boolean apply(Player player, UUID key, Snapshot before, String newPassword) {
+        try {
+            requireCompatibleConfig();
+            if (!key.equals(player.getUniqueId()) || !key.equals(UUIDAdapter.generateOfflineId(player.getName()))) {
                 // An online UUID may key a different password account.
                 return false;
             }
             Object store = yamlStore.cast(getDatabase.invoke(host));
-            String disk = storedPassword(key);
-            String current = (String) rawPassword.invoke(store, key);
-            if (!Objects.equals(disk, current) || (current == null) != (newPassword != null)) {
-                return false;
-            }
-            if (newPassword != null) {
-                createPassword.invoke(store, key, newPassword);
-                String written = (String) rawPassword.invoke(store, key);
-                // UserLogin's YAML writer can swallow a save error.
-                if (written == null || !written.equals(storedPassword(key))) {
+            synchronized (store) {
+                String current = (String) rawPassword.invoke(store, key);
+                if (!Objects.equals(before.password, current) || (current == null) != (newPassword != null)
+                        || !before.matches(dataFile())) {
                     return false;
+                }
+                if (newPassword != null) {
+                    createPassword.invoke(store, key, newPassword);
+                    String written = (String) rawPassword.invoke(store, key);
+                    if (!confirmRegistration(plugin, player, newPassword, written, snapshot(key))) {
+                        return false;
+                    }
                 }
             }
             Object state = getPlayerState.invoke(null, player);
@@ -111,21 +136,48 @@ public final class UserLoginHook implements AuthPlugin<Player> {
         }
     }
 
-    private String storedPassword(UUID key) throws Exception {
-        requireCompatibleConfig();
-        YamlConfiguration saved = new YamlConfiguration();
-        saved.load(new File(host.getDataFolder(), "playerData.yml"));
-        Object value = saved.get(key.toString());
-        if (value instanceof ConfigurationSection) {
-            value = ((ConfigurationSection) value).get("password");
+    static boolean confirmRegistration(FastLoginBukkit plugin, Player player, String password, String written,
+                                       Snapshot saved) {
+        // UserLogin's YAML writer can swallow a save error. Only announce a confirmed write.
+        if (written == null || !written.equals(saved.password)) {
+            return false;
         }
-        if (value == null) {
-            return null;
+        String message = plugin.getCore().getMessage("auto-register");
+        if (message != null) {
+            plugin.sendMessage(player, message.replace("%password", password));
         }
-        if (!(value instanceof String) || ((String) value).isEmpty()) {
-            throw new IllegalStateException("Unusable UserLogin account record");
+        return true;
+    }
+
+    private File dataFile() {
+        return new File(host.getDataFolder(), "playerData.yml");
+    }
+
+    private Snapshot snapshot(UUID key) throws Exception {
+        return new Snapshot(dataFile(), key);
+    }
+
+    static final class Snapshot {
+        private final byte[] contents;
+        final String password;
+
+        Snapshot(File file, UUID key) throws Exception {
+            contents = Files.readAllBytes(file.toPath());
+            YamlConfiguration saved = new YamlConfiguration();
+            saved.loadFromString(new String(contents, StandardCharsets.UTF_8));
+            Object value = saved.get(key.toString());
+            if (value instanceof ConfigurationSection) {
+                value = ((ConfigurationSection) value).get("password");
+            }
+            if (value != null && (!(value instanceof String) || ((String) value).isEmpty())) {
+                throw new IllegalStateException("Unusable UserLogin account record");
+            }
+            password = (String) value;
         }
-        return (String) value;
+
+        boolean matches(File file) throws IOException {
+            return Arrays.equals(contents, Files.readAllBytes(file.toPath()));
+        }
     }
 
     private void requireCompatibleConfig() {
