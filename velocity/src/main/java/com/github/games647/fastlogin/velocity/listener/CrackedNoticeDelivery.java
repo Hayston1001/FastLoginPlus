@@ -108,19 +108,16 @@ public final class CrackedNoticeDelivery {
             attempt.owner = player;
             attempt.armed = true;
             attempt.warnOnFallback = renderingServers.containsKey(target);
-            // After a proxy restart the first Fabric connections may not have announced yet.
-            // Use immediate, quiet proxy chat then; never make classic servers wait for an ACK.
-            // The forwarded claim remains, so the backend may later render a second notice.
-            // This accepted cold-path duplicate is preferable to losing the notice.
-            if (!attempt.warnOnFallback || attempt.claim == null) {
-                settle(player, attempt, false);
-                return;
-            }
-            try {
-                plugin.getScheduler().runAsyncDelayed(() -> settle(player, attempt, false), ACK_TIMEOUT);
-            } catch (RuntimeException schedulingFailed) {
-                settle(player, attempt, false);
-            }
+        }
+        // Before a backend announces rendering support, prefer a possible duplicate to a lost notice.
+        if (!attempt.warnOnFallback || attempt.claim == null) {
+            settle(player, attempt, false);
+            return;
+        }
+        try {
+            plugin.getScheduler().runAsyncDelayed(() -> settle(player, attempt, false), ACK_TIMEOUT);
+        } catch (RuntimeException schedulingFailed) {
+            settle(player, attempt, false);
         }
     }
 
@@ -182,50 +179,47 @@ public final class CrackedNoticeDelivery {
 
     private void settle(Player player, Attempt attempt, boolean acknowledged) {
         synchronized (attempt) {
-            ServerConnection current = player.getCurrentServer().orElse(null);
-            if (attempt.settled || !player.isActive() || attempts.get(player.getRemoteAddress()) != attempt
-                    || (!acknowledged && current == null) || (current != null && current != attempt.connection)) {
+            if (!canSettle(player, attempt, acknowledged)) {
                 return;
             }
-            try {
-                plugin.getCore().getStorage().withNameLock(attempt.name, () -> {
-                    StoredProfile record = plugin.getCore().getStorage().loadProfile(attempt.name);
-                    if (record == null) {
-                        return; // Unknown storage state never spends notification debt.
-                    }
-                    ServerConnection latest = player.getCurrentServer().orElse(null);
-                    if (!player.isActive() || attempts.get(player.getRemoteAddress()) != attempt
-                            || (!acknowledged && latest == null)
-                            || (latest != null && latest != attempt.connection)) {
-                        return; // Storage may have blocked while this connection was replaced or disconnected.
-                    }
-                    if (!record.isSameNameCracked()) {
-                        plugin.getCore().consumeSameNameCrackedNotice(attempt.name);
-                        attempt.settled = true;
-                        return;
-                    }
-                    if (!plugin.getCore().hasSameNameCrackedNotice(attempt.name)) {
-                        attempt.settled = true;
-                        return;
-                    }
-                    if (!acknowledged) {
-                        // ACK loss looks like render failure. Prefer a duplicate to a lost notice.
-                        attempt.settled = true;
-                        plugin.getCore().sendLocaleMessage("same-name-cracked-recorded", player);
-                        if (attempt.warnOnFallback) {
-                            plugin.getLog().warn("Sending the first same-name cracked notice for {} through proxy chat "
-                                    + "because the backend did not acknowledge rendering", attempt.name);
-                        }
-                    }
-                    plugin.getCore().consumeSameNameCrackedNotice(attempt.name);
-                    attempt.settled = true;
-                });
-            } catch (RuntimeException failed) {
-                // Keep name-keyed debt for a reconnect if fallback chat or storage failed.
-                plugin.getLog().warn("Could not settle the first same-name cracked notice for {}",
-                        attempt.name, failed);
-            }
         }
+        try {
+            plugin.getCore().getStorage().withNameLock(attempt.name, () -> {
+                StoredProfile record = plugin.getCore().getStorage().loadProfile(attempt.name);
+                if (record == null) {
+                    return; // Unknown storage state never spends notification debt.
+                }
+                // Storage may have blocked while the player disconnected or another task settled.
+                synchronized (attempt) {
+                    if (!canSettle(player, attempt, acknowledged)) {
+                        return;
+                    }
+                    attempt.settled = true;
+                }
+                if (!plugin.getCore().hasSameNameCrackedNotice(attempt.name)) {
+                    return;
+                }
+                if (!acknowledged && record.isSameNameCracked()) {
+                    plugin.getCore().sendLocaleMessage("same-name-cracked-recorded", player);
+                    if (attempt.warnOnFallback) {
+                        plugin.getLog().warn("Sending the first same-name cracked notice for {} through proxy chat "
+                                + "because the backend did not acknowledge rendering", attempt.name);
+                    }
+                }
+                plugin.getCore().consumeSameNameCrackedNotice(attempt.name);
+            });
+        } catch (RuntimeException failed) {
+            // Keep name-keyed debt for a reconnect if fallback chat or storage failed.
+            plugin.getLog().warn("Could not settle the first same-name cracked notice for {}",
+                    attempt.name, failed);
+        }
+    }
+
+    // Caller holds the attempt monitor.
+    private boolean canSettle(Player player, Attempt attempt, boolean acknowledged) {
+        ServerConnection current = player.getCurrentServer().orElse(null);
+        return !attempt.settled && player.isActive() && attempts.get(player.getRemoteAddress()) == attempt
+                && (current == null ? acknowledged : current == attempt.connection);
     }
 
     public void disconnected(Player player) {

@@ -26,6 +26,9 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -219,6 +222,34 @@ class CrackedNoticeDeliveryTest {
         verify(scheduler).runAsyncDelayed(any(), eq(Duration.ofSeconds(10)));
         java.util.stream.IntStream.range(0, 16).parallel().forEach(index -> timeout.run());
         verify(core).sendLocaleMessage("same-name-cracked-recorded", player);
+    }
+
+    @Test
+    void ackCanQueueWhileImmediateFallbackIsReadingStorage() throws Exception {
+        delivery = new CrackedNoticeDelivery(plugin);
+        PluginMessageEvent ack = event(prepare().acknowledgement(proxyId.toString()));
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(storage.loadProfile("TestUser")).thenAnswer(invocation -> {
+            reading.countDown();
+            assertTrue(release.await(10, TimeUnit.SECONDS));
+            return record;
+        });
+        CompletableFuture<Void> queued = new CompletableFuture<>();
+        doReturn(queued).when(scheduler).runAsync(any(Runnable.class));
+        CompletableFuture<Void> fallback = CompletableFuture.runAsync(() -> delivery.deliver(player, target));
+        try {
+            assertTrue(reading.await(5, TimeUnit.SECONDS));
+            CompletableFuture.runAsync(() -> delivery.onPluginMessage(ack)).get(3, TimeUnit.SECONDS);
+            verify(scheduler).runAsync(any(Runnable.class));
+            assertTrue(owed.get());
+            delivery.disconnected(player);
+        } finally {
+            release.countDown();
+            fallback.get(5, TimeUnit.SECONDS);
+        }
+        assertTrue(owed.get());
+        verify(core, never()).sendLocaleMessage(anyString(), any());
     }
 
     @Test
