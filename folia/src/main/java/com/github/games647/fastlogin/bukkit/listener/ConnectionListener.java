@@ -125,6 +125,7 @@ public class ConnectionListener implements Listener {
         plugin.getCore().getPendingConfirms().remove(player.getUniqueId());
         plugin.getPremiumPlayers().remove(player.getUniqueId());
         plugin.getPlayerFloodgateState().remove(player.getUniqueId());
+        plugin.clearConnectionLoginState(player.getAddress(), player.getName());
         plugin.getBungeeManager().cleanup(player);
     }
 

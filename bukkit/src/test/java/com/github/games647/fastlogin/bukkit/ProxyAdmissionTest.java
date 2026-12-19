@@ -56,7 +56,7 @@ class ProxyAdmissionTest {
         when(core.getMessage(KICK)).thenReturn(KICK);
         doReturn(mock(FileConfiguration.class)).when(plugin).getConfig();
         doReturn(true).when(plugin).isServerFullyStarted();
-        doNothing().when(plugin).recordPreLoginAttestation(anyString(), any());
+        doNothing().when(plugin).recordPreLoginAttestation(any(), any());
     }
 
     @Test

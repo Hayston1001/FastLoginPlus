@@ -61,7 +61,8 @@ class SpigotPolicyLoginTest {
         set("logger", logger);
         set("authMe", new AuthMeIntegration(plugin, null, integrator));
         set("bungeeManager", manager);
-        set("pendingKicks", new ConcurrentHashMap<String, String>());
+        set("pendingKicks", com.google.common.cache.CacheBuilder.newBuilder().weakKeys().build());
+        set("pendingKicksByName", com.google.common.cache.CacheBuilder.newBuilder().build());
         set("passwordNotices", com.google.common.cache.CacheBuilder.newBuilder().build());
         set("passwordNoticesByName", com.google.common.cache.CacheBuilder.newBuilder().build());
         set("crackedOverrides", new ConcurrentHashMap<String, Long>());

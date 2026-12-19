@@ -37,7 +37,8 @@ public class PaperCacheListener implements Listener {
     public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
         // remember this login's attestation before Paper's filledProfileCache can hand
         // the configuration phase a stale premium profile from an earlier session.
-        plugin.recordPreLoginAttestation(event.getName(), event.getPlayerProfile());
+        java.net.InetSocketAddress address = clientAddress(event);
+        plugin.recordPreLoginAttestation(address, event.getPlayerProfile());
 
         if (event.getLoginResult() != Result.ALLOWED) {
             return;
@@ -50,7 +51,6 @@ public class PaperCacheListener implements Listener {
         }
 
         // Before configuration/preJoin: AuthMe must not trust an unsigned handshake's v4 UUID.
-        java.net.InetSocketAddress address = clientAddress(event);
         if (address == null
                 ? plugin.isUntrustedPremiumConnection(event.getPlayerProfile(), event.getName(), event.getUniqueId())
                 : plugin.isUntrustedPremiumConnection(event.getPlayerProfile(), event.getName(),

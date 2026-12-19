@@ -10,6 +10,8 @@ import com.github.games647.fastlogin.core.message.ChangePremiumMessage;
 import com.github.games647.fastlogin.core.message.DeletePremiumMessage;
 import com.github.games647.fastlogin.core.shared.PendingRelayStore;
 import com.github.games647.fastlogin.core.shared.ProxyForwardedUuid;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -19,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bukkit.Bukkit;
@@ -75,9 +78,11 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     com.github.games647.fastlogin.protocol.IdentityClaim.MAX_AGE_MILLIS
                             + com.github.games647.fastlogin.protocol.IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
     private final LegacyAdmissions legacyAdmissions = new LegacyAdmissions();
-    /** Kick messages for logins refused during the configuration phase. */
-    private final java.util.concurrent.ConcurrentMap<String, String> pendingKicks =
-            new ConcurrentHashMap<>();
+    // Paper retains the socket object through join. Spigot consumes its name within PlayerLoginEvent.
+    private final Cache<InetSocketAddress, String> pendingKicks = CacheBuilder.newBuilder()
+            .weakKeys().maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
+    private final Cache<String, String> pendingKicksByName = CacheBuilder.newBuilder()
+            .maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final Map<UUID, FloodgateState> playerFloodgateState = new ConcurrentHashMap<>();
 
     /**
@@ -85,7 +90,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * With premiumUuid disabled, Paper can reuse a premium profile for an offline player
      * with the same name and UUID. Legacy forwarding uses its connection snapshot instead.
      */
-    private final ConcurrentMap<String, UUID> preLoginAttestations = new ConcurrentHashMap<>();
+    // Weak keys compare socket objects by identity, including when a reconnect reuses a port.
+    private final Cache<InetSocketAddress, UUID> preLoginAttestations = CacheBuilder.newBuilder()
+            .weakKeys().maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final ProxyBedrockPreLogin proxyBedrockPreLogin = new ProxyBedrockPreLogin(this);
 
     public ProxyBedrockPreLogin getProxyBedrockPreLogin() {
@@ -408,6 +415,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         loginSession.clear();
         premiumPlayers.clear();
         playerFloodgateState.clear();
+        pendingKicks.invalidateAll();
+        pendingKicksByName.invalidateAll();
+        preLoginAttestations.invalidateAll();
 
         // stop scheduling before closing shared resources
         scheduler.shutdown();
@@ -638,7 +648,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             address = (java.net.InetSocketAddress) connection.getClass()
                 .getMethod("getClientAddress").invoke(connection);
             forwardedPremiumUuid = readForwardedPremiumUuid(profile);
-            UUID preLoginAttestation = preLoginAttestations.remove(playerName);
+            UUID preLoginAttestation = address == null ? null : preLoginAttestations.asMap().remove(address);
             if (bungeeManager.isSignedForwarding()) {
                 identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
             } else {
@@ -1162,21 +1172,33 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @param message    the localized reason
      */
     void denyLogin(String playerName, String message) {
-        pendingKicks.put(playerName, message);
-        Player online = Bukkit.getPlayerExact(playerName);
-        if (online != null) {
-            online.kickPlayer(message);
-        }
+        pendingKicksByName.put(playerName.toLowerCase(java.util.Locale.ROOT), message);
     }
 
     /**
-     * Takes the pending kick message for a joining player, if any.
+     * Takes a name-keyed pending kick message for a platform login event.
      *
      * @param playerName the joining player's name
      * @return the kick message, or null when this player may stay
      */
     public String takePendingKick(String playerName) {
-        return pendingKicks.remove(playerName);
+        return pendingKicksByName.asMap().remove(playerName.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * Drops per-connection login state when the connection ends.
+     *
+     * @param address the client socket address, or null
+     * @param playerName the disconnecting player's name
+     */
+    public void clearConnectionLoginState(InetSocketAddress address, String playerName) {
+        if (address != null) {
+            pendingKicks.invalidate(address);
+            preLoginAttestations.invalidate(address);
+        }
+        if (playerName != null) {
+            pendingKicksByName.invalidate(playerName.toLowerCase(java.util.Locale.ROOT));
+        }
     }
 
     private final com.google.common.cache.Cache<java.net.InetSocketAddress, String> passwordNotices =
@@ -1252,7 +1274,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @return whether the player may continue to the auth flow
      */
     public boolean deliverPendingLogin(Player player) {
-        String denied = takePendingKick(player.getName());
+        InetSocketAddress address = player.getAddress();
+        String denied = address == null ? null : pendingKicks.asMap().remove(address);
         if (denied != null) {
             player.kickPlayer(denied);
             return false;
@@ -1278,7 +1301,16 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             logger.error("Could not disconnect the configuration connection for {}; deferring rejection to join",
                     playerName, failure);
-            denyLogin(playerName, reason);
+            try {
+                Object address = connection.getClass().getMethod("getClientAddress").invoke(connection);
+                if (address instanceof InetSocketAddress) {
+                    pendingKicks.put((InetSocketAddress) address, reason);
+                    return;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Never transfer this denial to another connection with the same name.
+            }
+            logger.error("Cannot associate deferred rejection for {} with a client socket", playerName);
         }
     }
 
@@ -1339,15 +1371,18 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * <p>Must be called for every login attempt, including ones without an attestation: clearing
      * on absence is what stops a stale entry from authorising a later cached profile.
      *
-     * @param playerName the logging-in player's name
+     * @param address Paper's client socket object, absent on older versions
      * @param profile    the Paper player profile from {@code AsyncPlayerPreLoginEvent}
      */
-    public void recordPreLoginAttestation(String playerName, Object profile) {
+    public void recordPreLoginAttestation(InetSocketAddress address, Object profile) {
+        if (address == null) {
+            return;
+        }
         UUID attested = readForwardedPremiumUuid(profile);
         if (attested == null) {
-            preLoginAttestations.remove(playerName);
+            preLoginAttestations.invalidate(address);
         } else {
-            preLoginAttestations.put(playerName, attested);
+            preLoginAttestations.put(address, attested);
         }
     }
 

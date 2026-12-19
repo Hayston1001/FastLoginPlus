@@ -11,6 +11,8 @@ import com.github.games647.fastlogin.core.message.ChannelMessage;
 import com.github.games647.fastlogin.core.message.DeletePremiumMessage;
 import com.github.games647.fastlogin.core.shared.PendingRelayStore;
 import com.github.games647.fastlogin.core.shared.ProxyForwardedUuid;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -56,7 +59,6 @@ import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
 import com.github.games647.fastlogin.core.hooks.bedrock.GeyserService;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.FloodgateState;
-import com.github.games647.fastlogin.core.shared.ForwardingAttributes;
 import com.github.games647.fastlogin.core.shared.JavaVersions;
 import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
@@ -83,9 +85,11 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     com.github.games647.fastlogin.protocol.IdentityClaim.MAX_AGE_MILLIS
                             + com.github.games647.fastlogin.protocol.IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
     private final LegacyAdmissions legacyAdmissions = new LegacyAdmissions();
-    /** Kick messages for logins refused during the configuration phase. */
-    private final java.util.concurrent.ConcurrentMap<String, String> pendingKicks =
-            new ConcurrentHashMap<>();
+    // Paper retains the socket object through join. Spigot consumes its name within PlayerLoginEvent.
+    private final Cache<InetSocketAddress, String> pendingKicks = CacheBuilder.newBuilder()
+            .weakKeys().maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
+    private final Cache<String, String> pendingKicksByName = CacheBuilder.newBuilder()
+            .maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final Map<UUID, FloodgateState> playerFloodgateState = new ConcurrentHashMap<>();
 
     /**
@@ -93,7 +97,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * With premiumUuid disabled, Paper can reuse a premium profile for an offline player
      * with the same name and UUID. Legacy forwarding uses its connection snapshot instead.
      */
-    private final ConcurrentMap<String, UUID> preLoginAttestations = new ConcurrentHashMap<>();
+    // Weak keys compare socket objects by identity, including when a reconnect reuses a port.
+    private final Cache<InetSocketAddress, UUID> preLoginAttestations = CacheBuilder.newBuilder()
+            .weakKeys().maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
     private final ProxyBedrockPreLogin proxyBedrockPreLogin = new ProxyBedrockPreLogin(this);
 
     public ProxyBedrockPreLogin getProxyBedrockPreLogin() {
@@ -601,6 +607,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         loginSession.clear();
         premiumPlayers.clear();
         playerFloodgateState.clear();
+        pendingKicks.invalidateAll();
+        pendingKicksByName.invalidateAll();
+        preLoginAttestations.invalidateAll();
 
         // stop scheduling before closing shared resources
         scheduler.shutdown();
@@ -902,8 +911,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             connectionUuid = (UUID) profile.getClass().getMethod("getId").invoke(profile);
             address = (java.net.InetSocketAddress) connection.getClass()
                 .getMethod("getClientAddress").invoke(connection);
-            forwardedPremiumUuid = readForwardedPremiumUuid(profile);
-            UUID preLoginAttestation = preLoginAttestations.remove(playerName);
+            forwardedPremiumUuid = ConnectionLoginSupport.readForwardedPremiumUuid(profile);
+            UUID preLoginAttestation = address == null ? null : preLoginAttestations.asMap().remove(address);
             if (bungeeManager.isSignedForwarding()) {
                 identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
             } else {
@@ -1046,7 +1055,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             // The proxy left the offline UUID in place (premiumUuid: false), so no record can be
             // stamped here. A verified premium player with a password account still needs the
             // explanation, and the proxy sends no login action message in that case.
-            queuePasswordNoticeForUnrewritableUuid(playerName, declaration);
+            ConnectionLoginSupport.queuePasswordNoticeForUnrewritableUuid(this, playerName, declaration);
             return false;
         }
         if (!trustsPremiumAttestation(playerName, declaration, true)) {
@@ -1215,41 +1224,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     }
 
     /**
-     * Reads the proxy-attested Mojang UUID off the forwarded GameProfile.
-     *
-     * <p>Read reflectively: this module compiles against spigot-api, while the
-     * profile and its properties are Paper types. Returns null unless the property is present
-     * and holds a version-4 UUID — a malformed or non-v4 value is treated as "not attested",
-     * falling back to the Mojang-lookup path, exactly as if the property were absent.</p>
-     *
-     * <p>Both proxies write {@link ForwardingAttributes#PREMIUM_UUID_LEGACY}: Paper rebuilds a
-     * legacy-forwarded profile through a {@code \w{0,16}} name filter, and the underscore spelling
-     * is also read verbatim on modern forwarding. The hyphenated
-     * {@link ForwardingAttributes#PREMIUM_UUID} is still accepted for older proxies.</p>
-     *
-     * @param profile the Paper player profile from the configure event
-     * @return the attested premium UUID, or null if the proxy attested nothing
-     */
-    private UUID readForwardedPremiumUuid(Object profile) {
-        try {
-            Object props = profile.getClass().getMethod("getProperties").invoke(profile);
-            for (Object property : (java.util.Collection<?>) props) {
-                String name = (String) property.getClass().getMethod("getName").invoke(property);
-                if (!ForwardingAttributes.isPremiumUuidProperty(name)) {
-                    continue;
-                }
-                String value = (String) property.getClass().getMethod("getValue").invoke(property);
-                UUID uuid = UUID.fromString(value);
-                // a real Mojang UUID is version 4; anything else is not an attestation
-                return uuid.version() == 4 ? uuid : null;
-            }
-        } catch (Exception ignored) {
-            // reflective read failed — treat as absent and fall back
-        }
-        return null;
-    }
-
-    /**
      * Reads the proxy's identity facts from the forwarded profile (the early
      * channel). Trust depends on the chain: signature-protected forwarding
      * (Velocity modern forwarding) proves the declaration already, while legacy
@@ -1354,7 +1328,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         if (claim == null) {
             return false;
         }
-        UUID attested = readForwardedPremiumUuid(profile);
+        UUID attested = ConnectionLoginSupport.readForwardedPremiumUuid(profile);
         if (attested != null && !attested.equals(claim.getVerifiedMojangUuid())) {
             logger.warn("Refusing conflicting premium attestation for {}", playerName);
             return true;
@@ -1570,21 +1544,33 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @param message    the localized reason
      */
     void denyLogin(String playerName, String message) {
-        pendingKicks.put(playerName, message);
-        Player online = Bukkit.getPlayerExact(playerName);
-        if (online != null) {
-            online.kickPlayer(message);
-        }
+        pendingKicksByName.put(playerName.toLowerCase(java.util.Locale.ROOT), message);
     }
 
     /**
-     * Takes the pending kick message for a joining player, if any.
+     * Takes a name-keyed pending kick message for a platform login event.
      *
      * @param playerName the joining player's name
      * @return the kick message, or null when this player may stay
      */
     public String takePendingKick(String playerName) {
-        return pendingKicks.remove(playerName);
+        return pendingKicksByName.asMap().remove(playerName.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * Drops per-connection login state when the connection ends.
+     *
+     * @param address the client socket address, or null
+     * @param playerName the disconnecting player's name
+     */
+    public void clearConnectionLoginState(InetSocketAddress address, String playerName) {
+        if (address != null) {
+            pendingKicks.invalidate(address);
+            preLoginAttestations.invalidate(address);
+        }
+        if (playerName != null) {
+            pendingKicksByName.invalidate(playerName.toLowerCase(java.util.Locale.ROOT));
+        }
     }
 
     private final com.google.common.cache.Cache<java.net.InetSocketAddress, String> passwordNotices =
@@ -1596,66 +1582,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             com.google.common.cache.CacheBuilder.newBuilder().maximumSize(10000)
                     .expireAfterWrite(2, java.util.concurrent.TimeUnit.MINUTES).build();
 
-    /**
-     * Queues the password explanation for a verified premium connection whose UUID stays offline.
-     *
-     * <p>Only the notice is produced: no record is created, updated or stamped, because the
-     * connection does not carry the verified Mojang UUID. The declaration must already have passed
-     * the caller's trust check ({@code trustsPremiumAttestation}); this method adds no
-     * authentication of its own and grants nothing.</p>
-     *
-     * <p>The account read and the decision table are evaluated here as well as in
-     * {@code allowsIdentityLogin}. Keep both in step when {@code LoginMethodDecider} changes.</p>
-     *
-     * @param playerName the connecting player name
-     * @param declaration an already trusted proxy declaration, or null when none was declared
-     */
-    private void queuePasswordNoticeForUnrewritableUuid(String playerName,
-            com.github.games647.fastlogin.protocol.IdentityClaim declaration) {
-        if (declaration == null) {
-            return;
-        }
-        com.github.games647.fastlogin.protocol.IdentityClaim.Facts facts = declaration.getFacts();
-        if (facts == null) {
-            return;
-        }
-        com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState account;
-        try {
-            com.github.games647.fastlogin.core.hooks.AuthPlugin<Player> authPlugin = core.getAuthPluginHook();
-            account = authPlugin == null
-                    ? com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState.NONE
-                    : authPlugin.inspectAccount(playerName);
-        } catch (Exception readError) {
-            // an unreadable account never earns the explanation, and never unlocks anything
-            return;
-        }
-        if (account != com.github.games647.fastlogin.core.shared.LoginMethodDecider
-                .AccountState.PASSWORD_ACCOUNT) {
-            return;
-        }
-        boolean autoLogin = com.github.games647.fastlogin.core.shared.LoginMethodDecider
-                .resolvePolicyValue(facts.policyDeclared(), facts.autoLogin(),
-                        () -> getConfig().getBoolean("autoLogin"));
-        boolean autoRegisterUnknown = com.github.games647.fastlogin.core.shared.LoginMethodDecider
-                .resolvePolicyValue(facts.policyDeclared(), facts.autoRegisterUnknown(),
-                        () -> getConfig().getBoolean("auto-register-unknown"));
-        com.github.games647.fastlogin.core.shared.LoginMethodDecider.Outcome outcome =
-                com.github.games647.fastlogin.core.shared.LoginMethodDecider.decide(
-                        true, account, facts.consent(), autoLogin, autoRegisterUnknown);
-        if (outcome == com.github.games647.fastlogin.core.shared.LoginMethodDecider.Outcome.AUTO_LOGIN
-                || outcome == com.github.games647.fastlogin.core.shared.LoginMethodDecider
-                        .Outcome.AUTO_REGISTER_LOGIN) {
-            return;
-        }
-        queuePasswordNotice(null, playerName, "premium-password-login");
-        debugLog("Queued premium-password-login for {} on an unrewritable UUID", playerName);
-    }
-
     void clearPasswordNotice(java.net.InetSocketAddress address, String playerName) {
-        if (address != null) {
-            passwordNotices.invalidate(address);
-        }
-        passwordNoticesByName.invalidate(playerName.toLowerCase(java.util.Locale.ROOT));
+        ConnectionLoginSupport.clearPasswordNotice(passwordNotices, passwordNoticesByName, address, playerName);
     }
 
     /**
@@ -1668,18 +1596,12 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @param key the message key to deliver
      */
     void queuePasswordNotice(java.net.InetSocketAddress address, String playerName, String key) {
-        if (address != null) {
-            passwordNotices.put(address, key);
-        } else {
-            passwordNoticesByName.put(playerName.toLowerCase(java.util.Locale.ROOT), key);
-        }
+        ConnectionLoginSupport.queuePasswordNotice(passwordNotices, passwordNoticesByName,
+                address, playerName, key);
     }
 
     private String takePasswordNotice(org.bukkit.entity.Player player) {
-        java.net.InetSocketAddress address = player.getAddress();
-        String notice = address == null ? null : passwordNotices.asMap().remove(address);
-        return notice != null ? notice
-                : passwordNoticesByName.asMap().remove(player.getName().toLowerCase(java.util.Locale.ROOT));
+        return ConnectionLoginSupport.takePasswordNotice(passwordNotices, passwordNoticesByName, player);
     }
 
     /**
@@ -1715,7 +1637,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * @return whether the player may continue to the auth flow
      */
     public boolean deliverPendingLogin(Player player) {
-        String denied = takePendingKick(player.getName());
+        InetSocketAddress address = player.getAddress();
+        String denied = address == null ? null : pendingKicks.asMap().remove(address);
         if (denied != null) {
             player.kickPlayer(denied);
             return false;
@@ -1731,18 +1654,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     }
 
     void disconnectConfiguration(String playerName, Object connection, String reason) {
-        try {
-            Class<?> component = Class.forName("net.kyori.adventure.text.Component");
-            Class<?> serializer = Class.forName("net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer");
-            Object legacy = serializer.getMethod("legacySection").invoke(null);
-            Object message = serializer.getMethod("deserialize", String.class).invoke(legacy, reason);
-            Class.forName("io.papermc.paper.connection.PlayerConnection")
-                    .getMethod("disconnect", component).invoke(connection, message);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            logger.error("Could not disconnect the configuration connection for {}; deferring rejection to join",
-                    playerName, failure);
-            denyLogin(playerName, reason);
-        }
+        ConnectionLoginSupport.disconnectConfiguration(logger, pendingKicks, playerName, connection, reason);
     }
 
     /**
@@ -1802,15 +1714,18 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * <p>Must be called for every login attempt, including ones without an attestation: clearing
      * on absence is what stops a stale entry from authorising a later cached profile.
      *
-     * @param playerName the logging-in player's name
+     * @param address Paper's client socket object, absent on older versions
      * @param profile    the Paper player profile from {@code AsyncPlayerPreLoginEvent}
      */
-    public void recordPreLoginAttestation(String playerName, Object profile) {
-        UUID attested = readForwardedPremiumUuid(profile);
+    public void recordPreLoginAttestation(InetSocketAddress address, Object profile) {
+        if (address == null) {
+            return;
+        }
+        UUID attested = ConnectionLoginSupport.readForwardedPremiumUuid(profile);
         if (attested == null) {
-            preLoginAttestations.remove(playerName);
+            preLoginAttestations.invalidate(address);
         } else {
-            preLoginAttestations.put(playerName, attested);
+            preLoginAttestations.put(address, attested);
         }
     }
 

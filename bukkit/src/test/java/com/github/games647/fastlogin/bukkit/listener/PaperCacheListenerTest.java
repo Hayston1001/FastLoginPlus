@@ -56,7 +56,7 @@ class PaperCacheListenerTest {
         listener.onAsyncPlayerPreLogin(event);
 
         verify(event).disallow(Result.KICK_OTHER, "Server is still starting");
-        verify(plugin).recordPreLoginAttestation(NAME, profile);
+        verify(plugin).recordPreLoginAttestation(null, profile);
         verify(plugin, never()).isUntrustedPremiumConnection(any(), anyString(), any());
         verify(plugin, never()).getBungeeManager();
         verify(plugin, never()).getConfig();

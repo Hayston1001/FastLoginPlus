@@ -67,7 +67,7 @@ class UnverifiedDeclarationTest {
         set("logger", mock(Logger.class));
         set("bungeeManager", manager);
         set("proxyBedrockPreLogin", new ProxyBedrockPreLogin(plugin));
-        set("preLoginAttestations", new ConcurrentHashMap<String, UUID>());
+        set("preLoginAttestations", com.google.common.cache.CacheBuilder.newBuilder().weakKeys().build());
         set("legacyAdmissions", new LegacyAdmissions());
         set("crackedOverrides", new ConcurrentHashMap<String, Long>());
         doReturn(plugin).when(core).getPlugin();
@@ -95,6 +95,22 @@ class UnverifiedDeclarationTest {
         plugin.markCrackedOverride("TeStUser");
         assertTrue(plugin.hasCrackedOverride("TESTUSER"));
         assertFalse(plugin.hasCrackedOverride("OtherUser"));
+    }
+
+    @Test
+    void preLoginAttestationIsScopedToItsConnectionAddress() throws Exception {
+        when(integrator.isAuthMePremiumEnabled()).thenReturn(true);
+        when(plugin.getConfig().getBoolean("autoLogin")).thenReturn(true);
+        UUID premium = UUID.randomUUID();
+        Profile attested = new Profile(uuid, null, premium);
+        Profile otherConnection = new Profile(uuid, null, null);
+        InetSocketAddress otherAddress = new InetSocketAddress("127.0.0.1", 54321);
+        plugin.recordPreLoginAttestation(address, attested);
+        plugin.recordPreLoginAttestation(otherAddress, otherConnection);
+        Method configure = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
+        configure.setAccessible(true);
+        configure.invoke(plugin, new ConfigureEvent(new ConfigureConnection(attested)));
+        verify(integrator).markPlayerAsPremium("TestUser", premium);
     }
 
     private IdentityClaim.Facts facts() {
@@ -193,7 +209,8 @@ class UnverifiedDeclarationTest {
         IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED,
                 "TestUser", uuid, mojang, facts(), proxy, System.currentTimeMillis(), UUID.randomUUID());
         ConfigureConnection connection = new ConfigureConnection(new Profile(uuid, claim.encode(), mojang));
-        plugin.recordPreLoginAttestation("TestUser", connection.getProfile());
+        plugin.recordPreLoginAttestation(address, connection.getProfile());
+        plugin.recordPreLoginAttestation(new InetSocketAddress("127.0.0.1", 12345), new Object());
         when(integrator.releaseUnusablePlaceholder("TestUser", mojang)).thenReturn(
                 com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator.ReleaseOutcome.RELEASED);
         Method configure = FastLoginBukkit.class.getDeclaredMethod("onPlayerConfigure", Object.class);
@@ -558,7 +575,7 @@ class UnverifiedDeclarationTest {
         com.github.games647.craftapi.model.Profile result = mock(com.github.games647.craftapi.model.Profile.class);
         when(result.getId()).thenReturn(resolved);
         when(resolver.findProfile("TestUser")).thenReturn(java.util.Optional.of(result));
-        plugin.recordPreLoginAttestation("TestUser", profile);
+        plugin.recordPreLoginAttestation(address, profile);
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
         doAnswer(invocation -> { ((Runnable) invocation.getArgument(1)).run(); return null; })
                 .when(scheduler).runTaskAsynchronously(eq(plugin), any(Runnable.class));

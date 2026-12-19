@@ -13,29 +13,26 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import io.papermc.paper.connection.PlayerConnection;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -97,7 +94,8 @@ class LoginDeliveryTest {
         AuthPlugin hook = mock(AuthPlugin.class);
         set(plugin, "core", core);
         set(plugin, "logger", mock(Logger.class));
-        set(plugin, "pendingKicks", new ConcurrentHashMap<String, String>());
+        set(plugin, "pendingKicks", CacheBuilder.newBuilder().build());
+        set(plugin, "pendingKicksByName", CacheBuilder.newBuilder().build());
         Cache<InetSocketAddress, String> notices = CacheBuilder.newBuilder().build();
         set(plugin, "passwordNotices", notices);
         set(plugin, "passwordNoticesByName", CacheBuilder.newBuilder().build());
@@ -146,26 +144,45 @@ class LoginDeliveryTest {
     void incompatibleConfigureConnectionQueuesRejectionAndKicksAtJoin() throws Exception {
         FastLoginBukkit plugin = mock(FastLoginBukkit.class, CALLS_REAL_METHODS);
         Logger logger = mock(Logger.class);
-        ConcurrentHashMap<String, String> kicks = new ConcurrentHashMap<>();
+        FastLoginCore core = mock(FastLoginCore.class);
         set(plugin, "logger", logger);
-        set(plugin, "pendingKicks", kicks);
+        set(plugin, "core", core);
+        set(plugin, "pendingKicks", CacheBuilder.newBuilder().weakKeys().build());
+        set(plugin, "pendingKicksByName", CacheBuilder.newBuilder().build());
+        set(plugin, "passwordNotices", CacheBuilder.newBuilder().build());
+        set(plugin, "passwordNoticesByName", CacheBuilder.newBuilder().build());
         String reason = "\u00a74ownership-conflict";
+        InetSocketAddress address = new InetSocketAddress("127.0.0.1", 12345);
+        ClientAddressOnly connection = mock(ClientAddressOnly.class);
+        when(connection.getClientAddress()).thenReturn(address);
         Method disconnect = FastLoginBukkit.class.getDeclaredMethod("disconnectConfiguration", String.class,
                 Object.class, String.class);
         disconnect.setAccessible(true);
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            disconnect.invoke(plugin, "TestUser", new Object(), reason);
-            bukkit.verify(() -> Bukkit.getPlayerExact("TestUser"));
-        }
-        assertEquals(reason, kicks.get("TestUser"));
+        disconnect.invoke(plugin, "TestUser", connection, reason);
         ArgumentCaptor<Throwable> failure = ArgumentCaptor.forClass(Throwable.class);
-        verify(logger).error(eq("Could not disconnect the configuration connection for {}; deferring rejection to join"),
+        verify(logger).error(
+                eq("Could not disconnect the configuration connection for {}; deferring rejection to join"),
                 eq("TestUser"), failure.capture());
         assertTrue(failure.getValue() instanceof IllegalArgumentException);
         Player player = mock(Player.class);
         when(player.getName()).thenReturn("TestUser");
+        when(player.getAddress()).thenReturn(address);
         assertFalse(plugin.deliverPendingLogin(player));
         verify(player).kickPlayer(reason);
+        assertNull(plugin.takePendingKick("TestUser"));
+        Player next = mock(Player.class);
+        when(next.getName()).thenReturn("TestUser");
+        when(next.getAddress()).thenReturn(new InetSocketAddress("127.0.0.1", 12346));
+        assertTrue(plugin.deliverPendingLogin(next));
+        verify(next, never()).kickPlayer(anyString());
+    }
+
+    @Test
+    void nameKeyedKickIsConsumedOnceCaseInsensitively() throws Exception {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, CALLS_REAL_METHODS);
+        set(plugin, "pendingKicksByName", CacheBuilder.newBuilder().build());
+        plugin.denyLogin("TestUser", "reason");
+        assertEquals("reason", plugin.takePendingKick("testuser"));
         assertNull(plugin.takePendingKick("TestUser"));
     }
 
@@ -195,7 +212,8 @@ class LoginDeliveryTest {
         FastLoginCore core = mock(FastLoginCore.class);
         set(plugin, "core", core);
         set(plugin, "logger", mock(Logger.class));
-        set(plugin, "pendingKicks", new ConcurrentHashMap<String, String>());
+        set(plugin, "pendingKicks", CacheBuilder.newBuilder().build());
+        set(plugin, "pendingKicksByName", CacheBuilder.newBuilder().build());
         set(plugin, "passwordNotices", CacheBuilder.newBuilder().build());
         Cache<String, String> byName = CacheBuilder.newBuilder().build();
         set(plugin, "passwordNoticesByName", byName);
@@ -209,6 +227,10 @@ class LoginDeliveryTest {
         assertNull(byName.getIfPresent("testuser"));
         assertTrue(plugin.deliverPendingLogin(player));
         verify(core, times(1)).sendLocaleMessage("premium-password-login", player);
+    }
+
+    public interface ClientAddressOnly {
+        InetSocketAddress getClientAddress();
     }
 
     private static void set(Object target, String name, Object value) throws Exception {

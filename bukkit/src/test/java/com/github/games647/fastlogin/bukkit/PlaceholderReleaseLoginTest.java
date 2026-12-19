@@ -128,7 +128,11 @@ class PlaceholderReleaseLoginTest {
         InOrder order = inOrder(integrator, plugin);
         order.verify(integrator).closePreJoinRegisterDialog(connectionUuid, target);
         order.verify(integrator).closePreJoinLoginDialog(connectionUuid, target);
-        order.verify(plugin).denyLogin("TestUser", "ownership-conflict");
+        if (incompatible) {
+            verify(plugin, never()).denyLogin(anyString(), any());
+        } else {
+            order.verify(plugin).denyLogin("TestUser", "ownership-conflict");
+        }
     }
 
     @Test
