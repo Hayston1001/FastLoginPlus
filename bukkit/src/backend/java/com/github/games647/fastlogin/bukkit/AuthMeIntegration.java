@@ -105,11 +105,12 @@ final class AuthMeIntegration {
             }
             UUID uuid = session.getUuid();
             accounts.unregisterPremiumPacketListener();
+            if (!accounts.markPlayerAsPremium(name, uuid)) {
+                return false;
+            }
             accounts.injectPendingPremium(name, uuid);
             accounts.injectVerifiedUuid(name, uuid);
-            if (accounts.markPlayerAsPremium(name, uuid)) {
-                session.setRegistered(true);
-            }
+            session.setRegistered(true);
             return true;
         }
 
@@ -135,9 +136,8 @@ final class AuthMeIntegration {
     }
 
     void prepareConfigure(String name, UUID premiumUuid, UUID connectionUuid, Object connection) {
-        if (accounts.isAuthMePremiumEnabled()) {
+        if (accounts.isAuthMePremiumEnabled() && accounts.markPlayerAsPremium(name, premiumUuid)) {
             accounts.injectVerifiedUuid(name, premiumUuid);
-            accounts.markPlayerAsPremium(name, premiumUuid);
             closeDialogs(connectionUuid, connection);
         }
     }
@@ -147,7 +147,9 @@ final class AuthMeIntegration {
             return false;
         }
         UUID uuid = AuthMePremiumIntegrator.resolvePremiumUuid(verifiedUuid, player.getUniqueId());
-        return uuid != null && accounts.markPlayerAsPremium(player.getName(), uuid);
+        // ForceLoginTask only needs a second login when this call created the account.
+        return uuid != null && accounts.stampPremium(player.getName(), uuid)
+                == AuthMePremiumIntegrator.StampResult.CREATED;
     }
 
     void handlePasswordPolicy(String name, UUID owner, UUID connectionUuid, Object connection,

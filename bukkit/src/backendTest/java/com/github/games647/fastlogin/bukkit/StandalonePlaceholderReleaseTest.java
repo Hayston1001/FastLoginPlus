@@ -10,6 +10,7 @@ import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -114,12 +116,41 @@ class StandalonePlaceholderReleaseTest {
         when(config.getBoolean("autoLogin")).thenReturn(true);
         when(config.getBoolean("auto-register-unknown")).thenReturn(true);
         when(hook.getPremiumOwner(NAME)).thenReturn(owner);
-        when(integrator.markPlayerAsPremium(NAME, owner)).thenReturn(false);
+        when(integrator.markPlayerAsPremium(NAME, owner)).thenReturn(true);
         assertTrue(integration.prepareStandalone(NAME, session()));
         verify(integrator).unregisterPremiumPacketListener();
         verify(integrator).injectPendingPremium(NAME, owner);
         verify(integrator).injectVerifiedUuid(NAME, owner);
         verify(integrator).markPlayerAsPremium(NAME, owner);
         verify(integrator, never()).releaseUnusablePlaceholder(anyString(), any());
+    }
+
+    @Test
+    void failedStampLeavesVerificationCachesAndDialogsAlone() throws Exception {
+        when(config.getBoolean("autoLogin")).thenReturn(true);
+        when(hook.getPremiumOwner(NAME)).thenReturn(owner);
+        assertFalse(integration.prepareStandalone(NAME, session()));
+        Object connection = new Object();
+        integration.prepareConfigure(NAME, owner, owner, connection);
+        verify(integrator, never()).injectPendingPremium(anyString(), any());
+        verify(integrator, never()).injectVerifiedUuid(anyString(), any());
+        verify(integrator, never()).closePreJoinLoginDialog(any(), any());
+        verify(integrator, never()).closePreJoinRegisterDialog(any(), any());
+
+        when(integrator.markPlayerAsPremium(NAME, owner)).thenReturn(true);
+        integration.prepareConfigure(NAME, owner, owner, connection);
+        verify(integrator).injectVerifiedUuid(NAME, owner);
+        verify(integrator).closePreJoinLoginDialog(owner, connection);
+        verify(integrator).closePreJoinRegisterDialog(owner, connection);
+    }
+
+    @Test
+    void onlyCreationRequiresAnotherLogin() {
+        Player player = mock(Player.class);
+        when(player.getName()).thenReturn(NAME);
+        when(integrator.stampPremium(NAME, owner)).thenReturn(
+                AuthMePremiumIntegrator.StampResult.UPDATED, AuthMePremiumIntegrator.StampResult.CREATED);
+        assertFalse(integration.markAfterLogin(player, owner));
+        assertTrue(integration.markAfterLogin(player, owner));
     }
 }
