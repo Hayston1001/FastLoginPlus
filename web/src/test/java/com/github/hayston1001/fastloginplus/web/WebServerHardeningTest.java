@@ -328,6 +328,16 @@ class WebServerHardeningTest {
 
     // ---- JSON nesting depth ----------------------------------------------
 
+    @Test
+    void deeplyNestedJsonBodyIsRejectedWith400() throws Exception {
+        String depth = "{\"a\":".repeat(200) + "1" + "}".repeat(200);
+
+        HttpResponse<String> response = request("POST", "/api/antibot/ban", depth);
+
+        assertEquals(400, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"reason\":\"invalid\""), response.body());
+    }
+
     // ---- per-IP rate-limit table hard cap --------------------------------
 
     // ---- storage outage surfaces as 503 -----------------------------------

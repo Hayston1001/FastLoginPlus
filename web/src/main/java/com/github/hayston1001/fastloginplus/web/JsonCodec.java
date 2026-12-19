@@ -6,14 +6,16 @@
 package com.github.hayston1001.fastloginplus.web;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonSyntaxException;
 import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
@@ -28,6 +30,10 @@ import com.google.gson.stream.JsonWriter;
  * fields stay explicit, matching the earlier Jackson output.</p>
  */
 final class JsonCodec {
+
+    // Deeply nested request bodies must not exhaust a worker stack. The panel
+    // API only uses flat objects; keep a generous margin for normal requests.
+    static final int MAX_DEPTH = 32;
 
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(Instant.class, new InstantAdapter())
@@ -51,20 +57,91 @@ final class JsonCodec {
     /**
      * Read a JSON object body into a map.
      *
+     * <p>Parsing uses a streaming JsonReader with an explicit depth limit, so
+     * a crafted body cannot overflow the worker stack through the reflective
+     * Gson map adapter.</p>
+     *
      * @param json the raw request body
      * @return the decoded object
-     * @throws IOException when the body is empty or not a JSON object
+     * @throws IOException when the body is empty, too deeply nested or not a
+     *         single JSON object
      */
     static Map<String, Object> readObject(String json) throws IOException {
-        try {
-            Map<String, Object> value = GSON.fromJson(json,
-                    new TypeToken<Map<String, Object>>() { }.getType());
-            if (value == null) {
+        if (json == null) {
+            throw new IOException("Empty JSON body");
+        }
+        try (JsonReader reader = new JsonReader(new StringReader(json))) {
+            JsonToken first = reader.peek();
+            if (first == JsonToken.END_DOCUMENT) {
                 throw new IOException("Empty JSON body");
             }
+            if (first == JsonToken.NULL) {
+                reader.nextNull();
+                if (reader.peek() != JsonToken.END_DOCUMENT) {
+                    throw new IOException("Malformed JSON body");
+                }
+                throw new IOException("Empty JSON body");
+            }
+            if (first != JsonToken.BEGIN_OBJECT) {
+                throw new IOException("Malformed JSON body");
+            }
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> value = (Map<String, Object>) readValue(reader, 1);
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IOException("Malformed JSON body");
+            }
             return value;
-        } catch (JsonSyntaxException e) {
-            throw new IOException("Malformed JSON body", e);
+        }
+    }
+
+    private static Object readValue(JsonReader reader, int depth) throws IOException {
+        JsonToken token = reader.peek();
+        switch (token) {
+            case BEGIN_OBJECT:
+                checkDepth(depth);
+                return readObjectValue(reader, depth);
+            case BEGIN_ARRAY:
+                checkDepth(depth);
+                return readArrayValue(reader, depth);
+            case STRING:
+                return reader.nextString();
+            case NUMBER:
+                return reader.nextDouble();
+            case BOOLEAN:
+                return reader.nextBoolean();
+            case NULL:
+                reader.nextNull();
+                return null;
+            default:
+                throw new IOException("Malformed JSON body");
+        }
+    }
+
+    private static Map<String, Object> readObjectValue(JsonReader reader, int depth) throws IOException {
+        reader.beginObject();
+        Map<String, Object> map = new LinkedHashMap<>();
+        while (reader.hasNext()) {
+            String name = reader.nextName();
+            map.put(name, readValue(reader, depth + 1));
+        }
+        reader.endObject();
+        return map;
+    }
+
+    private static List<Object> readArrayValue(JsonReader reader, int depth) throws IOException {
+        reader.beginArray();
+        List<Object> list = new ArrayList<>();
+        while (reader.hasNext()) {
+            list.add(readValue(reader, depth + 1));
+        }
+        reader.endArray();
+        return list;
+    }
+
+    private static void checkDepth(int depth) throws IOException {
+        if (depth > MAX_DEPTH) {
+            throw new IOException("JSON nesting too deep");
         }
     }
 
