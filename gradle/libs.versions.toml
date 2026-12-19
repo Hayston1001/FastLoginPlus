@@ -1,3 +1,6 @@
+# Mutable SNAPSHOT coordinates are pinned to reviewed SHA-256 builds in
+# gradle/snapshot-dependencies.txt (verifyDependencyIntegrity). Keep them on their
+# deliberate compatibility baselines instead of bumping without a build/test pass.
 [versions]
 floodgate = "2.2.5-SNAPSHOT"
 geyser = "2.10.1-SNAPSHOT"

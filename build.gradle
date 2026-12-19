@@ -294,6 +294,8 @@ subprojects {
         return
     }
 
+    apply from: rootProject.file('gradle/dependency-integrity.gradle')
+
     // Inspect every class in a dependency that can enter a platform jar.
     // Module descriptors are exempt because their version does not set the floor.
     def checkRuntimeBytecode = tasks.register('checkRuntimeBytecode') {

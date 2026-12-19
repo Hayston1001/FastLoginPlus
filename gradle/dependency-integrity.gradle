@@ -1,0 +1,78 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+
+// The compile-only server APIs below only publish mutable SNAPSHOT coordinates, so
+// Gradle's default cache refresh can silently pick up a new upstream build. Pin every
+// resolved SNAPSHOT artifact to the reviewed SHA-256 in snapshot-dependencies.txt and
+// reject unknown SNAPSHOT modules before compilation or packaging uses them.
+
+def snapshotManifest = rootProject.file('gradle/snapshot-dependencies.txt')
+def projectLabel = project.path
+def projectConfigurations = configurations
+
+def verifyDependencyIntegrity = tasks.register('verifyDependencyIntegrity') {
+    group = 'verification'
+    description = 'Verify that mutable SNAPSHOT dependencies match the pinned SHA-256 checksums.'
+
+    doLast {
+        def expected = [:]
+        snapshotManifest.readLines('UTF-8').each { rawLine ->
+            def line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith('#')) {
+                return
+            }
+            def parts = line.split(/\s+/)
+            if (parts.length < 2) {
+                throw new GradleException("Invalid snapshot dependency entry: ${rawLine}")
+            }
+            expected[parts[0]] = parts[1].toLowerCase(java.util.Locale.ROOT)
+        }
+
+        def checked = ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath', 'testRuntimeClasspath']
+            .collect { projectConfigurations.findByName(it) }
+            .findAll { it != null }
+        def verified = new HashSet()
+        checked.each { configuration ->
+            configuration.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                def identifier = artifact.getId().getComponentIdentifier()
+                if (!(identifier instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)) {
+                    return
+                }
+                if (!identifier.version.endsWith('-SNAPSHOT')) {
+                    return
+                }
+                def key = "${identifier.group}:${identifier.module}:${identifier.version}".toString()
+                def file = artifact.file
+                if (!verified.add(key + '|' + file.absolutePath)) {
+                    return
+                }
+                def expectedSha = expected[key]
+                if (expectedSha == null) {
+                    throw new GradleException("${projectLabel}: unpinned SNAPSHOT dependency ${key} " +
+                        "(${file.name}); add its SHA-256 to gradle/snapshot-dependencies.txt")
+                }
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                file.withInputStream { input ->
+                    byte[] buffer = new byte[8192]
+                    int read
+                    while ((read = input.read(buffer)) != -1) {
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                def actualSha = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+                if (actualSha != expectedSha) {
+                    throw new GradleException("${projectLabel}: SNAPSHOT dependency ${key} does not match " +
+                        "its pinned checksum (expected ${expectedSha}, got ${actualSha}); review the upstream " +
+                        'change and update gradle/snapshot-dependencies.txt')
+                }
+            }
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { dependsOn verifyDependencyIntegrity }
+tasks.named('check') { dependsOn verifyDependencyIntegrity }
+tasks.named('assemble') { dependsOn verifyDependencyIntegrity }

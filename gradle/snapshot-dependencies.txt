@@ -1,0 +1,13 @@
+# Exact SHA-256 pins for dependencies that only publish mutable SNAPSHOT coordinates.
+# Format: group:module:version <sha256> [resolved snapshot build]
+# When upstream rebuilds one of these snapshots, review the API/diff and update both
+# libs.versions.toml (if the version changes) and the checksum below.
+org.geysermc.floodgate:api:2.2.5-SNAPSHOT fdfa0f55939438e6ba033fac58db7e4c0391a41adacbfe0dbcab904c06fe2e40 api-2.2.5-20261216.150820-23
+org.geysermc.geyser:core:2.10.1-SNAPSHOT e1e062484c1541092887e42127ebde6e63ae3d7aac3c7aa053e0575168e2c47d core-2.10.1-20260710.070001-22
+org.geysermc.geyser:api:2.10.1-SNAPSHOT f7d6588c2de65d815b85424aba59b4c403cf7369dc841a873b568ebee99dc4f9 api-2.10.1-20260710.070001-23
+org.geysermc.geyser:common:2.10.1-SNAPSHOT 2f5df8140988f889d30b278681c64c0885a2d2215a0ece46bbbc2fbe0d941932 common-2.10.1-20260710.070001-22
+org.geysermc.event:events:1.1-SNAPSHOT 2d3530f40e64a7590e6f3129eb1edd2b4169793d397265c15d9709a248e60231 events-1.1-20230815.153219-4
+io.papermc.paper:paper-api:1.20.6-R0.1-SNAPSHOT 1e2c006933df7f688133140f05dec5ae7d28e64d761d9aadcf92d616b849bda2 paper-api-1.20.6-R0.1-20241030.191541-127
+dev.folia:folia-api:1.21.4-R0.1-SNAPSHOT db062c45a5a251c601c0fbe94e0178daced95ebbd061f1f1978ccc173ef98b76 folia-api-1.21.4-R0.1-20250613.215508-3
+com.velocitypowered:velocity-api:3.3.0-SNAPSHOT e692dc8ecf446e5dc1a4df43cd7d6c6fe632b9962d7fece23e37bf66a42e498a velocity-api-3.3.0-20240916.013244-136
+com.velocitypowered:velocity-brigadier:1.0.0-SNAPSHOT 2d6646ed46d8052fc9f0d504309a0294d08a7c75d534fd84f11db0850cefdcb2 velocity-brigadier-1.0.0-20210613.082804-10
