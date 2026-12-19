@@ -99,6 +99,9 @@ jobs:
   modrinth:
     name: Modrinth (${{ matrix.platform }})
     needs: release
+    # Require reviewers and restrict deployments to release tags in GitHub settings.
+    # Store MODRINTH_RELEASE_TOKEN only here, separate from description sync.
+    environment: modrinth
     if: github.repository == 'Hayston1001/FastLoginPlus' && vars.MODRINTH_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -120,7 +123,7 @@ jobs:
 
       - name: Publish platform to Modrinth
         env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_RELEASE_TOKEN }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           python3 - <<'PY'
@@ -277,7 +280,7 @@ jobs:
           def main():
               token = os.environ.get("MODRINTH_TOKEN", "").strip()
               if not token:
-                  raise ValueError("Set the MODRINTH_TOKEN repository secret before enabling Modrinth publishing")
+                  raise ValueError("Set MODRINTH_RELEASE_TOKEN in the protected modrinth environment")
               config = json.loads((ROOT / ".github/modrinth.json").read_text(encoding="utf-8"))
               notes = (Path(os.environ["RUNNER_TEMP"]) / "release-notes.md").read_text(encoding="utf-8")
               jar, metadata, legacy = prepare_upload(
