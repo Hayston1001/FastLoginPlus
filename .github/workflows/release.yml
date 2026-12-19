@@ -19,7 +19,9 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract English changelog for this version
         run: |
@@ -68,7 +70,7 @@ jobs:
           PY
 
       - name: Set up JDKs
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           # Gradle must run on 25 for Fabric/Loom; the classic modules use the
@@ -84,7 +86,7 @@ jobs:
         run: bash ./gradlew release --parallel --no-daemon --console=plain
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: ${{ runner.temp }}/release-notes.md
           # GitHub prerelease status follows the tag; Modrinth channels are configured
@@ -105,7 +107,9 @@ jobs:
       matrix:
         platform: [Bukkit, Folia, Bungee, Velocity, "Fabric 26.2", "Fabric 26.3", "Fabric 26.4"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download the published GitHub release assets
         env:
