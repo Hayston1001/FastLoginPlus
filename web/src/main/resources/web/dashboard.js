@@ -6,6 +6,7 @@
 // Only the real token is accepted. Old demo sessions are cleaned once so a
 // stale demo marker can never keep the dashboard open.
 let token = readLocal('flp-token') || '';
+let rotatingToken = false;
 clearLegacySession();
 
 if (!token) {
@@ -113,7 +114,7 @@ function clearRing() {
 // drift apart. There is no second polling loop.
 function refreshPanel() {
     // Include initial, manual and follow-up reads in the same polling guard.
-    if (pendingReads) return;
+    if (pendingReads || rotatingToken) return;
     if (!isConnected) {
         // Disconnected: retry only the status, and only every fifth tick
         // (about 15s), so a degraded or rate-limited server is not hammered.
@@ -380,9 +381,10 @@ function showListLoading(tbody, table, columns, panels) {
 
 // ── API Helper ─────────────────────────────────────
 async function api(endpoint, options = {}) {
+    const requestToken = token;
     const headers = {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
+        'Authorization': `Bearer ${requestToken}`
     };
 
     // Limit reads through body consumption. Never abort a mutation on a timer.
@@ -401,6 +403,11 @@ async function api(endpoint, options = {}) {
             // string - the endpoint JSON may overwrite the body and the error
             // format is an implementation detail
             if (response.status === 401) {
+                if (requestToken !== token || (rotatingToken && endpoint !== '/token/rotate')) {
+                    const error = new Error(I18n.t('msg.authFailed'));
+                    error.staleToken = true;
+                    throw error;
+                }
                 logout();
                 throw new Error(I18n.t('msg.authFailed'));
             }
@@ -809,6 +816,7 @@ async function loadStatus() {
                 I18n.t('online.count', {count: status.onlinePlayers}));
         }
     } catch (error) {
+        if (error.staleToken) return;
         console.error('Failed to load status:', error);
         // Directly mark as disconnected — don't rely on api()'s 3-failure counter
         // because the error may be HTTP 500 (not TypeError) or we may be on a tab
@@ -2000,6 +2008,8 @@ if (sideRotateTokenBtn) {
 
 function requestTokenRotation() {
     showConfirm(I18n.t('msg.rotateConfirm'), async () => {
+        if (rotatingToken) return;
+        rotatingToken = true;
         try {
             const data = await api('/token/rotate', { method: 'POST' });
             // Switch to the new token before showing it: the old one is
@@ -2018,6 +2028,8 @@ function requestTokenRotation() {
             } else {
                 showToast('error', I18n.t('msg.rotateFailed', {error: error.message}));
             }
+        } finally {
+            rotatingToken = false;
         }
     });
 }
