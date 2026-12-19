@@ -92,4 +92,15 @@ class ProtocolSupportListenerTest {
         verify(plugin).putSession(eq(address), saved.capture());
         assertFalse(saved.getValue().isVerifiedPremium());
     }
+
+    @Test
+    void preparesKnownCrackedAccountAndDiscardsClosedHandshake() {
+        listener.onLoginStart(start);
+        verify(plugin).prepareCrackedAccount("TestUser", true);
+        ConnectionCloseEvent close = mock(ConnectionCloseEvent.class);
+        when(close.getConnection()).thenReturn(connection);
+        listener.onConnectionClosed(close);
+        listener.onPropertiesResolve(complete);
+        verify(plugin, never()).putSession(any(), any());
+    }
 }

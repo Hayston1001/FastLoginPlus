@@ -168,6 +168,7 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
 
     @Override
     public void startCrackedSession(ProtocolLoginSource source, StoredProfile profile, String username) {
+        plugin.prepareCrackedAccount(username, profile.isExistingPlayer());
         BukkitLoginSession loginSession = new BukkitLoginSession(username, profile);
         loginSession.setConnectionUuid(UUIDAdapter.generateOfflineId(username));
         source.setPending(loginSession);
