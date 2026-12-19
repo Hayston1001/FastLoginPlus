@@ -30,6 +30,7 @@ final class AuthMeIntegration {
     }
 
     void start() {
+        accounts.setCrackedOverrideCheck(plugin::hasCrackedOverride);
         if (!version.isAuthMe6()) {
             plugin.getLog().info("AuthMe {} selected: using standard account handling", version.getVersion());
             return;
@@ -89,6 +90,9 @@ final class AuthMeIntegration {
             return true;
         }
         if (plugin.getConfig().getBoolean("autoLogin")) {
+            if (plugin.hasCrackedOverride(name)) {
+                return false;
+            }
             // A verified identity alone does not authorize conversion of a local password account.
             LoginMethodDecider.Outcome decision;
             try {
@@ -145,7 +149,7 @@ final class AuthMeIntegration {
     }
 
     boolean markAfterLogin(Player player, UUID verifiedUuid) {
-        if (!accounts.isAuthMePremiumEnabled()) {
+        if (!accounts.isAuthMePremiumEnabled() || plugin.hasCrackedOverride(player.getName())) {
             return false;
         }
         UUID uuid = AuthMePremiumIntegrator.resolvePremiumUuid(verifiedUuid, player.getUniqueId());

@@ -126,6 +126,20 @@ class StandalonePlaceholderReleaseTest {
     }
 
     @Test
+    void crackedOverrideBlocksEarlyAndConfirmedWrites() {
+        when(config.getBoolean("autoLogin")).thenReturn(true);
+        when(plugin.hasCrackedOverride(NAME)).thenReturn(true);
+        Player player = mock(Player.class);
+        when(player.getName()).thenReturn(NAME);
+        assertFalse(integration.prepareStandalone(NAME, session()));
+        assertFalse(integration.markAfterLogin(player, owner));
+        verify(integrator, never()).markPlayerAsPremium(anyString(), any());
+        verify(integrator, never()).stampPremium(anyString(), any());
+        verify(integrator, never()).injectPendingPremium(anyString(), any());
+        verify(integrator, never()).injectVerifiedUuid(anyString(), any());
+    }
+
+    @Test
     void failedStampLeavesVerificationCachesAndDialogsAlone() throws Exception {
         when(config.getBoolean("autoLogin")).thenReturn(true);
         when(hook.getPremiumOwner(NAME)).thenReturn(owner);

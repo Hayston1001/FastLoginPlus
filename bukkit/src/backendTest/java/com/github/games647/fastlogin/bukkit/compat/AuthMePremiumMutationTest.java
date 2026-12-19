@@ -72,6 +72,16 @@ class AuthMePremiumMutationTest {
     }
 
     @Test
+    void rechecksCrackedOverrideUnderTheSameLockBeforeWriting() {
+        accounts.setCrackedOverrideCheck(name -> {
+            assertTrue(Thread.holdsLock(source.monitor));
+            return name.equals("testuser");
+        });
+        assertFalse(accounts.markPlayerAsPremium("TestUser", UUID.randomUUID()));
+        assertEquals(0, source.reads);
+    }
+
+    @Test
     void cleanupAndReleaseShareTheCaseInsensitiveMonitor() {
         accounts.ensureNotPremium("TestUser", true);
         accounts.clearPlayerPremium("TESTUSER");
