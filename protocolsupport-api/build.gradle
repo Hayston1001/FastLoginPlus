@@ -8,5 +8,10 @@
 // listeners. The upstream JitPack artifact stopped building (its own manifest still points
 // at a retired repository), so the build compiles against these signatures instead. The
 // installed ProtocolSupport plugin supplies the real classes at runtime and this module is
-// never packaged or published.
+// never packaged or published. ProtocolSupportSignaturesTest pins the shim to the checked
+// signature manifest; pass -Pflp.protocolsupport.jar=<jar> to compare against a real API jar.
 ext.javaFloor = 8
+
+tasks.named('test') {
+    systemProperty 'flp.protocolsupport.jar', providers.gradleProperty('flp.protocolsupport.jar').orElse('').get()
+}

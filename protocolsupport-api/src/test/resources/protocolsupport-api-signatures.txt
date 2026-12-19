@@ -1,0 +1,17 @@
+# ProtocolSupport API surface used by FastLoginPlus.
+# Derived from ProtocolSupport commit 66b494a8dd1e3e17bdc6a6d6b5535fe1013e973f
+# (src/protocolsupport/api/{Connection,utils/Profile,events/*}.java).
+# Format: <binary class name> <method name and JVM descriptor>
+protocolsupport.api.Connection getRawAddress()Ljava/net/InetSocketAddress;
+protocolsupport.api.Connection getProfile()Lprotocolsupport/api/utils/Profile;
+protocolsupport.api.utils.Profile isOnlineMode()Z
+protocolsupport.api.utils.Profile getName()Ljava/lang/String;
+protocolsupport.api.utils.Profile getUUID()Ljava/util/UUID;
+protocolsupport.api.events.ConnectionCloseEvent getConnection()Lprotocolsupport/api/Connection;
+protocolsupport.api.events.PlayerLoginStartEvent getConnection()Lprotocolsupport/api/Connection;
+protocolsupport.api.events.PlayerLoginStartEvent isLoginDenied()Z
+protocolsupport.api.events.PlayerLoginStartEvent denyLogin(Ljava/lang/String;)V
+protocolsupport.api.events.PlayerLoginStartEvent setOnlineMode(Z)V
+protocolsupport.api.events.PlayerProfileCompleteEvent getConnection()Lprotocolsupport/api/Connection;
+protocolsupport.api.events.PlayerProfileCompleteEvent getForcedName()Ljava/lang/String;
+protocolsupport.api.events.PlayerProfileCompleteEvent setForcedUUID(Ljava/util/UUID;)V
