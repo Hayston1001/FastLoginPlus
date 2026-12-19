@@ -73,8 +73,11 @@ public class ForceLoginTask
             return true;
         }
 
-        session.setAlreadyLogged(true);
-        return super.forceLogin(player);
+        boolean success = super.forceLogin(player);
+        if (success) {
+            session.setAlreadyLogged(true);
+        }
+        return success;
     }
 
     @Override

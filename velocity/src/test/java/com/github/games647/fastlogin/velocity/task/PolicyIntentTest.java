@@ -5,6 +5,7 @@
  */
 package com.github.games647.fastlogin.velocity.task;
 
+import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.message.LoginActionMessage;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.FloodgateState;
@@ -17,6 +18,7 @@ import com.google.common.io.ByteStreams;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import net.md_5.bungee.config.Configuration;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +32,24 @@ import static org.mockito.Mockito.*;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 class PolicyIntentTest {
+    @Test
+    void failedForceLoginCanRetryAndOnlySuccessSuppressesDuplicates() {
+        FastLoginCore core = mock(FastLoginCore.class);
+        AuthPlugin hook = mock(AuthPlugin.class);
+        when(core.getAuthPluginHook()).thenReturn(hook);
+        Player player = mock(Player.class);
+        when(hook.forceLogin(player)).thenReturn(false, true);
+        VelocityLoginSession session = new VelocityLoginSession("TestUser", true, mock(StoredProfile.class));
+        ForceLoginTask task = new ForceLoginTask(core, player, mock(RegisteredServer.class), session);
+
+        assertFalse(task.forceLogin(player));
+        assertFalse(session.isAlreadyLogged());
+        assertTrue(task.forceLogin(player));
+        assertTrue(session.isAlreadyLogged());
+        assertTrue(task.forceLogin(player));
+        verify(hook, times(2)).forceLogin(player);
+    }
+
     @ParameterizedTest
     @CsvSource({"false,false", "false,true", "true,false", "true,true"})
     void disabledPolicyNeverSendsLegacyForceLoginOrRegister(boolean enabled, boolean registered) {
