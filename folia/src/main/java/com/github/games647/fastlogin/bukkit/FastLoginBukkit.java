@@ -167,6 +167,11 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         BackendAuthCore providers = new BackendAuthCore(this);
         core = providers;
         core.load();
+        if (core.getConfig() == null) {
+            getLog().error("FastLoginPlus is disabled: config.yml could not be loaded");
+            setEnabled(false);
+            return;
+        }
 
         if (getServer().getOnlineMode()) {
             logger.error("Server has to be in offline mode");

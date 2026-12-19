@@ -44,6 +44,23 @@ class FastLoginCoreConfigReadTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void failedConfigurationStopsBeforeServiceAndDatabaseSetup(boolean malformed) throws Exception {
+        Path file = folder.resolve("config.yml");
+        if (malformed) {
+            Files.write(file, "anti-bot: [\n".getBytes(StandardCharsets.UTF_8));
+        } else {
+            Files.createDirectory(file);
+        }
+        Logger logger = mock(Logger.class);
+        FastLoginCore<?, ?, ?> core = loadCore(logger);
+        assertNull(core.getConfig());
+        assertNull(core.getAntiBotService());
+        assertFalse(core.setupDatabase());
+        verify(logger).error(contains("Failed to load config.yml"), any(Throwable.class));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "4294967297", "1.5", "invalid"})
     void invalidUpdateIntervalUsesTheDailyDefault(String value) throws Exception {
         Files.write(folder.resolve("config.yml"),

@@ -203,16 +203,22 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     }
 
     public void load() {
-        // 1. Load config first to determine language setting
-        saveDefaultFile("config.yml", configTemplate);
-
         try {
-            config = loadFile("config.yml");
-        } catch (IOException ioEx) {
-            plugin.getLog().error("Failed to load config.yml", ioEx);
+            loadConfiguration();
+        } catch (IOException | RuntimeException failure) {
+            config = null;
+            configDefaults = null;
+            FastLoginProviderRegistry.detach(this);
+            plugin.getLog().error("Failed to load config.yml; FastLoginPlus cannot start", failure);
             return;
         }
 
+        initializeServices();
+    }
+
+    private void loadConfiguration() throws IOException {
+        saveDefaultFile("config.yml", configTemplate);
+        config = loadFile("config.yml");
         if (config.getSection("anti-bot").getKeys().contains("action")) {
             plugin.getLog().warn("anti-bot.action is no longer supported; anti-bot always blocks");
         }
@@ -236,15 +242,11 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
         // Reload the refreshed config so the in-memory object matches the
         // canonical template structure (correct commenting, key order, etc.)
-        try {
-            config = loadFile("config.yml");
-        } catch (IOException ioEx) {
-            plugin.getLog().error("Failed to reload config.yml after refresh", ioEx);
-            return;
-        }
-
+        config = loadFile("config.yml");
         checkGeneratedWebToken(generatedWebToken);
+    }
 
+    private void initializeServices() {
         // Read these once: typed helpers warn on a wrong type, and isDebug() is
         // called on hot logging paths where a warning per call would flood the log.
         debugEnabled = readBoolean("debug");
@@ -613,6 +615,9 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     private static final long MIN_LIFETIME_MS = 300_000L;
 
     public boolean setupDatabase() {
+        if (config == null) {
+            return false;
+        }
         String type = config.getString("driver");
 
         HikariConfig databaseConfig = new HikariConfig();
@@ -705,6 +710,9 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
      * @throws IOException when the new value cannot be persisted
      */
     public String rotateWebToken() throws IOException {
+        if (config == null) {
+            throw new IOException("Cannot rotate the web token without a loaded config.yml");
+        }
         String newToken = generateRandomToken();
         Path configFile = plugin.getPluginFolder().resolve("config.yml");
         String content = new String(Files.readAllBytes(configFile), StandardCharsets.UTF_8);

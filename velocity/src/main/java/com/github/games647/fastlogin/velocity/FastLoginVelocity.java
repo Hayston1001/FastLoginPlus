@@ -113,6 +113,11 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
         // Proxies ship a trimmed config template without backend-only keys
         core.setConfigTemplate("config-proxy.yml");
         core.load();
+        if (core.getConfig() == null) {
+            logger.error("FastLoginPlus is not active: config.yml could not be loaded. "
+                    + "Fix the configuration and restart the proxy.");
+            return;
+        }
         loadOrGenerateProxyId();
         if (!core.setupDatabase() || proxyId == null) {
             logger.error("FastLoginPlus is not active: the database or proxy ID could not be initialised. "

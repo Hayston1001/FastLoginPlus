@@ -97,6 +97,11 @@ public class FastLoginBungee extends Plugin implements PlatformPlugin<CommandSen
         // Proxies ship a trimmed config template without backend-only keys
         core.setConfigTemplate("config-proxy.yml");
         core.load();
+        if (core.getConfig() == null) {
+            logger.error("FastLoginPlus is not active: config.yml could not be loaded. "
+                    + "Fix the configuration and restart the proxy.");
+            return;
+        }
         if (!core.setupDatabase()) {
             // BungeeCord cannot disable a plugin from onEnable; say plainly that
             // the plugin stays loaded but will not function
