@@ -311,7 +311,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     }
                 }
             }, intervalSeconds, intervalSeconds, java.util.concurrent.TimeUnit.SECONDS);
-        }, 60L, java.util.concurrent.TimeUnit.SECONDS);
+        }, 3L, java.util.concurrent.TimeUnit.SECONDS);
 
         getServer().getPluginManager().registerEvents(new UpdateNotifyListener(this), this);
     }
