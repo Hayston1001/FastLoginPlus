@@ -20,11 +20,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.lang.reflect.Field;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import java.util.function.Supplier;
-import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class EasyAuthBedrockTest {
@@ -52,13 +49,6 @@ class EasyAuthBedrockTest {
         inject("playersCache", Cache.class);
         inject("ipLimit", IpLimit.class);
         server = mock(MinecraftServer.class);
-        when(server.submit(any(Supplier.class))).thenAnswer(call -> {
-            try {
-                return CompletableFuture.completedFuture(((Supplier<?>) call.getArgument(0)).get());
-            } catch (Exception error) {
-                return CompletableFuture.failedFuture(error);
-            }
-        });
         player = mock(ServerPlayer.class, withSettings().extraInterfaces(PlayerAuth.class));
         player.connection = mock(ServerGamePacketListenerImpl.class);
         player.connection.player = player;

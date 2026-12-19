@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,9 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 
@@ -74,16 +71,6 @@ class RenameFollowBridgeTest {
         set("entryType", Entry.class);
         set("playersCache", Cache.class);
         server = mock(MinecraftServer.class);
-        doAnswer(call -> {
-            CompletableFuture<Void> result = new CompletableFuture<>();
-            try {
-                call.getArgument(0, Runnable.class).run();
-                result.complete(null);
-            } catch (RuntimeException failure) {
-                result.completeExceptionally(failure);
-            }
-            return result;
-        }).when(server).submit(any(Runnable.class));
     }
 
     @ParameterizedTest

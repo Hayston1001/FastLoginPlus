@@ -23,7 +23,6 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -223,16 +222,6 @@ class BindingClaimTest {
 
     private void configure(IdentityClaim claim) {
         MinecraftServer server = mock(MinecraftServer.class);
-        doAnswer(call -> {
-            CompletableFuture<Void> result = new CompletableFuture<>();
-            try {
-                call.getArgument(0, Runnable.class).run();
-                result.complete(null);
-            } catch (RuntimeException failure) {
-                result.completeExceptionally(failure);
-            }
-            return result;
-        }).when(server).submit(any(Runnable.class));
         bridge.beforeConfigure(server, claim);
     }
 

@@ -21,7 +21,9 @@ import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.permissions.Permissions;
@@ -36,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static net.minecraft.commands.Commands.literal;
 
@@ -52,6 +55,8 @@ public final class FastLoginFabric implements ModInitializer {
             IdentityClaimReplayCache.DEFAULT_CAPACITY,
             IdentityClaim.MAX_AGE_MILLIS + IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
     private static final Map<Connection, JavaAttempt> JAVA_LOGINS =
+            Collections.synchronizedMap(new IdentityHashMap<>());
+    private static final Map<Connection, AccountTask> CONFIGURING =
             Collections.synchronizedMap(new IdentityHashMap<>());
 
     @Override
@@ -82,7 +87,7 @@ public final class FastLoginFabric implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> stopUpdateCheck());
         ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register((listener, server) ->
-                beforeConfigure(listener, server, bridge, crackedNotice));
+                queueConfiguration(listener, server, bridge, crackedNotice));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 onJoin(handler, bridge, crackedNotice));
         ServerConfigurationConnectionEvents.DISCONNECT.register((handler, server) ->
@@ -92,8 +97,74 @@ public final class FastLoginFabric implements ModInitializer {
     }
 
     static void disconnect(Connection connection) {
+        CONFIGURING.remove(connection);
         JAVA_LOGINS.remove(connection);
         BEDROCK_LOGIN.disconnect(connection);
+    }
+
+    static void queueConfiguration(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
+                                   EasyAuth344Bridge bridge, FabricCrackedNotice notice) {
+        Connection connection = listener.getPacketContext().orElseThrow(PacketContext.CONNECTION);
+        disconnect(connection);
+        AccountTask task = new AccountTask(connection, listener, server, bridge, notice);
+        CONFIGURING.put(connection, task);
+        try {
+            listener.addTask(task);
+        } catch (RuntimeException failure) {
+            task.reject(failure);
+        }
+    }
+
+    // Fabric holds configuration open until this connection's server-thread checks succeed.
+    private record AccountTask(Connection connection, ServerConfigurationPacketListenerImpl listener,
+                               MinecraftServer server, EasyAuth344Bridge bridge, FabricCrackedNotice notice)
+            implements ConfigurationTask {
+        private static final Type TYPE = new Type("fastloginplus:account");
+
+        @Override
+        public Type type() {
+            return TYPE;
+        }
+
+        @Override
+        public void start(Consumer<Packet<?>> sender) {
+            try {
+                server.execute(this::check);
+            } catch (RuntimeException failure) {
+                reject(failure);
+            }
+        }
+
+        private void check() {
+            if (CONFIGURING.get(connection) != this) {
+                return;
+            }
+            try {
+                if (listener.isAcceptingMessages() && beforeConfigure(listener, server, bridge, notice)
+                        && CONFIGURING.get(connection) == this && listener.isAcceptingMessages()) {
+                    listener.completeTask(TYPE);
+                }
+            } catch (RuntimeException failure) {
+                reject(failure);
+            } finally {
+                clear();
+            }
+        }
+
+        private void clear() {
+            synchronized (CONFIGURING) {
+                if (CONFIGURING.get(connection) == this) {
+                    CONFIGURING.remove(connection);
+                }
+            }
+        }
+
+        private void reject(RuntimeException failure) {
+            if (CONFIGURING.get(connection) == this) {
+                disconnect(connection);
+                FabricLoginFailure.reject(LOGGER, listener.getOwner().name(), failure, listener::disconnect);
+            }
+        }
     }
 
     static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher, EasyAuth344Bridge bridge) {
@@ -176,16 +247,17 @@ public final class FastLoginFabric implements ModInitializer {
         return 1;
     }
 
-    static void beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
+    static boolean beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
                                 EasyAuth344Bridge bridge, FabricCrackedNotice crackedNotice) {
-        beforeConfigure(listener, server, bridge, crackedNotice, System.currentTimeMillis());
+        return beforeConfigure(listener, server, bridge, crackedNotice, System.currentTimeMillis());
     }
 
-    static void beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
+    static boolean beforeConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
                                 EasyAuth344Bridge bridge, FabricCrackedNotice crackedNotice, long now) {
         GameProfile profile = listener.getOwner();
         Connection connection = listener.getPacketContext().orElseThrow(PacketContext.CONNECTION);
-        disconnect(connection);
+        JAVA_LOGINS.remove(connection);
+        BEDROCK_LOGIN.disconnect(connection);
         if (FabricBedrockLogin.hasClaim(profile)) {
             try {
                 String allowedProxyIds;
@@ -196,10 +268,11 @@ public final class FastLoginFabric implements ModInitializer {
                 }
                 BEDROCK_LOGIN.capture(connection, profile, allowedProxyIds, now,
                         () -> bridge.beforeBedrock(server, profile.name(), profile.id()));
+                return true;
             } catch (RuntimeException failure) {
                 FabricLoginFailure.reject(LOGGER, profile.name(), failure, listener::disconnect);
+                return false;
             }
-            return;
         }
         if (BedrockBoundary.isBedrock(profile.name(), profile.id())) {
             if (FabricConfig.isDebug()) {
@@ -207,7 +280,7 @@ public final class FastLoginFabric implements ModInitializer {
                         profile.name(), profile.id());
             }
             listener.disconnect(FabricMessages.text("bedrock-unsupported"));
-            return;
+            return false;
         }
         JavaAttempt attempt = new JavaAttempt();
         JAVA_LOGINS.put(connection, attempt);
@@ -230,9 +303,11 @@ public final class FastLoginFabric implements ModInitializer {
             }
             // Publish only to this attempt. Disconnect or replacement detaches it during account reads.
             attempt.verified = verified;
+            return JAVA_LOGINS.get(connection) == attempt;
         } catch (RuntimeException failure) {
             JAVA_LOGINS.remove(connection, attempt);
             FabricLoginFailure.reject(LOGGER, profile.name(), failure, listener::disconnect);
+            return false;
         }
     }
 

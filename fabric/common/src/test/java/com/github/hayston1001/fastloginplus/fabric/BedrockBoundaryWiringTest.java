@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,6 +32,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -78,6 +80,46 @@ class BedrockBoundaryWiringTest {
         return Stream.of(withClaim(new IdentityClaim(IdentityClaim.Decision.OFFLINE, name, offline, null)),
                 withClaim(new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED, name, premium, premium)),
                 withClaim(new IdentityClaim(IdentityClaim.Decision.PREMIUM_VERIFIED, name, offline, premium)));
+    }
+
+    @Test
+    void queuedChecksIgnoreDisconnectedAttemptAndCompleteOnlyTheReconnect() {
+        GameProfile profile = javaProfiles().findFirst().orElseThrow();
+        var first = listener(profile, context);
+        var second = listener(profile, context);
+        when(first.isAcceptingMessages()).thenReturn(true);
+        when(second.isAcceptingMessages()).thenReturn(true);
+        var tasks = org.mockito.ArgumentCaptor.forClass(ConfigurationTask.class);
+        var checks = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        FastLoginFabric.queueConfiguration(first, server, bridge, notice);
+        verify(first).addTask(tasks.capture());
+        tasks.getValue().start(packet -> { });
+        FastLoginFabric.disconnect(context.orElseThrow(PacketContext.CONNECTION));
+        FastLoginFabric.queueConfiguration(second, server, bridge, notice);
+        verify(second).addTask(tasks.capture());
+        tasks.getValue().start(packet -> { });
+        verify(server, org.mockito.Mockito.times(2)).execute(checks.capture());
+        verifyNoInteractions(bridge, notice);
+        checks.getAllValues().getFirst().run();
+        verifyNoInteractions(bridge, notice);
+        verify(first, never()).completeTask(any());
+        checks.getValue().run();
+        verify(bridge).verifyPolicy();
+        verify(second).completeTask(tasks.getValue().type());
+        FastLoginFabric.disconnect(context.orElseThrow(PacketContext.CONNECTION));
+    }
+
+    @Test
+    void failedDispatchDoesNotRunChecksOrAdvanceConfiguration() {
+        doThrow(new java.util.concurrent.RejectedExecutionException()).when(server).execute(any(Runnable.class));
+        var listener = listener(javaProfiles().findFirst().orElseThrow(), context);
+        var task = org.mockito.ArgumentCaptor.forClass(ConfigurationTask.class);
+        FastLoginFabric.queueConfiguration(listener, server, bridge, notice);
+        verify(listener).addTask(task.capture());
+        task.getValue().start(packet -> { });
+        verify(listener).disconnect(any(Component.class));
+        verify(listener, never()).completeTask(any());
+        verifyNoInteractions(bridge, notice);
     }
 
     @ParameterizedTest

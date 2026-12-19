@@ -35,9 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /** EasyAuth account and login bridge for the supported Minecraft and mod pairs. */
@@ -144,58 +142,41 @@ final class EasyAuth344Bridge {
         }
     }
 
+    // Invoked by the configuration task on the server thread.
     void beforeConfigure(MinecraftServer server, IdentityClaim claim) {
         try {
             verifyPolicy();
-            server.submit(() -> {
-                Object entry = invoke(playersCache, null, "get", String.class, claim.getPlayerName());
-                if (entry == null || !entryType.isInstance(entry)) {
-                    throw new IllegalStateException("EasyAuth account was not loaded before configuration");
+            Object entry = invoke(playersCache, null, "get", String.class, claim.getPlayerName());
+            if (entry == null || !entryType.isInstance(entry)) {
+                throw new IllegalStateException("EasyAuth account was not loaded before configuration");
+            }
+            if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
+                followRename(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
+            }
+            AccountState.Snapshot state = accountStatus(claim.getPlayerName());
+            if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
+                if (!claim.getFacts().policyDeclared()) {
+                    return;
                 }
-                if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
-                    followRename(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
+                PremiumGate.Action action = PremiumGate.decideVerified(claim.getConsent(), state,
+                        claim.getVerifiedMojangUuid(), claim.isAutoLogin(), claim.getFacts().autoRegisterUnknown());
+                if (action == PremiumGate.Action.REJECT) {
+                    throw FabricMessages.failure("ownership-conflict");
                 }
-                AccountState.Snapshot state = accountStatus(claim.getPlayerName());
-                if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
-                    if (!claim.getFacts().policyDeclared()) {
-                        // an older proxy declared nothing: keep the password lock
-                        // instead of guessing auto-login/auto-register
-                        return;
-                    }
-                    // The declared policy governs from here on.
-                    boolean autoRegisterUnknown = claim.getFacts().autoRegisterUnknown();
-                    PremiumGate.Action action = PremiumGate.decideVerified(claim.getConsent(), state,
-                            claim.getVerifiedMojangUuid(), claim.isAutoLogin(),
-                            autoRegisterUnknown);
-                    if (action == PremiumGate.Action.REJECT) {
-                        throw FabricMessages.failure("ownership-conflict");
-                    }
-                    if (action == PremiumGate.Action.PASSWORD_LOCK) {
-                        // No player exists yet. onJoin rechecks the current account
-                        // and delivers passwordLockMessage exactly once in play.
-                        return;
-                    }
-                    if (action == PremiumGate.Action.CLAIM_AND_LOGIN) {
-                        checkBindingEntry(entry, claim.getPlayerName());
-                    } else {
-                        checkPremiumEntry(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
-                    }
+                if (action == PremiumGate.Action.PASSWORD_LOCK) {
+                    return;
+                }
+                if (action == PremiumGate.Action.CLAIM_AND_LOGIN) {
+                    checkBindingEntry(entry, claim.getPlayerName());
                 } else {
-                    if (PremiumGate.decideUnverified(claim.getConsent(), state)
-                            == PremiumGate.Action.REJECT) {
-                        throw FabricMessages.failure("ownership-conflict");
-                    }
-                    checkOfflineEntry(entry, claim.getPlayerName(), claim.getForwardedUuid());
+                    checkPremiumEntry(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
                 }
-            }).get(3, TimeUnit.SECONDS);
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw new AuthUnavailableException("EasyAuth account check was interrupted", error);
-        } catch (ExecutionException error) {
-            throw authUnavailable("EasyAuth account check failed before configuration",
-                    error.getCause() == null ? error : error.getCause());
-        } catch (TimeoutException error) {
-            throw new AuthUnavailableException("EasyAuth account check timed out before configuration", error);
+            } else {
+                if (PremiumGate.decideUnverified(claim.getConsent(), state) == PremiumGate.Action.REJECT) {
+                    throw FabricMessages.failure("ownership-conflict");
+                }
+                checkOfflineEntry(entry, claim.getPlayerName(), claim.getForwardedUuid());
+            }
         } catch (RuntimeException error) {
             throw authUnavailable("EasyAuth account check failed before configuration", error);
         }
@@ -207,23 +188,12 @@ final class EasyAuth344Bridge {
     BedrockOwner beforeBedrock(MinecraftServer server, String name, UUID uuid) {
         try {
             verifyPolicy();
-            return server.submit(() -> {
-                // Read the pinned SQLite row directly; its SQL failures must not look like an absent account.
-                Object db = field(easyAuth, null, "DB");
-                BedrockAccount stored = BedrockAccount.read(entryType, readAccount(db, name));
-                Object cached = invoke(playersCache, null, "get", String.class, name);
-                return stored != null && stored.owns(name, uuid)
-                        && stored.equals(BedrockAccount.read(entryType, cached))
-                        ? new BedrockOwner(stored, cached) : null;
-            }).get(3, TimeUnit.SECONDS);
-        } catch (InterruptedException failure) {
-            Thread.currentThread().interrupt();
-            throw new AuthUnavailableException("EasyAuth Bedrock account check was interrupted", failure);
-        } catch (ExecutionException failure) {
-            throw authUnavailable("EasyAuth Bedrock account check failed",
-                    failure.getCause() == null ? failure : failure.getCause());
-        } catch (TimeoutException failure) {
-            throw new AuthUnavailableException("EasyAuth Bedrock account check timed out", failure);
+            Object db = field(easyAuth, null, "DB");
+            BedrockAccount stored = BedrockAccount.read(entryType, readAccount(db, name));
+            Object cached = invoke(playersCache, null, "get", String.class, name);
+            return stored != null && stored.owns(name, uuid)
+                    && stored.equals(BedrockAccount.read(entryType, cached))
+                    ? new BedrockOwner(stored, cached) : null;
         } catch (RuntimeException failure) {
             throw authUnavailable("EasyAuth Bedrock account check failed", failure);
         }
