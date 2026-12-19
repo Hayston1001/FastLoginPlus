@@ -17,6 +17,8 @@ import com.github.games647.fastlogin.bukkit.event.BukkitFastLoginAntiBotEvent;
 import com.github.games647.fastlogin.core.shared.JoinManagement;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPreLoginEvent;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,12 +30,15 @@ import protocolsupport.api.events.PlayerProfileCompleteEvent;
 import java.net.InetSocketAddress;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 public class ProtocolSupportListener extends JoinManagement<Player, CommandSender, ProtocolLoginSource>
         implements Listener {
 
     private final FastLoginBukkit plugin;
     private final AntiBotService antiBotService;
+    private final Cache<InetSocketAddress, ProtocolLoginSource> connections = CacheBuilder.newBuilder()
+            .expireAfterWrite(2, TimeUnit.MINUTES).build();
 
     public ProtocolSupportListener(FastLoginBukkit plugin, AntiBotService antiBotService) {
         super(plugin.getCore(), plugin.getCore().getAuthPluginHook(), plugin.getBedrockService());
@@ -72,9 +77,12 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
             case Continue:
             default:
                 //remove old data every time on a new login in order to keep the session only for one person
-                plugin.removeSession(address);
-
                 ProtocolLoginSource source = new ProtocolLoginSource(loginStartEvent);
+                synchronized (connections) {
+                    connections.put(address, source);
+                    plugin.removeSession(address);
+                }
+                // ProtocolSupport consumes the denial and online mode immediately on event return.
                 super.onLogin(username, source);
                 break;
         }
@@ -83,16 +91,29 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
     @EventHandler
     public void onConnectionClosed(ConnectionCloseEvent closeEvent) {
         InetSocketAddress address = closeEvent.getConnection().getRawAddress();
-        plugin.removeSession(address);
+        synchronized (connections) {
+            ProtocolLoginSource source = connections.getIfPresent(address);
+            if (source == null || source.getLoginStartEvent().getConnection() == closeEvent.getConnection()) {
+                connections.invalidate(address);
+                plugin.removeSession(address);
+            }
+        }
     }
 
     @EventHandler
     public void onPropertiesResolve(PlayerProfileCompleteEvent profileCompleteEvent) {
         InetSocketAddress address = profileCompleteEvent.getConnection().getRawAddress();
 
-        BukkitLoginSession session = plugin.getSession(address);
+        ProtocolLoginSource source = connections.getIfPresent(address);
+        if (source == null || source.getLoginStartEvent().getConnection() != profileCompleteEvent.getConnection()) {
+            return;
+        }
+        BukkitLoginSession session = source.takePending();
+        if (session == null) {
+            return;
+        }
 
-        if (session != null && profileCompleteEvent.getConnection().getProfile().isOnlineMode()) {
+        if (profileCompleteEvent.getConnection().getProfile().isOnlineMode()) {
             session.setVerifiedPremium(true);
             // Same reason as the proxy paths: carry the verified Mojang UUID into the session.
             // ProtocolSupport applies the offline rewrite below to this very profile object once
@@ -116,6 +137,12 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
                 session.setConnectionUuid(connectionUuid);
             }
         }
+        // Start the join cache lifetime only after the handshake, and never revive a closed connection.
+        synchronized (connections) {
+            if (connections.getIfPresent(address) == source) {
+                plugin.putSession(address, session);
+            }
+        }
     }
 
     @Override
@@ -137,13 +164,13 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
         // Connection UUID the pre-login event will report while the offline UUID is still in
         // place; onPropertiesResolve updates it when the premium UUID is kept instead.
         playerSession.setConnectionUuid(UUIDAdapter.generateOfflineId(username));
-        plugin.putSession(source.getAddress(), playerSession);
+        source.setPending(playerSession);
     }
 
     @Override
     public void startCrackedSession(ProtocolLoginSource source, StoredProfile profile, String username) {
         BukkitLoginSession loginSession = new BukkitLoginSession(username, profile);
         loginSession.setConnectionUuid(UUIDAdapter.generateOfflineId(username));
-        plugin.putSession(source.getAddress(), loginSession);
+        source.setPending(loginSession);
     }
 }
