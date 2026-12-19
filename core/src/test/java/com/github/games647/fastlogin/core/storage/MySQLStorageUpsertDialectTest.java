@@ -106,6 +106,14 @@ class MySQLStorageUpsertDialectTest {
         assertThrows(SQLException.class, () -> MySQLStorage.validateNameCollation(null));
     }
 
+    @Test
+    void databaseTypeOnlyUsesTheJdbcProtocol() {
+        assertEquals("MariaDB", SQLStorage.databaseType("jdbc:mariadb://localhost/sqlite"));
+        assertEquals("MySQL", SQLStorage.databaseType("jdbc:mysql://localhost/mariadb"));
+        assertEquals("SQLite", SQLStorage.databaseType("jdbc:sqlite:test.db"));
+        assertEquals("Unknown", SQLStorage.databaseType(null));
+    }
+
     /**
      * Manual test: needs a local MySQL/MariaDB server (database "fastlogin").
      * Verifies that two first-time saves of the same name collapse into one row

@@ -819,11 +819,21 @@ public abstract class SQLStorage implements AuthStorage {
      * @return the database type string
      */
     public String getDatabaseType() {
-        String jdbcUrl = dataSource.getJdbcUrl();
+        return databaseType(dataSource.getJdbcUrl());
+    }
+
+    static String databaseType(String jdbcUrl) {
         if (jdbcUrl == null) {
             return "Unknown";
         }
-        return jdbcUrl.contains("sqlite") ? "SQLite" : "MySQL";
+        String url = jdbcUrl.toLowerCase(Locale.ROOT);
+        if (url.startsWith("jdbc:mariadb:")) {
+            return "MariaDB";
+        }
+        if (url.startsWith("jdbc:mysql:")) {
+            return "MySQL";
+        }
+        return url.startsWith("jdbc:sqlite:") ? "SQLite" : "Unknown";
     }
 
     /**
