@@ -8,11 +8,33 @@ package com.github.games647.fastlogin.protocol;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
+import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IdentityClaimReplayCacheTest {
+
+    @Test
+    void outOfOrderTimestampsExpireOnlyOlderEntriesAtCapacity() {
+        IdentityClaimReplayCache cache = new IdentityClaimReplayCache(3, 10);
+        UUID live = UUID.randomUUID();
+        UUID older = UUID.randomUUID();
+        assertTrue(cache.register(live, 20));
+        assertTrue(cache.register(older, 19));
+        assertTrue(cache.register(UUID.randomUUID(), 19));
+        assertTrue(cache.register(older, 30));
+        assertFalse(cache.register(live, 30));
+        assertEquals(2, cache.size());
+    }
+
+    @Test
+    void concurrentRegistrationAcceptsNonceOnce() {
+        IdentityClaimReplayCache cache = new IdentityClaimReplayCache();
+        UUID nonce = UUID.randomUUID();
+        assertEquals(1L, IntStream.range(0, 32).parallel().filter(i -> cache.register(nonce, i)).count());
+    }
 
     @Test
     void rejectsTheSecondUseOfOneNonce() {

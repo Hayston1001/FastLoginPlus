@@ -5,10 +5,11 @@
  */
 package com.github.games647.fastlogin.protocol;
 
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -26,7 +27,19 @@ public final class IdentityClaimReplayCache {
 
     private final int capacity;
     private final long retentionMillis;
-    private final Map<UUID, Long> seen = new LinkedHashMap<>();
+    private final Set<UUID> seen = new HashSet<>();
+    // Concurrent callers can sample time in a different order from lock acquisition.
+    private final PriorityQueue<Entry> oldestFirst = new PriorityQueue<>(Comparator.comparingLong(e -> e.time));
+
+    private static final class Entry {
+        private final UUID nonce;
+        private final long time;
+
+        Entry(UUID nonce, long time) {
+            this.nonce = nonce;
+            this.time = time;
+        }
+    }
 
     public IdentityClaimReplayCache() {
         this(DEFAULT_CAPACITY, IdentityClaim.MAX_AGE_MILLIS);
@@ -54,13 +67,10 @@ public final class IdentityClaimReplayCache {
     public synchronized boolean register(UUID nonce, long now) {
         Objects.requireNonNull(nonce, "nonce");
         prune(now);
-        if (seen.containsKey(nonce)) {
+        if (seen.size() >= capacity || !seen.add(nonce)) {
             return false;
         }
-        if (seen.size() >= capacity) {
-            return false;
-        }
-        seen.put(nonce, now);
+        oldestFirst.add(new Entry(nonce, now));
         return true;
     }
 
@@ -72,11 +82,8 @@ public final class IdentityClaimReplayCache {
     }
 
     private void prune(long now) {
-        Iterator<Map.Entry<UUID, Long>> iterator = seen.entrySet().iterator();
-        while (iterator.hasNext()) {
-            if (iterator.next().getValue() < now - retentionMillis) {
-                iterator.remove();
-            }
+        while (!oldestFirst.isEmpty() && oldestFirst.peek().time < now - retentionMillis) {
+            seen.remove(oldestFirst.remove().nonce);
         }
     }
 }
