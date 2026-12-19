@@ -425,10 +425,27 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         relayChainsRunning.set(false);
         // in-flight storage tasks may still be writing — let them finish
         // before core.close() shuts the database pool down underneath them
-        scheduler.awaitQuiescence(Duration.ofSeconds(3));
-
-        if (core != null) {
+        if (core != null && scheduler.awaitQuiescence(Duration.ofSeconds(10))) {
             core.close();
+        } else if (core != null) {
+            // A worker may itself be waiting for the server thread. Let disable return first.
+            FastLoginCore<?, ?, ?> closing = core;
+            Thread drain = new Thread(() -> {
+                while (!scheduler.awaitQuiescence(Duration.ofMinutes(1))) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return;
+                    }
+                    try {
+                        Thread.sleep(50L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+                closing.close();
+            }, "FastLoginPlus-StorageClose");
+            drain.setDaemon(true);
+            drain.start();
         }
 
         if (bungeeManager != null) {
