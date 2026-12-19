@@ -8,6 +8,7 @@ package com.github.games647.fastlogin.velocity;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.velocity.event.VelocityFastLoginPremiumToggleEvent;
+import com.github.hayston1001.fastloginplus.web.PremiumDeleteListener;
 import com.github.hayston1001.fastloginplus.web.WebServer;
 import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
@@ -33,6 +34,28 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FastLoginVelocityWebWiringTest {
+
+    @Test
+    void webDeleteListenerFiresCommandOtherToggleEvent(@TempDir Path dataDir) {
+        ProxyServer proxy = mock(ProxyServer.class);
+        EventManager eventManager = mock(EventManager.class);
+        when(proxy.getEventManager()).thenReturn(eventManager);
+        FastLoginVelocity plugin = new FastLoginVelocity(proxy, mock(Logger.class), dataDir);
+        WebServer webServer = mock(WebServer.class);
+
+        plugin.wireWebPanelListeners(webServer);
+
+        ArgumentCaptor<PremiumDeleteListener> listener = ArgumentCaptor.forClass(PremiumDeleteListener.class);
+        verify(webServer).setPremiumDeleteListener(listener.capture());
+        StoredProfile profile = mock(StoredProfile.class);
+        listener.getValue().onPremiumDelete(profile);
+
+        ArgumentCaptor<VelocityFastLoginPremiumToggleEvent> event =
+                ArgumentCaptor.forClass(VelocityFastLoginPremiumToggleEvent.class);
+        verify(eventManager).fire(event.capture());
+        assertSame(profile, event.getValue().getProfile());
+        assertEquals(PremiumToggleReason.COMMAND_OTHER, event.getValue().getReason());
+    }
 
     @Test
     void failedConfigLoadStopsBeforeDatabaseListenersAndWebPanel(@TempDir Path dataDir) throws Exception {

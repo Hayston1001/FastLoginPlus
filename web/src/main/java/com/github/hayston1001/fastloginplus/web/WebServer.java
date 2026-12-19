@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -80,9 +83,15 @@ public class WebServer {
     private Supplier<List<String>> onlinePlayersSupplier;
     private UpdateChecker updateChecker;
     private PremiumToggleListener premiumToggleListener;
+    private PremiumDeleteListener premiumDeleteListener;
 
     private volatile HttpServer server;
     private volatile ExecutorService executor;
+    private volatile ScheduledThreadPoolExecutor toggleWaitScheduler;
+    private volatile boolean stopping;
+    private final Object deferredLock = new Object();
+    private final Set<PanelContext> pendingDeferred = new HashSet<>();
+    private final PlayerOperationCoordinator operationCoordinator = new PlayerOperationCoordinator();
     private final List<Route> routes = new ArrayList<>();
     private volatile List<String> corsAllowedOrigins = Collections.emptyList();
 
@@ -137,6 +146,16 @@ public class WebServer {
      */
     public void setPremiumToggleListener(PremiumToggleListener listener) {
         this.premiumToggleListener = listener;
+    }
+
+    /**
+     * Set the callback invoked after a cracked record is deleted via the
+     * WebUI so the platform can fire its premium toggle event.
+     *
+     * @param listener the callback, or {@code null} to disable
+     */
+    public void setPremiumDeleteListener(PremiumDeleteListener listener) {
+        this.premiumDeleteListener = listener;
     }
 
     /**
@@ -266,6 +285,7 @@ public class WebServer {
         }
 
         ExecutorService workers = newExecutor();
+        ScheduledThreadPoolExecutor timer = newToggleWaitScheduler();
         try {
             created.setExecutor(workers);
             created.createContext("/", this::dispatch);
@@ -273,34 +293,107 @@ public class WebServer {
         } catch (RuntimeException e) {
             created.stop(0);
             workers.shutdownNow();
+            timer.shutdownNow();
             throw e;
         }
 
         this.server = created;
         this.executor = workers;
+        this.toggleWaitScheduler = timer;
+        this.stopping = false;
         log.info("Web management panel started on {}:{}", host, port);
     }
 
     /**
      * Stop the HTTP server gracefully.
+     *
+     * <p>Workers can be inside non-interruptible storage calls. The panel must
+     * not return while such a worker is still using the storage, because the
+     * platform closes the database pool immediately after this method.</p>
      */
     public void stop() {
         HttpServer current = server;
         if (current != null) {
             server = null;
-            current.stop(0);
+
+            List<PanelContext> pending;
+            synchronized (deferredLock) {
+                stopping = true;
+                pending = new ArrayList<>(pendingDeferred);
+                pendingDeferred.clear();
+            }
+
+            ScheduledThreadPoolExecutor timer = toggleWaitScheduler;
+            toggleWaitScheduler = null;
+            if (timer != null) {
+                timer.shutdownNow();
+            }
+
+            // Close responses that were deferred to a platform toggle wait.
+            // The HTTP server is stopped only after the workers finish, so
+            // in-flight exchanges can still send their final response.
+            for (PanelContext pendingCtx : pending) {
+                pendingCtx.completeDeferred(ctx -> ctx.status(503)
+                        .json(error("Web panel stopped")));
+            }
 
             ExecutorService workers = executor;
             executor = null;
             if (workers != null) {
-                workers.shutdownNow();
+                shutdownWorkers(workers);
+            }
+            current.stop(0);
+            operationCoordinator.clear();
+            log.info("Web management panel stopped");
+        }
+    }
+
+    private void shutdownWorkers(ExecutorService workers) {
+        // Let active requests send their response first and discard queued
+        // work. Only interrupt after a short grace window; interrupting a
+        // worker that is writing its response closes the HTTP connection.
+        workers.shutdown();
+        if (workers instanceof ThreadPoolExecutor) {
+            ((ThreadPoolExecutor) workers).getQueue().clear();
+        }
+        boolean graceInterrupted = false;
+        try {
+            if (workers.awaitTermination(2, TimeUnit.SECONDS)) {
+                return;
+            }
+        } catch (InterruptedException e) {
+            graceInterrupted = true;
+        }
+        workers.shutdownNow();
+        awaitWorkers(workers);
+        if (graceInterrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void awaitWorkers(ExecutorService workers) {
+        boolean interrupted = false;
+        long nextNotice = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        try {
+            while (true) {
                 try {
-                    workers.awaitTermination(2, TimeUnit.SECONDS);
+                    if (workers.awaitTermination(1, TimeUnit.SECONDS)) {
+                        return;
+                    }
+                    long now = System.nanoTime();
+                    if (now - nextNotice >= 0) {
+                        log.warn("Waiting for web panel workers to finish before shutdown");
+                        nextNotice = now + TimeUnit.SECONDS.toNanos(5);
+                    }
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+                    interrupted = true;
+                    workers.shutdownNow();
                 }
             }
-            log.info("Web management panel stopped");
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -318,12 +411,25 @@ public class WebServer {
     }
 
     private static ThreadFactory threadFactory() {
+        return threadFactory("FLP-WebPanel-");
+    }
+
+    private static ThreadFactory threadFactory(String prefix) {
         AtomicInteger counter = new AtomicInteger();
         return runnable -> {
-            Thread thread = new Thread(runnable, "FLP-WebPanel-" + counter.incrementAndGet());
+            Thread thread = new Thread(runnable, prefix + counter.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         };
+    }
+
+    static ScheduledThreadPoolExecutor newToggleWaitScheduler() {
+        ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1,
+                threadFactory("FLP-WebPanel-Timer-"));
+        scheduler.setRemoveOnCancelPolicy(true);
+        scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        scheduler.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
+        return scheduler;
     }
 
     /**
@@ -353,11 +459,9 @@ public class WebServer {
         // Player database API
         route("GET", "/api/players", ctx -> new PlayerApiHandler(storage).handleList(ctx));
         route("GET", "/api/players/{name}", ctx -> new PlayerApiHandler(storage).handleGet(ctx));
-        route("PUT", "/api/players/{name}/premium", ctx -> new PlayerApiHandler(storage,
-                premiumToggleListener, toggleConfirmWaitMs).handleSetPremium(ctx, true));
-        route("PUT", "/api/players/{name}/cracked", ctx -> new PlayerApiHandler(storage,
-                premiumToggleListener, toggleConfirmWaitMs).handleSetPremium(ctx, false));
-        route("DELETE", "/api/players/{name}", ctx -> new PlayerApiHandler(storage).handleDelete(ctx));
+        route("PUT", "/api/players/{name}/premium", ctx -> playerApiHandler(true).handleSetPremium(ctx, true));
+        route("PUT", "/api/players/{name}/cracked", ctx -> playerApiHandler(true).handleSetPremium(ctx, false));
+        route("DELETE", "/api/players/{name}", ctx -> playerApiHandler(false).handleDelete(ctx));
 
         // Anti-bot API
         route("GET", "/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
@@ -388,6 +492,17 @@ public class WebServer {
         routes.add(new Route(method, splitPath(pattern), handler, readsBody));
     }
 
+    private PlayerApiHandler playerApiHandler(boolean toggleRoute) {
+        AuditLog audit = new AuditLog(auditSink, auditMessages);
+        return new PlayerApiHandler(storage,
+                toggleRoute ? premiumToggleListener : null,
+                toggleConfirmWaitMs,
+                toggleRoute ? null : premiumDeleteListener,
+                audit,
+                toggleRoute ? toggleWaitScheduler : null,
+                operationCoordinator);
+    }
+
     /**
      * Handle one HTTP exchange: security headers, CORS, rate limit and token
      * check for the API, then the matching route or a static panel file.
@@ -400,11 +515,26 @@ public class WebServer {
         String method = head ? "GET" : requestMethod;
         PanelContext ctx = null;
         boolean clientAborted = false;
+        boolean deferred = false;
         try {
             String[] segments = decodeSegments(splitPath(exchange.getRequestURI().getRawPath()));
             String path = "/" + String.join("/", segments);
 
             ctx = new PanelContext(exchange, method, path);
+            final PanelContext requestCtx = ctx;
+            final boolean includeBody = !head;
+            requestCtx.setDeferredFinisher(() -> {
+                synchronized (deferredLock) {
+                    pendingDeferred.remove(requestCtx);
+                }
+                try {
+                    requestCtx.send(includeBody);
+                } catch (IOException e) {
+                    log.warn("Could not send the web panel response: {}", e.getMessage());
+                } finally {
+                    exchange.close();
+                }
+            });
             applySecurityHeaders(ctx);
             applyCors(ctx);
 
@@ -445,6 +575,23 @@ public class WebServer {
                 }
                 ctx.setPathParams(match.params);
                 match.route.handler.handle(ctx);
+                if (ctx.isDeferred()) {
+                    deferred = true;
+                    boolean completeNow;
+                    synchronized (deferredLock) {
+                        completeNow = stopping;
+                        if (!completeNow) {
+                            pendingDeferred.add(ctx);
+                        }
+                    }
+                    if (completeNow) {
+                        ctx.completeDeferred(c -> c.status(503).json(error("Web panel stopped")));
+                    } else if (ctx.isCompleted()) {
+                        synchronized (deferredLock) {
+                            pendingDeferred.remove(ctx);
+                        }
+                    }
+                }
                 return;
             }
 
@@ -482,14 +629,17 @@ public class WebServer {
                 sendFallback(exchange, 500, "Internal error");
             }
         } finally {
-            if (ctx != null && !clientAborted) {
-                try {
-                    ctx.send(!head);
-                } catch (IOException e) {
-                    log.warn("Could not send the web panel response: {}", e.getMessage());
+            if (!deferred) {
+                if (ctx != null && !clientAborted) {
+                    ctx.markCompleted();
+                    try {
+                        ctx.send(!head);
+                    } catch (IOException e) {
+                        log.warn("Could not send the web panel response: {}", e.getMessage());
+                    }
                 }
+                exchange.close();
             }
-            exchange.close();
         }
     }
 

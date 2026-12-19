@@ -6,6 +6,7 @@
 package com.github.hayston1001.fastloginplus.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -18,9 +19,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -329,4 +335,79 @@ class WebServerPlayerApiTest {
         assertTrue(response.body().contains("\"reason\":\"no-storage\""), response.body());
     }
 
+    @Test
+    void toggleUnknownPlayerWithListenerReturns404AndNeverCallsListener() throws Exception {
+        when(storage.findProfileByName("Ghost")).thenReturn(null);
+        AtomicInteger calls = new AtomicInteger();
+        startServer((name, premium) -> {
+            calls.incrementAndGet();
+            return CompletableFuture.completedFuture(PremiumToggleResult.noop());
+        });
+
+        HttpResponse<String> response = request("PUT", "/api/players/Ghost/premium");
+
+        assertEquals(404, response.statusCode(), response.body());
+        assertEquals(0, calls.get(), "unknown players must never reach the platform toggle");
     }
+
+    @Test
+    void deleteFiresToggleEventListenerAndAudit() throws Exception {
+        StoredProfile alice = alice();
+        when(storage.findProfileByName("Alice")).thenReturn(alice);
+        when(storage.deleteProfile("Alice")).thenReturn(true);
+        runLockInMock();
+        List<String> audits = new CopyOnWriteArrayList<>();
+        AtomicReference<StoredProfile> notified = new AtomicReference<>();
+        server = new WebServer(LoggerFactory.getLogger("WebServerPlayerApiTest"),
+                storage, null, "test", null);
+        server.setAuditSink(audits::add);
+        server.setPremiumDeleteListener(notified::set);
+        server.start("127.0.0.1", 0, TOKEN);
+        baseUri = "http://127.0.0.1:" + server.port();
+
+        HttpResponse<String> response = request("DELETE", "/api/players/Alice");
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"success\":true"), response.body());
+        assertSame(alice, notified.get(), "delete listener must receive the deleted profile");
+        assertEquals(1, audits.size(), "delete must write one audit entry");
+        assertTrue(audits.get(0).contains("Alice"), audits.get(0));
+    }
+
+    @Test
+    void deleteIsRefusedWhilePremiumToggleIsPending() throws Exception {
+        StoredProfile alice = alice();
+        when(storage.findProfileByName("Alice")).thenReturn(alice);
+        when(storage.deleteProfile("Alice")).thenReturn(true);
+        runLockInMock();
+        CompletableFuture<PremiumToggleResult> pending = new CompletableFuture<>();
+        CountDownLatch toggleStarted = new CountDownLatch(1);
+        server = new WebServer(LoggerFactory.getLogger("WebServerPlayerApiTest"),
+                storage, null, "test", null);
+        server.setToggleConfirmWaitMs(3000);
+        server.setPremiumToggleListener((name, premium) -> {
+            toggleStarted.countDown();
+            return pending;
+        });
+        server.start("127.0.0.1", 0, TOKEN);
+        baseUri = "http://127.0.0.1:" + server.port();
+
+        CompletableFuture<HttpResponse<String>> toggle = client.sendAsync(
+                HttpRequest.newBuilder(URI.create(baseUri + "/api/players/Alice/premium"))
+                        .header("Authorization", "Bearer " + TOKEN)
+                        .PUT(HttpRequest.BodyPublishers.ofString("{}"))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertTrue(toggleStarted.await(2, TimeUnit.SECONDS), "toggle must reach the listener");
+
+        HttpResponse<String> refused = request("DELETE", "/api/players/Alice");
+        assertEquals(409, refused.statusCode(), refused.body());
+        verify(storage, never()).deleteProfile("Alice");
+
+        pending.complete(PremiumToggleResult.noop());
+        assertEquals(200, toggle.get(5, TimeUnit.SECONDS).statusCode());
+
+        HttpResponse<String> deleted = request("DELETE", "/api/players/Alice");
+        assertEquals(200, deleted.statusCode(), deleted.body());
+        verify(storage).deleteProfile("Alice");
+    }
+}

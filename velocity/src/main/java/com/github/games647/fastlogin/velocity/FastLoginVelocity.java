@@ -37,6 +37,8 @@ import com.github.games647.fastlogin.core.shared.AuthMeProxyPin;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.JavaVersions;
 import com.github.games647.fastlogin.core.shared.PlatformPlugin;
+import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
+import com.github.games647.fastlogin.velocity.event.VelocityFastLoginPremiumToggleEvent;
 import com.github.games647.fastlogin.velocity.listener.ConnectListener;
 import com.github.games647.fastlogin.velocity.listener.PluginMessageListener;
 import com.github.games647.fastlogin.velocity.task.AsyncToggleMessage;
@@ -228,14 +230,7 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
                     .map(Player::getUsername)
                     .collect(java.util.stream.Collectors.toList()));
 
-            // Premium toggle listener: perform the full toggle exactly like the
-            // /premium and /cracked command flow - database update, Mojang UUID
-            // resolution, toggle event and kick. Feedback goes to the console.
-            webServer.setPremiumToggleListener((playerName, premium) -> {
-                AsyncToggleMessage task = new AsyncToggleMessage(core, "console", playerName, premium, false);
-                getScheduler().runAsync(task);
-                return task.getResult();
-            });
+            wireWebPanelListeners(webServer);
 
             // Set the TCCL to the plugin classloader so the panel's SLF4J
             // provider can be discovered inside the shaded JAR.
@@ -254,6 +249,21 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
             logger.error("Failed to start web management panel", e);
             webServer = null;
         }
+    }
+
+    void wireWebPanelListeners(WebServer webServer) {
+        // Premium toggle listener: perform the full toggle exactly like the
+        // /premium and /cracked command flow - database update, Mojang UUID
+        // resolution, toggle event and kick. Feedback goes to the console.
+        webServer.setPremiumToggleListener((playerName, premium) -> {
+            AsyncToggleMessage task = new AsyncToggleMessage(core, "console", playerName, premium, false);
+            getScheduler().runAsync(task);
+            return task.getResult();
+        });
+        // /flp delete already committed the removal; only notify listeners with
+        // the same event and reason the command uses.
+        webServer.setPremiumDeleteListener(profile -> server.getEventManager().fire(
+                new VelocityFastLoginPremiumToggleEvent(profile, PremiumToggleReason.COMMAND_OTHER)));
     }
 
     /**

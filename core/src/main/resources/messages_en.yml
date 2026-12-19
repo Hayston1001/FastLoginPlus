@@ -54,6 +54,8 @@ web-audit-unban: '[WebUI] Unbanned IP %ip%'
 web-audit-unban-refused: '[WebUI] Unban of IP %ip% refused: %reason%'
 web-audit-token-rotate: '[WebUI] Panel token rotated'
 web-audit-token-rotate-failed: '[WebUI] Panel token rotation failed: %reason%'
+web-audit-player-delete: '[WebUI] Deleted player %name%'
+web-audit-player-delete-refused: '[WebUI] Delete of player %name% refused: %reason%'
 
 # ====== Bukkit/Spigot ======
 

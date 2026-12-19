@@ -8,6 +8,7 @@ package com.github.games647.fastlogin.bungee;
 import com.github.games647.fastlogin.bungee.event.BungeeFastLoginPremiumToggleEvent;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.hayston1001.fastloginplus.web.PremiumDeleteListener;
 import com.github.hayston1001.fastloginplus.web.WebServer;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.plugin.PluginManager;
@@ -31,6 +32,29 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FastLoginBungeeWebWiringTest {
+
+    @Test
+    void webDeleteListenerFiresCommandOtherToggleEvent() {
+        FastLoginBungee plugin = mock(FastLoginBungee.class, CALLS_REAL_METHODS);
+        ProxyServer proxy = mock(ProxyServer.class);
+        PluginManager pluginManager = mock(PluginManager.class);
+        doReturn(proxy).when(plugin).getProxy();
+        when(proxy.getPluginManager()).thenReturn(pluginManager);
+        WebServer webServer = mock(WebServer.class);
+
+        plugin.wireWebPanelListeners(webServer);
+
+        ArgumentCaptor<PremiumDeleteListener> listener = ArgumentCaptor.forClass(PremiumDeleteListener.class);
+        verify(webServer).setPremiumDeleteListener(listener.capture());
+        StoredProfile profile = mock(StoredProfile.class);
+        listener.getValue().onPremiumDelete(profile);
+
+        ArgumentCaptor<BungeeFastLoginPremiumToggleEvent> event =
+                ArgumentCaptor.forClass(BungeeFastLoginPremiumToggleEvent.class);
+        verify(pluginManager).callEvent(event.capture());
+        assertSame(profile, event.getValue().getProfile());
+        assertEquals(PremiumToggleReason.COMMAND_OTHER, event.getValue().getReason());
+    }
 
     @Test
     void failedConfigLoadStopsBeforeDatabaseListenersAndWebPanel(@TempDir Path dataDir) throws Exception {

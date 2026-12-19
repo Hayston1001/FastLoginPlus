@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.sun.net.httpserver.HttpExchange;
 
@@ -36,6 +37,9 @@ public final class PanelContext {
     private String contentType;
     private byte[] responseBody = new byte[0];
     private final Map<String, String> responseHeaders = new LinkedHashMap<>();
+    private boolean deferred;
+    private boolean completed;
+    private Runnable deferredFinisher;
 
     PanelContext(HttpExchange exchange, String method, String path) {
         this.exchange = exchange;
@@ -201,6 +205,67 @@ public final class PanelContext {
 
     int status() {
         return status;
+    }
+
+    void setDeferredFinisher(Runnable finisher) {
+        synchronized (this) {
+            this.deferredFinisher = finisher;
+        }
+    }
+
+    /**
+     * Mark this request as answered asynchronously. The dispatcher will keep
+     * the exchange open until {@link #completeDeferred(Consumer)} sends the
+     * response.
+     *
+     * @return true when the request can still be deferred
+     */
+    boolean defer() {
+        synchronized (this) {
+            if (completed) {
+                return false;
+            }
+            deferred = true;
+            return true;
+        }
+    }
+
+    boolean isDeferred() {
+        synchronized (this) {
+            return deferred;
+        }
+    }
+
+    boolean isCompleted() {
+        synchronized (this) {
+            return completed;
+        }
+    }
+
+    void markCompleted() {
+        synchronized (this) {
+            completed = true;
+        }
+    }
+
+    /**
+     * Build and send the response from an asynchronous completion path.
+     *
+     * @param writer writes the response fields on this context
+     */
+    void completeDeferred(Consumer<PanelContext> writer) {
+        Runnable finisher;
+        synchronized (this) {
+            if (!deferred || completed) {
+                return;
+            }
+            writer.accept(this);
+            completed = true;
+            finisher = deferredFinisher;
+        }
+        if (finisher != null) {
+            finisher.run();
+        }
     }
 
     void send(boolean includeBody) throws IOException {

@@ -8,6 +8,7 @@ package com.github.games647.fastlogin.bukkit;
 import com.github.games647.fastlogin.bukkit.event.BukkitFastLoginPremiumToggleEvent;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.hayston1001.fastloginplus.web.PremiumDeleteListener;
 import com.github.hayston1001.fastloginplus.web.WebServer;
 import org.bukkit.Server;
 import org.bukkit.command.ConsoleCommandSender;
@@ -49,5 +50,31 @@ class FastLoginBukkitStartupTest {
         verify(plugin).setEnabled(false);
         verify(plugin, never()).getServer();
         verify(logger).error(contains("config.yml"));
+    }
+
+    @Test
+    void webDeleteListenerFiresCommandOtherEventWithConsoleInvoker() {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, CALLS_REAL_METHODS);
+        WebServer webServer = mock(WebServer.class);
+        Server server = mock(Server.class);
+        PluginManager pluginManager = mock(PluginManager.class);
+        ConsoleCommandSender console = mock(ConsoleCommandSender.class);
+        doReturn(server).when(plugin).getServer();
+        when(server.getPluginManager()).thenReturn(pluginManager);
+        when(server.getConsoleSender()).thenReturn(console);
+
+        plugin.wireWebPanelListeners(webServer);
+
+        ArgumentCaptor<PremiumDeleteListener> listener = ArgumentCaptor.forClass(PremiumDeleteListener.class);
+        verify(webServer).setPremiumDeleteListener(listener.capture());
+        StoredProfile profile = mock(StoredProfile.class);
+        listener.getValue().onPremiumDelete(profile);
+
+        ArgumentCaptor<BukkitFastLoginPremiumToggleEvent> event =
+                ArgumentCaptor.forClass(BukkitFastLoginPremiumToggleEvent.class);
+        verify(pluginManager).callEvent(event.capture());
+        assertSame(profile, event.getValue().getProfile());
+        assertEquals(PremiumToggleReason.COMMAND_OTHER, event.getValue().getReason());
+        assertSame(console, event.getValue().getInvoker());
     }
 }

@@ -11,10 +11,20 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
@@ -28,16 +38,23 @@ import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
  */
 public class PlayerApiHandler {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(PlayerApiHandler.class);
+
     // The API waits this long for a platform-side toggle result before it
     // reports 202 pending. Package-private so WebServer can override it in
     // tests without sleeping five seconds.
     static final long TOGGLE_CONFIRM_WAIT_MS = 5000L;
 
     private static final String RETRY_AFTER_SECONDS = "2";
+    private static final String DELETE_PENDING_TOGGLE = "Player has a pending premium toggle";
 
     private final SQLStorage storage;
     private final PremiumToggleListener toggleListener;
+    private final PremiumDeleteListener deleteListener;
     private final long confirmWaitMs;
+    private final AuditLog audit;
+    private final ScheduledExecutorService toggleScheduler;
+    private final PlayerOperationCoordinator coordinator;
 
     /**
      * Creates a handler without a platform toggle listener.
@@ -45,7 +62,8 @@ public class PlayerApiHandler {
      * @param storage the storage backend
      */
     public PlayerApiHandler(SQLStorage storage) {
-        this(storage, null, TOGGLE_CONFIRM_WAIT_MS);
+        this(storage, null, TOGGLE_CONFIRM_WAIT_MS, null, null, null,
+                new PlayerOperationCoordinator());
     }
 
     /**
@@ -55,7 +73,8 @@ public class PlayerApiHandler {
      * @param toggleListener callback invoked after premium status is toggled via the WebUI
      */
     public PlayerApiHandler(SQLStorage storage, PremiumToggleListener toggleListener) {
-        this(storage, toggleListener, TOGGLE_CONFIRM_WAIT_MS);
+        this(storage, toggleListener, TOGGLE_CONFIRM_WAIT_MS, null, null, null,
+                new PlayerOperationCoordinator());
     }
 
     /**
@@ -66,9 +85,21 @@ public class PlayerApiHandler {
      * @param confirmWaitMs  how long to wait for the platform result
      */
     PlayerApiHandler(SQLStorage storage, PremiumToggleListener toggleListener, long confirmWaitMs) {
+        this(storage, toggleListener, confirmWaitMs, null, null, null,
+                new PlayerOperationCoordinator());
+    }
+
+    PlayerApiHandler(SQLStorage storage, PremiumToggleListener toggleListener, long confirmWaitMs,
+                     PremiumDeleteListener deleteListener, AuditLog audit,
+                     ScheduledExecutorService toggleScheduler,
+                     PlayerOperationCoordinator coordinator) {
         this.storage = storage;
         this.toggleListener = toggleListener;
+        this.deleteListener = deleteListener;
         this.confirmWaitMs = confirmWaitMs;
+        this.audit = audit;
+        this.toggleScheduler = toggleScheduler;
+        this.coordinator = coordinator;
     }
 
     /**
@@ -198,28 +229,8 @@ public class PlayerApiHandler {
             return;
         }
 
-        // In proxy setups the backend may have no local database (storage is
-        // null there); the existence check is skipped and the platform
-        // listener — which relays to the proxy — is the authority.
-        StoredProfile profile = null;
-        if (storage != null) {
-            try {
-                // Strict lookup so unknown players get a 404 and the fallback
-                // path below can never INSERT a fresh row for them
-                profile = storage.findProfileByName(name);
-            } catch (StorageUnavailableException e) {
-                respond(ctx, name, premium,
-                        PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
-                return;
-            }
-            if (profile == null) {
-                respond(ctx, name, premium, PremiumToggleResult.failed(Reason.NOT_FOUND));
-                return;
-            }
-        }
-
         if (toggleListener != null) {
-            handleListenerToggle(ctx, name, premium);
+            handleListenerPath(ctx, name, premium);
             return;
         }
 
@@ -266,45 +277,181 @@ public class PlayerApiHandler {
         }
     }
 
-    private void handleListenerToggle(PanelContext ctx, String name, boolean premium) {
+    private void handleListenerPath(PanelContext ctx, String name, boolean premium) {
+        PlayerOperationCoordinator.ToggleLease lease = null;
+        if (storage != null) {
+            // In proxy setups the backend may have no local database (storage is
+            // null there); the platform listener — which relays to the proxy — is
+            // the authority. Otherwise the strict existence check runs under the
+            // same per-name coordinator lock as a panel delete, and the toggle
+            // lease blocks a delete until the platform future completes.
+            PlayerOperationCoordinator.ToggleLease[] leaseHolder =
+                    new PlayerOperationCoordinator.ToggleLease[1];
+            boolean[] executed = new boolean[1];
+            Supplier<Boolean> check = () -> {
+                executed[0] = true;
+                coordinator.withNameLock(name, () -> {
+                    // Strict lookup so unknown players get a 404 and a platform
+                    // toggle can never see a fabricated placeholder for them.
+                    StoredProfile profile = storage.findProfileByName(name);
+                    if (profile != null) {
+                        leaseHolder[0] = coordinator.beginToggle(name);
+                    }
+                    return null;
+                });
+                return leaseHolder[0] != null;
+            };
+            try {
+                storage.withNameLock(name, check);
+                if (!executed[0]) {
+                    // A no-op/stubbed storage lock must not skip the check.
+                    check.get();
+                }
+            } catch (StorageUnavailableException e) {
+                respond(ctx, name, premium,
+                        PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
+                return;
+            }
+            if (leaseHolder[0] == null) {
+                respond(ctx, name, premium, PremiumToggleResult.failed(Reason.NOT_FOUND));
+                return;
+            }
+            lease = leaseHolder[0];
+        }
+        dispatchListenerToggle(ctx, name, premium, lease);
+    }
+
+    private void dispatchListenerToggle(PanelContext ctx, String name, boolean premium,
+                                        PlayerOperationCoordinator.ToggleLease lease) {
         CompletableFuture<PremiumToggleResult> future;
         try {
             future = toggleListener.onPremiumToggle(name, premium);
         } catch (RuntimeException e) {
+            if (lease != null) {
+                lease.end();
+            }
             respond(ctx, name, premium, PremiumToggleResult.failed(Reason.INTERNAL));
             return;
         }
         if (future == null) {
+            if (lease != null) {
+                lease.end();
+            }
             // Contract violation: without a future there is no result to confirm.
             respond(ctx, name, premium, PremiumToggleResult.failed(Reason.INTERNAL));
             return;
         }
+        if (lease != null) {
+            future.whenComplete((ignored, error) -> lease.end());
+        }
 
-        PremiumToggleResult result;
+        if (future.isDone()) {
+            respond(ctx, name, premium, completedResult(future));
+            return;
+        }
+
+        ScheduledExecutorService scheduler = toggleScheduler;
+        if (scheduler == null) {
+            // Direct handler use (without WebServer): preserve the bounded
+            // blocking wait behavior.
+            respond(ctx, name, premium, awaitResult(future));
+            return;
+        }
+
+        if (!ctx.defer()) {
+            return;
+        }
+        scheduleAsyncResponse(ctx, name, premium, future, scheduler, lease);
+    }
+
+    private void scheduleAsyncResponse(PanelContext ctx, String name, boolean premium,
+                                       CompletableFuture<PremiumToggleResult> future,
+                                       ScheduledExecutorService scheduler,
+                                       PlayerOperationCoordinator.ToggleLease lease) {
+        CompletableFuture<PremiumToggleResult> outcome = new CompletableFuture<>();
+        AtomicReference<ScheduledFuture<?>> timeoutRef = new AtomicReference<>();
+        outcome.whenComplete((result, error) -> {
+            ScheduledFuture<?> timeout = timeoutRef.get();
+            if (timeout != null) {
+                timeout.cancel(false);
+            }
+            PremiumToggleResult response = error != null || result == null
+                    ? PremiumToggleResult.failed(Reason.INTERNAL) : result;
+            ctx.completeDeferred(c -> respond(c, name, premium, response));
+        });
+
         try {
-            result = future.get(confirmWaitMs, TimeUnit.MILLISECONDS);
-            if (result == null) {
+            ScheduledFuture<?> timeout = scheduler.schedule(
+                    () -> outcome.complete(PremiumToggleResult.pending(Reason.TIMEOUT)),
+                    confirmWaitMs, TimeUnit.MILLISECONDS);
+            timeoutRef.set(timeout);
+            if (outcome.isDone()) {
+                timeout.cancel(false);
+            }
+        } catch (RejectedExecutionException e) {
+            ctx.completeDeferred(c -> c.status(503).json(of("error", "Web panel stopped")));
+            return;
+        }
+
+        future.whenComplete((result, error) -> {
+            if (lease != null) {
+                lease.end();
+            }
+            if (error != null) {
+                outcome.complete(mapFailure(unwrap(error)));
+            } else if (result == null) {
                 // Contract violation: a completed future without a result cannot
                 // be treated as a confirmed toggle.
-                result = PremiumToggleResult.failed(Reason.INTERNAL);
+                outcome.complete(PremiumToggleResult.failed(Reason.INTERNAL));
+            } else {
+                outcome.complete(result);
             }
+        });
+    }
+
+    private PremiumToggleResult awaitResult(CompletableFuture<PremiumToggleResult> future) {
+        try {
+            PremiumToggleResult result = future.get(confirmWaitMs, TimeUnit.MILLISECONDS);
+            return result == null ? PremiumToggleResult.failed(Reason.INTERNAL) : result;
         } catch (TimeoutException e) {
             // The platform is still working. The eventual result is not used for
             // this response; the client can retry and will get NOOP/SUCCESS then.
-            respond(ctx, name, premium, PremiumToggleResult.pending(Reason.TIMEOUT));
-            return;
+            return PremiumToggleResult.pending(Reason.TIMEOUT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            respond(ctx, name, premium, PremiumToggleResult.failed(Reason.INTERNAL));
-            return;
+            return PremiumToggleResult.failed(Reason.INTERNAL);
         } catch (ExecutionException e) {
-            result = mapFailure(e.getCause());
+            return mapFailure(e.getCause());
+        } catch (CancellationException e) {
+            return PremiumToggleResult.failed(Reason.INTERNAL);
         }
-        respond(ctx, name, premium, result);
+    }
+
+    private static PremiumToggleResult completedResult(CompletableFuture<PremiumToggleResult> future) {
+        try {
+            PremiumToggleResult result = future.get();
+            return result == null ? PremiumToggleResult.failed(Reason.INTERNAL) : result;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return PremiumToggleResult.failed(Reason.INTERNAL);
+        } catch (ExecutionException e) {
+            return mapFailure(e.getCause());
+        } catch (CancellationException e) {
+            return PremiumToggleResult.failed(Reason.INTERNAL);
+        }
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        Throwable current = error;
+        while (current instanceof CompletionException && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     private static PremiumToggleResult mapFailure(Throwable cause) {
-        if (cause instanceof StorageUnavailableException) {
+        Throwable current = unwrap(cause);
+        if (current instanceof StorageUnavailableException) {
             return PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE);
         }
         return PremiumToggleResult.failed(Reason.INTERNAL);
@@ -327,12 +474,18 @@ public class PlayerApiHandler {
             return;
         }
 
-        // Run the premium-check and the delete under the same name-level
-        // striped lock so a concurrent premium toggle cannot flip the row
-        // between the check and the delete (TOCTOU).
+        // Run the premium-check and the delete under the storage name lock,
+        // and coordinate with pending panel toggles under the same per-name
+        // operation lock. A platform toggle loaded with placeholder semantics
+        // must never run against a row deleted while its request was pending.
         final String[] error = new String[1];
+        final StoredProfile[] deletedProfile = new StoredProfile[1];
         try {
-            boolean deleted = storage.withNameLock(name, () -> {
+            boolean deleted = storage.withNameLock(name, () -> coordinator.withNameLock(name, () -> {
+                if (coordinator.isToggleActive(name)) {
+                    error[0] = DELETE_PENDING_TOGGLE;
+                    return false;
+                }
                 // Strict lookup - unknown names reach the 404 branch
                 StoredProfile profile = storage.findProfileByName(name);
 
@@ -354,21 +507,66 @@ public class PlayerApiHandler {
                     if (after == null) {
                         error[0] = "Player not found";
                     }
+                } else {
+                    deletedProfile[0] = profile;
                 }
                 return removed;
-            });
+            }));
 
             if (error[0] != null) {
-                ctx.status("Player not found".equals(error[0]) ? 404 : 400)
-                        .json(of("error", error[0]));
+                recordDeleteRefused(name, deleteRefusalCode(error[0]));
+                ctx.status(deleteStatus(error[0])).json(of("error", error[0]));
             } else if (deleted) {
+                if (audit != null) {
+                    audit.playerDeleteApplied(name);
+                }
+                notifyDeleted(deletedProfile[0]);
                 ctx.json(of("success", true, "name", name));
             } else {
+                recordDeleteRefused(name, "delete-failed");
                 ctx.status(500).json(of("error", "Failed to delete player"));
             }
         } catch (StorageUnavailableException e) {
+            recordDeleteRefused(name, "storage-unavailable");
             ctx.status(503).json(of("error", "storage unavailable"));
         }
+    }
+
+    private void recordDeleteRefused(String name, String code) {
+        if (audit != null) {
+            audit.playerDeleteRefused(name, code);
+        }
+    }
+
+    private void notifyDeleted(StoredProfile profile) {
+        if (deleteListener != null && profile != null) {
+            try {
+                deleteListener.onPremiumDelete(profile);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Failed to fire the premium delete listener for {}",
+                        profile.getName(), e);
+            }
+        }
+    }
+
+    private static int deleteStatus(String error) {
+        if ("Player not found".equals(error)) {
+            return 404;
+        }
+        if (DELETE_PENDING_TOGGLE.equals(error)) {
+            return 409;
+        }
+        return 400;
+    }
+
+    private static String deleteRefusalCode(String error) {
+        if ("Player not found".equals(error)) {
+            return "not-found";
+        }
+        if (DELETE_PENDING_TOGGLE.equals(error)) {
+            return "toggle-pending";
+        }
+        return "premium";
     }
 
     private void respond(PanelContext ctx, String name, boolean premium, PremiumToggleResult result) {

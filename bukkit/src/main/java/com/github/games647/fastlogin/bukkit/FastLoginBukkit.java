@@ -42,6 +42,7 @@ import com.comphenix.protocol.ProtocolLibrary;
 import com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator;
 import com.github.games647.fastlogin.bukkit.compat.AuthMeVersionDetector;
 import com.github.games647.fastlogin.bukkit.command.FlpCommand;
+import com.github.games647.fastlogin.bukkit.event.BukkitFastLoginPremiumToggleEvent;
 import com.github.games647.fastlogin.bukkit.listener.ConnectionListener;
 import com.github.games647.fastlogin.bukkit.listener.FloodgatePreLoginListener;
 import com.github.games647.fastlogin.bukkit.listener.PaperCacheListener;
@@ -64,6 +65,7 @@ import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
 import com.github.games647.fastlogin.core.shared.WebPanelPlacement;
+import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.hayston1001.fastloginplus.web.WebServer;
 
 /**
@@ -452,19 +454,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     .collect(java.util.stream.Collectors.toList());
             });
 
-            // Premium toggle listener: perform the full toggle exactly like the
-            // /premium and /cracked commands - relay to the proxy (with offline
-            // queueing) or local database update + event + kick.
-            webServer.setPremiumToggleListener((playerName, premium) -> {
-                if (bungeeManager.isEnabled()) {
-                    // The panel is skipped behind a proxy; keep the relay path
-                    // safe and never report a relayed request as confirmed.
-                    relayToggleToProxy(playerName, premium);
-                    return CompletableFuture.completedFuture(
-                            PremiumToggleResult.pending(Reason.RELAY_UNCONFIRMED));
-                }
-                return performLocalPremiumToggle(playerName, premium);
-            });
+            wireWebPanelListeners(webServer);
 
             // Set the TCCL to the plugin classloader so the panel's SLF4J
             // provider can be discovered inside the shaded JAR. Bukkit's
@@ -484,6 +474,27 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             logger.error("Failed to start web management panel", e);
             webServer = null;
         }
+    }
+
+    void wireWebPanelListeners(WebServer webServer) {
+        // Premium toggle listener: perform the full toggle exactly like the
+        // /premium and /cracked commands - relay to the proxy (with offline
+        // queueing) or local database update + event + kick.
+        webServer.setPremiumToggleListener((playerName, premium) -> {
+            if (bungeeManager.isEnabled()) {
+                // The panel is skipped behind a proxy; keep the relay path
+                // safe and never report a relayed request as confirmed.
+                relayToggleToProxy(playerName, premium);
+                return CompletableFuture.completedFuture(
+                        PremiumToggleResult.pending(Reason.RELAY_UNCONFIRMED));
+            }
+            return performLocalPremiumToggle(playerName, premium);
+        });
+        // /flp delete already committed the removal; only notify listeners with
+        // the same event, invoker and reason the command uses.
+        webServer.setPremiumDeleteListener(profile -> getServer().getPluginManager().callEvent(
+                new BukkitFastLoginPremiumToggleEvent(getServer().getConsoleSender(), profile,
+                        PremiumToggleReason.COMMAND_OTHER)));
     }
 
     /**

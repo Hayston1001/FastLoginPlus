@@ -8,8 +8,12 @@ package com.github.games647.fastlogin.bungee.task;
 import com.github.games647.craftapi.resolver.MojangResolver;
 import com.github.games647.fastlogin.bungee.FastLoginBungee;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
+import com.github.games647.fastlogin.core.shared.PremiumToggleResult.State;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -49,7 +53,7 @@ class AsyncToggleMessageTest {
         when(core.getMessage("database-error")).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
-        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(storage.findProfileByName("TestUser")).thenReturn(profile);
         when(profile.isOnlinemodePreferred()).thenReturn(false);
         when(resolver.findProfile("TestUser")).thenReturn(Optional.empty());
         when(storage.saveQuietly(profile)).thenReturn(false);
@@ -84,7 +88,7 @@ class AsyncToggleMessageTest {
         when(core.getMessage("database-error")).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
-        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(storage.findProfileByName("TestUser")).thenReturn(profile);
         when(profile.isExistingPlayer()).thenReturn(true);
         when(profile.isOnlinemodePreferred()).thenReturn(false);
         when(profile.isSameNameCracked()).thenReturn(true);
@@ -121,7 +125,7 @@ class AsyncToggleMessageTest {
         when(core.isDebug()).thenReturn(false);
         when(core.getMessage("already-exists-other")).thenReturn("already premium");
         when(carrier.getName()).thenReturn("Admin");
-        when(storage.loadProfile("Target")).thenReturn(profile);
+        when(storage.findProfileByName("Target")).thenReturn(profile);
         when(profile.isOnlinemodePreferred()).thenReturn(true);
         doAnswer(invocation -> {
             ((Runnable) invocation.getArgument(1)).run();
@@ -142,5 +146,72 @@ class AsyncToggleMessageTest {
             verify(carrier).sendMessage(carrierMessage.capture());
             assertEquals("already premium", BaseComponent.toPlainText(carrierMessage.getValue()));
         }
+    }
+
+    @Test
+    void missingProfileIsNotFoundAndNotRecreated() {
+        for (boolean toPremium : new boolean[]{true, false}) {
+            FastLoginCore core = mock(FastLoginCore.class);
+            FastLoginBungee plugin = mock(FastLoginBungee.class);
+            SQLStorage storage = mock(SQLStorage.class);
+            ProxiedPlayer sender = mock(ProxiedPlayer.class);
+
+            when(core.getStorage()).thenReturn(storage);
+            when(core.getPlugin()).thenReturn(plugin);
+            when(core.isDebug()).thenReturn(false);
+            when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
+            when(sender.getName()).thenReturn("Admin");
+            when(storage.findProfileByName("Ghost")).thenReturn(null);
+            doAnswer(invocation -> {
+                ((Runnable) invocation.getArgument(1)).run();
+                return null;
+            }).when(storage).withNameLock(eq("Ghost"), any(Runnable.class));
+
+            AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", toPremium, false);
+            task.run();
+
+            PremiumToggleResult result = task.getResult().join();
+            assertEquals(State.FAILED, result.getState());
+            assertEquals(Reason.NOT_FOUND, result.getReason());
+            verify(storage, never()).saveQuietly(any(StoredProfile.class));
+            verify(core, never()).getConfig();
+            verify(plugin, never()).getProxy();
+            verify(plugin, never()).getScheduler();
+        }
+    }
+
+    @Test
+    void databaseQueryFailureReportsStorageUnavailableWithoutSaving() {
+        FastLoginCore core = mock(FastLoginCore.class);
+        FastLoginBungee plugin = mock(FastLoginBungee.class);
+        SQLStorage storage = mock(SQLStorage.class);
+        ProxiedPlayer sender = mock(ProxiedPlayer.class);
+
+        when(core.getStorage()).thenReturn(storage);
+        when(core.getPlugin()).thenReturn(plugin);
+        when(core.isDebug()).thenReturn(false);
+        when(core.getMessage("database-error")).thenReturn("database error");
+        when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
+        when(sender.getName()).thenReturn("Ghost");
+        when(storage.findProfileByName("Ghost"))
+                .thenThrow(new StorageUnavailableException("down", null));
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(1)).run();
+            return null;
+        }).when(storage).withNameLock(eq("Ghost"), any(Runnable.class));
+
+        AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", true, true);
+        task.run();
+
+        PremiumToggleResult result = task.getResult().join();
+        assertEquals(State.FAILED, result.getState());
+        assertEquals(Reason.STORAGE_UNAVAILABLE, result.getReason());
+        ArgumentCaptor<BaseComponent[]> message = ArgumentCaptor.forClass(BaseComponent[].class);
+        verify(sender).sendMessage(message.capture());
+        assertEquals("database error", BaseComponent.toPlainText(message.getValue()));
+        verify(storage, never()).saveQuietly(any(StoredProfile.class));
+        verify(core, never()).getConfig();
+        verify(plugin, never()).getProxy();
+        verify(plugin, never()).getScheduler();
     }
 }

@@ -15,6 +15,7 @@ import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Kick;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult.Reason;
 import com.github.games647.fastlogin.core.shared.event.FastLoginPremiumToggleEvent.PremiumToggleReason;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
 import com.github.games647.fastlogin.core.message.ToggleFeedbackMessage;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
@@ -102,14 +103,30 @@ public class AsyncToggleMessage implements Runnable {
         core.getStorage().withNameLock(targetPlayer, this::turnOffPremiumLocked);
     }
 
-    private void turnOffPremiumLocked() {
-        StoredProfile playerProfile = core.getStorage().loadProfile(targetPlayer);
-        if (playerProfile == null) {
-            // null only on SQL exception — abort instead of NPE, give the invoker feedback
+    private StoredProfile findLockedProfile() {
+        try {
+            // Strict lookup under the name lock: a row deleted in the meantime
+            // must stay deleted instead of being re-created from a placeholder.
+            StoredProfile profile = core.getStorage().findProfileByName(targetPlayer);
+            if (profile == null) {
+                core.getPlugin().getLog().warn("Cannot toggle premium state for {}: player not found",
+                        targetPlayer);
+                result.complete(PremiumToggleResult.failed(Reason.NOT_FOUND));
+                return null;
+            }
+            return profile;
+        } catch (StorageUnavailableException ex) {
             core.getPlugin().getLog().warn("Cannot toggle premium state for {}: database query failed",
-                    targetPlayer);
+                    targetPlayer, ex);
             safeSendMessage("database-error");
             result.complete(PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
+            return null;
+        }
+    }
+
+    private void turnOffPremiumLocked() {
+        StoredProfile playerProfile = findLockedProfile();
+        if (playerProfile == null) {
             return;
         }
         //existing player is already fully cracked: no consent, no premium UUID
@@ -158,13 +175,8 @@ public class AsyncToggleMessage implements Runnable {
     }
 
     private void activatePremiumLocked() {
-        StoredProfile playerProfile = core.getStorage().loadProfile(targetPlayer);
+        StoredProfile playerProfile = findLockedProfile();
         if (playerProfile == null) {
-            // null only on SQL exception — abort instead of NPE, give the invoker feedback
-            core.getPlugin().getLog().warn("Cannot toggle premium state for {}: database query failed",
-                    targetPlayer);
-            safeSendMessage("database-error");
-            result.complete(PremiumToggleResult.failed(Reason.STORAGE_UNAVAILABLE));
             return;
         }
         if (playerProfile.isOnlinemodePreferred()) {

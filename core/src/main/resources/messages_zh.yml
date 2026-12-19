@@ -54,6 +54,8 @@ web-audit-unban: '[WebUI] 已解封 IP %ip%'
 web-audit-unban-refused: '[WebUI] 拒绝解封 IP %ip%: %reason%'
 web-audit-token-rotate: '[WebUI] 面板令牌已轮换'
 web-audit-token-rotate-failed: '[WebUI] 面板令牌轮换失败: %reason%'
+web-audit-player-delete: '[WebUI] 已删除玩家 %name%'
+web-audit-player-delete-refused: '[WebUI] 拒绝删除玩家 %name%: %reason%'
 
 # ====== Bukkit/Spigot ======
 

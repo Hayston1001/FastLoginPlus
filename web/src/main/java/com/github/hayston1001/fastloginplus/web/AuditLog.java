@@ -28,6 +28,8 @@ final class AuditLog {
     static final String UNBAN_REFUSED = "web-audit-unban-refused";
     static final String TOKEN_ROTATE = "web-audit-token-rotate";
     static final String TOKEN_ROTATE_FAILED = "web-audit-token-rotate-failed";
+    static final String PLAYER_DELETE = "web-audit-player-delete";
+    static final String PLAYER_DELETE_REFUSED = "web-audit-player-delete-refused";
 
     // Built-in English defaults, mirroring messages_en.yml so embedders
     // without the message files still get readable audit lines.
@@ -41,6 +43,8 @@ final class AuditLog {
         defaults.put(UNBAN_REFUSED, "[WebUI] Unban of IP %ip% refused: %reason%");
         defaults.put(TOKEN_ROTATE, "[WebUI] Panel token rotated");
         defaults.put(TOKEN_ROTATE_FAILED, "[WebUI] Panel token rotation failed: %reason%");
+        defaults.put(PLAYER_DELETE, "[WebUI] Deleted player %name%");
+        defaults.put(PLAYER_DELETE_REFUSED, "[WebUI] Delete of player %name% refused: %reason%");
         FALLBACK = Collections.unmodifiableMap(defaults);
     }
 
@@ -87,6 +91,14 @@ final class AuditLog {
 
     void tokenRotateFailed(String code) {
         record(TOKEN_ROTATE_FAILED, "%reason%", code);
+    }
+
+    void playerDeleteApplied(String name) {
+        record(PLAYER_DELETE, "%name%", name);
+    }
+
+    void playerDeleteRefused(String name, String code) {
+        record(PLAYER_DELETE_REFUSED, "%name%", name, "%reason%", code);
     }
 
     private void record(String key, String... replacements) {

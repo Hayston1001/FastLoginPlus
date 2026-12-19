@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -296,6 +297,58 @@ class WebServerHttpLayerTest {
 
         pending.complete(PremiumToggleResult.noop());
         assertEquals(200, toggle.get(5, TimeUnit.SECONDS).statusCode());
+    }
+
+    @Test
+    void fourPendingTogglesDoNotStarveOtherRequests() throws Exception {
+        SQLStorage storage = mock(SQLStorage.class);
+        when(storage.findProfileByName(anyString())).thenAnswer(invocation -> new StoredProfile(1L,
+                UUID.randomUUID(), invocation.getArgument(0), false, FloodgateState.FALSE,
+                "203.0.113.7", Instant.now()));
+        when(storage.getDatabaseType()).thenReturn("sqlite");
+
+        List<CompletableFuture<PremiumToggleResult>> pending = new java.util.ArrayList<>();
+        CountDownLatch allStarted = new CountDownLatch(4);
+        server = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                storage, null, "test", null);
+        server.setToggleConfirmWaitMs(3000);
+        server.setPremiumToggleListener((name, premium) -> {
+            CompletableFuture<PremiumToggleResult> future = new CompletableFuture<>();
+            synchronized (pending) {
+                pending.add(future);
+            }
+            allStarted.countDown();
+            return future;
+        });
+        server.start("127.0.0.1", 0, TOKEN);
+        baseUri = "http://127.0.0.1:" + server.port();
+        client = HttpClient.newHttpClient();
+
+        List<CompletableFuture<HttpResponse<String>>> toggles = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            toggles.add(client.sendAsync(HttpRequest.newBuilder(
+                            URI.create(baseUri + "/api/players/Player" + i + "/premium"))
+                    .header("Authorization", "Bearer " + TOKEN)
+                    .PUT(HttpRequest.BodyPublishers.ofString("{}"))
+                    .build(), HttpResponse.BodyHandlers.ofString()));
+        }
+        assertTrue(allStarted.await(2, TimeUnit.SECONDS), "all four toggles must reach the listener");
+
+        long begin = System.nanoTime();
+        HttpResponse<String> status = get("/api/status", "Bearer " + TOKEN);
+        long elapsedMs = Duration.ofNanos(System.nanoTime() - begin).toMillis();
+        assertEquals(200, status.statusCode());
+        assertTrue(elapsedMs < 2000,
+                "pending toggles must not occupy the request workers (took " + elapsedMs + " ms)");
+
+        synchronized (pending) {
+            for (CompletableFuture<PremiumToggleResult> future : pending) {
+                future.complete(PremiumToggleResult.noop());
+            }
+        }
+        for (CompletableFuture<HttpResponse<String>> toggle : toggles) {
+            assertEquals(200, toggle.get(5, TimeUnit.SECONDS).statusCode());
+        }
     }
 
     // ---- failed bind -----------------------------------------------------
