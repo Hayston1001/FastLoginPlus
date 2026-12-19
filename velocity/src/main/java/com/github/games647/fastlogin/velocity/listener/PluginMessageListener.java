@@ -244,8 +244,12 @@ public class PluginMessageListener {
                 // consent after this login started, and the stale session object
                 // must not resurrect it
                 StoredProfile current = plugin.getCore().getStorage().loadProfile(forPlayer.getUsername());
-                if (current != null && !current.isOnlinemodePreferred()
-                        && playerProfile.isOnlinemodePreferred()) {
+                if (current == null) {
+                    plugin.getLog().warn("Could not reload premium profile for {}; keeping the session unsaved",
+                            forPlayer.getUsername());
+                    return;
+                }
+                if (!current.isOnlinemodePreferred() && playerProfile.isOnlinemodePreferred()) {
                     loginSession.setAlreadySaved(true);
                     plugin.getLog().warn("Ignoring the success ack for {}: the consent was revoked"
                             + " during this login", forPlayer.getUsername());
@@ -256,12 +260,11 @@ public class PluginMessageListener {
                 // identity — this is what the consent records ("registered as
                 // premium", including auth-plugin-created premium accounts).
                 // Write the freshly loaded row so concurrent legacy fields survive.
-                StoredProfile target = current == null ? playerProfile : current;
-                target.setOnlinemodePreferred(true);
-                target.setSameNameCracked(false);
+                current.setOnlinemodePreferred(true);
+                current.setSameNameCracked(false);
                 // a failed write must not mark the session saved, so a later
                 // ack can retry the persist instead of silently losing it
-                if (plugin.getCore().getStorage().saveQuietly(target)) {
+                if (plugin.getCore().getStorage().saveQuietly(current)) {
                     loginSession.setAlreadySaved(true);
                 } else {
                     plugin.getLog().warn("Could not persist premium profile for {};"

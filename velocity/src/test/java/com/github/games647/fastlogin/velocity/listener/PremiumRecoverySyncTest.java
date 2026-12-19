@@ -65,7 +65,7 @@ class PremiumRecoverySyncTest {
         // ... while an admin toggle revoked it during the in-flight login
         StoredProfile revoked = new StoredProfile(UUID.randomUUID(), "TestUser", false,
                 FloodgateState.FALSE, "1.1.1.1");
-        when(storage.loadProfile("TestUser")).thenReturn(revoked);
+        when(storage.loadProfile("TestUser")).thenReturn(null, revoked);
 
         VelocityLoginSession session = new VelocityLoginSession("TestUser", true, snapshot);
         ConcurrentHashMap<InetSocketAddress, VelocityLoginSession> sessions = new ConcurrentHashMap<>();
@@ -75,7 +75,10 @@ class PremiumRecoverySyncTest {
         Method success = PluginMessageListener.class.getDeclaredMethod("onSuccessMessage", Player.class);
         success.setAccessible(true);
         success.invoke(listener, player);
+        assertFalse(session.isAlreadySaved(), "a read failure must allow a later ack to retry");
+        verify(storage, never()).saveQuietly(any());
 
+        success.invoke(listener, player);
         assertFalse(revoked.isOnlinemodePreferred(), "the ack must not overwrite the revocation");
         assertTrue(session.isAlreadySaved(), "the ack is handled, not retried forever");
         verify(storage, never()).saveQuietly(any());
@@ -102,6 +105,7 @@ class PremiumRecoverySyncTest {
         StoredProfile profile = new StoredProfile(UUID.randomUUID(), "TestUser", false,
                 FloodgateState.FALSE, "127.0.0.1");
         profile.setSameNameCracked(true);
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
         VelocityLoginSession session = new VelocityLoginSession("TestUser", true, profile);
         ConcurrentHashMap<InetSocketAddress, VelocityLoginSession> sessions = new ConcurrentHashMap<>();
         sessions.put(address, session);
