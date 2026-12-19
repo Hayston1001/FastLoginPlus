@@ -7,6 +7,7 @@ package com.github.games647.fastlogin.protocol;
 
 import java.io.DataInput;
 import java.io.DataOutput;
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
@@ -81,9 +82,17 @@ public final class ConnectionDeclaration {
         IdentityClaim.Decision decision = code == 1 ? IdentityClaim.Decision.OFFLINE
                 : code == 2 ? IdentityClaim.Decision.PREMIUM_VERIFIED : IdentityClaim.Decision.UNDECIDED;
         UUID forwardedUuid = new UUID(input.readLong(), input.readLong());
-        // the flag is part of every frame this version writes; a shorter frame is
-        // truncated, not a legacy frame that may silently mean "not Bedrock"
-        boolean bedrock = input.readBoolean();
-        return new ConnectionDeclaration(decision, forwardedUuid, bedrock);
+        // Version 1 originally ended at the UUID. Only EOF at this exact boundary is optional.
+        try {
+            return new ConnectionDeclaration(decision, forwardedUuid, input.readBoolean());
+        } catch (EOFException legacy) {
+            return new ConnectionDeclaration(decision, forwardedUuid);
+        } catch (IllegalStateException wrapped) {
+            // Guava's ByteArrayDataInput wraps EOF in classic plugin messages.
+            if (!(wrapped.getCause() instanceof EOFException)) {
+                throw wrapped;
+            }
+            return new ConnectionDeclaration(decision, forwardedUuid);
+        }
     }
 }

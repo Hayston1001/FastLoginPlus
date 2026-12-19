@@ -72,8 +72,9 @@ class LoginActionMessageTest {
         ByteArrayDataOutput output = ByteStreams.newDataOutput();
         original.writeTo(output);
         byte[] bytes = output.toByteArray();
+        // Remove the optional Bedrock flag and the last byte of the required UUID.
         assertThrows(IllegalArgumentException.class, () -> new LoginActionMessage().readFrom(
-                ByteStreams.newDataInput(java.util.Arrays.copyOf(bytes, bytes.length - 1))));
+                ByteStreams.newDataInput(java.util.Arrays.copyOf(bytes, bytes.length - 2))));
     }
 
     @Test

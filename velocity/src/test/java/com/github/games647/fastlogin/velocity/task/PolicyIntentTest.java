@@ -12,6 +12,8 @@ import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
 import com.github.games647.fastlogin.velocity.FastLoginVelocity;
 import com.github.games647.fastlogin.velocity.VelocityLoginSession;
+import com.google.common.io.ByteArrayDataOutput;
+import com.google.common.io.ByteStreams;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import net.md_5.bungee.config.Configuration;
@@ -19,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
+import java.util.Arrays;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -58,6 +61,16 @@ class PolicyIntentTest {
             assertEquals(registered ? LoginActionMessage.Type.LOGIN : LoginActionMessage.Type.REGISTER,
                     sent.getValue().getType());
             assertEquals(id, sent.getValue().getVerifiedPremiumUuid());
+
+            // Version 1.0.0 sent the same force message without the trailing Bedrock flag.
+            ByteArrayDataOutput output = ByteStreams.newDataOutput();
+            sent.getValue().writeTo(output);
+            byte[] frame = output.toByteArray();
+            LoginActionMessage legacy = new LoginActionMessage();
+            legacy.readFrom(ByteStreams.newDataInput(Arrays.copyOf(frame, frame.length - 1)));
+            assertEquals(id, legacy.getForwardedUuid());
+            assertEquals(IdentityClaim.Decision.PREMIUM_VERIFIED, legacy.getIdentityDecision());
+            assertFalse(legacy.isBedrockVerified());
         } else {
             verify(plugin, never()).sendPluginMessage(any(), any());
         }

@@ -14,6 +14,7 @@ import java.io.DataOutputStream;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +30,7 @@ class ConnectionDeclarationTest {
             ConnectionDeclaration decoded = ConnectionDeclaration.readPayload(input);
             assertEquals(decision, decoded.getDecision());
             assertEquals(uuid, decoded.getForwardedUuid());
+            assertFalse(decoded.isBedrock());
         }
     }
 
@@ -50,11 +52,20 @@ class ConnectionDeclarationTest {
         assertEquals(ConnectionDeclaration.MARKER, input.readUnsignedByte());
         assertTrue(ConnectionDeclaration.readPayload(input).isBedrock());
 
-        // a frame that stops before the flag is truncated, never "not Bedrock"
         byte[] full = bytes.toByteArray();
         DataInputStream truncated = new DataInputStream(
-                new ByteArrayInputStream(java.util.Arrays.copyOf(full, full.length - 1)));
+                new ByteArrayInputStream(java.util.Arrays.copyOf(full, full.length - 2)));
         assertEquals(ConnectionDeclaration.MARKER, truncated.readUnsignedByte());
         assertThrows(java.io.EOFException.class, () -> ConnectionDeclaration.readPayload(truncated));
+    }
+
+    @Test
+    void originalVersionOnePayloadEndsAfterUuid() throws Exception {
+        byte[] payload = {1, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 4};
+        ConnectionDeclaration decoded = ConnectionDeclaration.readPayload(
+                new DataInputStream(new ByteArrayInputStream(payload)));
+        assertEquals(IdentityClaim.Decision.PREMIUM_VERIFIED, decoded.getDecision());
+        assertEquals(new UUID(3, 4), decoded.getForwardedUuid());
+        assertFalse(decoded.isBedrock());
     }
 }
