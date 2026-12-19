@@ -42,8 +42,8 @@ const listState = {
 };
 
 // Previous values per row, so a refreshed row can be marked as changed.
-const lastOnlineTypes = new Map();
-const lastPlayerModes = new Map();
+let lastOnlineTypes = new Map();
+let lastPlayerModes = new Map();
 
 function prefersReducedMotion() {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1085,14 +1085,16 @@ function renderOnlinePlayers() {
     lastOnlineRenderSignature = signature;
 
     const changed = new Set();
+    const nextTypes = new Map();
     onlinePlayers.forEach(player => {
         const key = player.name.toLowerCase();
         const previous = lastOnlineTypes.get(key);
         if (previous !== undefined && previous !== player.type) {
             changed.add(key);
         }
-        lastOnlineTypes.set(key, player.type);
+        nextTypes.set(key, player.type);
     });
+    lastOnlineTypes = nextTypes;
 
     if (onlinePlayers.length === 0) {
         onlineTbody.innerHTML = '';
@@ -1408,14 +1410,16 @@ function renderPlayers() {
     lastPlayersRenderSignature = signature;
 
     const changed = new Set();
+    const nextModes = new Map();
     playersData.players.forEach(player => {
         const key = player.name.toLowerCase();
         const previous = lastPlayerModes.get(key);
         if (previous !== undefined && previous !== player.premium) {
             changed.add(key);
         }
-        lastPlayerModes.set(key, player.premium);
+        nextModes.set(key, player.premium);
     });
+    lastPlayerModes = nextModes;
 
     playersCount.textContent = I18n.t('players.count', {count: playersData.total});
 
