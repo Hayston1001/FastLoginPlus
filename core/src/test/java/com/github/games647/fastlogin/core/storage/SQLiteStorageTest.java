@@ -529,6 +529,20 @@ class SQLiteStorageTest {
     }
 
     @Test
+    void unknownFloodgateRemainsUnmigratedAndCanBeSaved() throws Exception {
+        storage.save(new StoredProfile(null, "Steve", false, FloodgateState.FALSE, ""));
+        try (Connection con = storage.dataSource.getConnection();
+             Statement stmt = con.createStatement()) {
+            stmt.executeUpdate("UPDATE premium SET Floodgate=42");
+        }
+        StoredProfile row = storage.loadProfile("Steve");
+        assertEquals(FloodgateState.NOT_MIGRATED, row.getFloodgate());
+        assertFalse(row.isFloodgateMigrated());
+        assertTrue(storage.saveQuietly(row));
+        assertFalse(storage.loadProfile("Steve").isFloodgateMigrated());
+    }
+
+    @Test
     void searchFindsDashedFullUuid() {
         // The DB stores UUIDs in trimmed Mojang form (no dashes); a user pastes the
         // dashed form into the panel search. It must still match.

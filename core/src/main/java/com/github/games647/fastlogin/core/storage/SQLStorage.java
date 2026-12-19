@@ -444,6 +444,10 @@ public abstract class SQLStorage implements AuthStorage {
             floodgate = FloodgateState.NOT_MIGRATED;
         } else {
             floodgate = FloodgateState.fromInt(floodgateNum);
+            if (floodgate == null) {
+                log.warn("Unknown Floodgate value {} for UserID {}; treating as unmigrated", floodgateNum, userId);
+                floodgate = FloodgateState.NOT_MIGRATED;
+            }
         }
 
         String lastIp = resultSet.getString("LastIp");
