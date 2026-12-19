@@ -243,11 +243,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         pluginManager.registerEvents(
                 new com.github.games647.fastlogin.bukkit.listener.PaperCacheListener(this), this);
 
-        // intentionally not mirrored from the bukkit module: that change adds a
-        // pre-login pre-create fallback for platforms WITHOUT a configuration phase (Spigot).
-        // Folia is Paper-based and therefore always has the configuration phase, where
-        // applyPremiumAtConfigure() already pre-creates the AuthMe record before AuthMe's join
-        // handler can open its dialog - the fallback would be dead code here.
+        // Paper 1.21.4 has no configure event, so applyPremiumAtConfigure is unreachable there.
+        // Newer Paper/Folia APIs register it above; the Spigot fallback requires PlayerLoginEvent,
+        // which Folia unregisters above.
 
         registerCommands();
 
