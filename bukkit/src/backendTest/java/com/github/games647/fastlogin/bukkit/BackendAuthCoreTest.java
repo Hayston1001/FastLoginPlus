@@ -5,15 +5,20 @@
  */
 package com.github.games647.fastlogin.bukkit;
 
+import com.github.games647.fastlogin.bukkit.compat.AuthMeVersionDetector;
+import com.github.games647.fastlogin.bukkit.hook.AuthMeHook;
 import com.github.games647.fastlogin.bukkit.hook.UltraAuthHook;
 import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.slf4j.Logger;
 
@@ -55,8 +60,62 @@ class BackendAuthCoreTest {
         PluginDisableEvent disabled = mock(PluginDisableEvent.class);
         when(disabled.getPlugin()).thenReturn(owner);
         core.onProviderDisabled(disabled);
+        assertNull(core.getAuthPluginHook());
         verify(host).stopAuthentication();
         verify(host, never()).startAuthMe();
+    }
+
+    @Test
+    void failedAuthMeStartupDoesNotPublishOrRegisterTheHook() {
+        when(manager.isPluginEnabled("AuthMe")).thenReturn(true);
+        doThrow(new IllegalStateException("startup")).when(host).startAuthMe();
+        try (MockedConstruction<AuthMeHook> hooks = mockConstruction(AuthMeHook.class)) {
+            assertFalse(core.select(manager, false));
+            assertEquals(1, hooks.constructed().size());
+            verify(host).startAuthMe();
+            verify(manager, never()).registerEvents(any(Listener.class), eq(host));
+            assertNull(core.getAuthPluginHook());
+        }
+    }
+
+    @Test
+    void partialRegistrationUninstallsEveryOwnedListener() {
+        when(manager.isPluginEnabled("AuthMe")).thenReturn(true);
+        AuthMeVersionDetector version = mock(AuthMeVersionDetector.class);
+        when(host.getAuthMeVersionDetector()).thenReturn(version);
+        when(version.isAuthMe6()).thenReturn(true);
+        doThrow(new IllegalStateException("registration")).when(manager).registerEvents(core, host);
+        try (MockedConstruction<AuthMeHook> hooks = mockConstruction(AuthMeHook.class);
+             MockedStatic<HandlerList> handlers = mockStatic(HandlerList.class)) {
+            assertFalse(core.select(manager, false));
+            AuthMeHook hook = hooks.constructed().get(0);
+            handlers.verify(() -> HandlerList.unregisterAll(hook));
+            handlers.verify(() -> HandlerList.unregisterAll(any(Listener.class)), times(4));
+            assertNull(core.getAuthPluginHook());
+            verify(host).stopAuthentication();
+        }
+    }
+
+    @Test
+    void providerDisableClearsHookAndUnregistersOwnedListeners() {
+        when(manager.isPluginEnabled("AuthMe")).thenReturn(true);
+        Plugin provider = mock(Plugin.class);
+        when(provider.getName()).thenReturn("AuthMe");
+        when(manager.getPlugin("AuthMe")).thenReturn(provider);
+        AuthMeVersionDetector version = mock(AuthMeVersionDetector.class);
+        when(host.getAuthMeVersionDetector()).thenReturn(version);
+        when(version.isAuthMe6()).thenReturn(true);
+        try (MockedConstruction<AuthMeHook> hooks = mockConstruction(AuthMeHook.class);
+             MockedStatic<HandlerList> handlers = mockStatic(HandlerList.class)) {
+            assertTrue(core.select(manager, false));
+            assertSame(hooks.constructed().get(0), core.getAuthPluginHook());
+            PluginDisableEvent disabled = mock(PluginDisableEvent.class);
+            when(disabled.getPlugin()).thenReturn(provider);
+            core.onProviderDisabled(disabled);
+            assertNull(core.getAuthPluginHook());
+            handlers.verify(() -> HandlerList.unregisterAll(any(Listener.class)), times(4));
+            verify(host).stopAuthentication();
+        }
     }
 
     @Test
@@ -100,6 +159,7 @@ class BackendAuthCoreTest {
         PluginDisableEvent disabled = mock(PluginDisableEvent.class);
         when(disabled.getPlugin()).thenReturn(owner);
         core.onProviderDisabled(disabled);
+        assertNull(core.getAuthPluginHook());
         verify(host).stopAuthentication();
     }
 

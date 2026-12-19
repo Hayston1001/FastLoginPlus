@@ -14,12 +14,15 @@ import com.github.games647.fastlogin.bukkit.hook.PasskyHook;
 import com.github.games647.fastlogin.bukkit.hook.UltraAuthHook;
 import com.github.games647.fastlogin.bukkit.hook.UserLoginHook;
 import com.github.games647.fastlogin.bukkit.hook.XAuthHook;
+import com.github.games647.fastlogin.bukkit.listener.AuthMeCommandGuard;
+import com.github.games647.fastlogin.bukkit.listener.AuthMeTakeoverListener;
 import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
@@ -57,6 +60,7 @@ final class BackendAuthCore extends FastLoginCore<Player, CommandSender, FastLog
 
     private boolean sealed;
     private Plugin owner;
+    private final List<Listener> installed = new ArrayList<>();
 
     BackendAuthCore(FastLoginBukkit plugin) {
         super(plugin);
@@ -108,7 +112,13 @@ final class BackendAuthCore extends FastLoginCore<Player, CommandSender, FastLog
                 // Delegating or embedded adapters need not use a Bukkit plugin class loader.
             }
             if (owner != null && owner != plugin) {
-                manager.registerEvents(this, plugin);
+                try {
+                    register(manager, this);
+                } catch (RuntimeException | LinkageError failed) {
+                    uninstall();
+                    plugin.getLog().error("Cannot monitor external auth provider; logins remain closed", failed);
+                    return false;
+                }
             }
             plugin.getLog().info("Selected self-registered auth hook {}; skipped built-ins: {}",
                     external.getClass().getName(), enabled);
@@ -126,30 +136,50 @@ final class BackendAuthCore extends FastLoginCore<Player, CommandSender, FastLog
 
         try {
             AuthPlugin<Player> hook = winner.create.apply(plugin);
-            if (hook instanceof Listener) {
-                manager.registerEvents((Listener) hook, plugin);
-            }
             if (winner == Provider.AUTH_ME) {
                 plugin.startAuthMe();
+                if (plugin.getAuthMeVersionDetector().isAuthMe6()) {
+                    register(manager, new AuthMeCommandGuard(plugin));
+                    register(manager, new AuthMeTakeoverListener(plugin));
+                }
+            }
+            if (hook instanceof Listener) {
+                register(manager, (Listener) hook);
             }
             owner = manager.getPlugin(winner.name);
-            manager.registerEvents(this, plugin);
+            register(manager, this);
             super.setAuthPluginHook(hook);
             plugin.getLog().info("Selected backend auth provider {} (priority order: {})", winner.name, enabled);
             return true;
         } catch (RuntimeException | LinkageError failed) {
+            uninstall();
             plugin.getLog().error("Cannot initialize {}; logins remain closed, no fallback to another account store",
                     winner.name, failed);
             return false;
         }
     }
 
+    private void register(PluginManager manager, Listener listener) {
+        // Bukkit can install individual handlers before registration fails.
+        installed.add(listener);
+        manager.registerEvents(listener, getPlugin());
+    }
+
+    @SuppressWarnings("deprecation")
+    private void uninstall() {
+        super.setAuthPluginHook(null);
+        getPlugin().stopAuthentication();
+        owner = null;
+        installed.forEach(HandlerList::unregisterAll);
+        installed.clear();
+    }
+
     @EventHandler
-    public void onProviderDisabled(PluginDisableEvent event) {
-        if (event.getPlugin() == owner) {
-            getPlugin().stopAuthentication();
+    public synchronized void onProviderDisabled(PluginDisableEvent event) {
+        if (owner != null && event.getPlugin() == owner) {
+            uninstall();
             getPlugin().getLog().error("Selected auth provider {} stopped; restart to select a provider",
-                    owner.getName());
+                    event.getPlugin().getName());
         }
     }
 }

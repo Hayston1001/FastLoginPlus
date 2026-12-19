@@ -7,8 +7,6 @@ package com.github.games647.fastlogin.bukkit;
 
 import com.github.games647.fastlogin.bukkit.compat.AuthMePremiumIntegrator;
 import com.github.games647.fastlogin.bukkit.compat.AuthMeVersionDetector;
-import com.github.games647.fastlogin.bukkit.listener.AuthMeCommandGuard;
-import com.github.games647.fastlogin.bukkit.listener.AuthMeTakeoverListener;
 import com.github.games647.fastlogin.core.shared.LoginMethodDecider;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
@@ -16,7 +14,7 @@ import org.bukkit.plugin.PluginManager;
 import java.net.InetSocketAddress;
 import java.util.UUID;
 
-/** Account mutations and listeners owned exclusively by the selected AuthMe adapter. */
+/** Account mutations owned exclusively by the selected AuthMe adapter. */
 final class AuthMeIntegration {
 
     final AuthMeVersionDetector version;
@@ -49,8 +47,6 @@ final class AuthMeIntegration {
         } else if (!proxy) {
             plugin.getLog().info("Took over AuthMe's premium packet verification");
         }
-        manager.registerEvents(new AuthMeCommandGuard(plugin), plugin);
-        manager.registerEvents(new AuthMeTakeoverListener(plugin), plugin);
     }
 
     static boolean shouldWarnAboutCommandLayer(boolean active, boolean packetEvents, boolean proxy) {
