@@ -460,19 +460,28 @@ public class ConnectListener {
     }
 
     @Subscribe
-    public void onServerConnected(ServerConnectedEvent serverConnectedEvent) {
+    public EventTask onServerConnected(ServerConnectedEvent serverConnectedEvent) {
         Player player = serverConnectedEvent.getPlayer();
         RegisteredServer server = serverConnectedEvent.getServer();
 
         if (plugin.hasFloodgate() && plugin.getFloodgateService().isBedrockPlayer(player.getUniqueId())) {
-            // Velocity has no pre-login hook here, so enforce the name-conflict policy before the
-            // automatic account action; a conflicting player is disconnected.
-            plugin.getFloodgateService().performChecks(player.getUsername(), new PlayerLoginSource(player));
-            if (!player.isActive()) {
-                return;
-            }
+            // The conflict check may contact Mojang. Keep account actions behind its result.
+            return EventTask.async(() -> {
+                if (!player.isActive()) {
+                    return;
+                }
+                PlayerLoginSource source = new PlayerLoginSource(player);
+                plugin.getFloodgateService().performChecks(player.getUsername(), source);
+                if (!source.rejected && player.isActive()) {
+                    handleServerConnection(player, server);
+                }
+            });
         }
+        handleServerConnection(player, server);
+        return null;
+    }
 
+    private void handleServerConnection(Player player, RegisteredServer server) {
         if (plugin.hasFloodgate() && FloodgateAccess.authenticate(plugin, player, server)) {
             return;
         }
@@ -512,6 +521,7 @@ public class ConnectListener {
     private static final class PlayerLoginSource implements LoginSource {
 
         private final Player player;
+        private boolean rejected;
 
         private PlayerLoginSource(Player player) {
             this.player = player;
@@ -524,6 +534,7 @@ public class ConnectListener {
 
         @Override
         public void kick(String message) {
+            rejected = true;
             player.disconnect(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
         }
 
