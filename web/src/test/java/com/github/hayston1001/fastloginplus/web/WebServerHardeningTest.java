@@ -340,6 +340,33 @@ class WebServerHardeningTest {
 
     // ---- per-IP rate-limit table hard cap --------------------------------
 
+    @Test
+    void perIpRateLimitTableIsStrictlyBounded() {
+        int total = WebServer.MAX_TRACKED_IPS + 500;
+        for (int i = 0; i < total; i++) {
+            String ip = "10." + (i / 65536) + "." + ((i / 256) % 256) + "." + (i % 256);
+            assertTrue(server.checkRateLimit(ip), "fresh IP must pass the rate limiter");
+        }
+
+        assertTrue(server.trackedIpCount() <= WebServer.MAX_TRACKED_IPS,
+                "tracked IP table must stay bounded, got " + server.trackedIpCount());
+    }
+
+    @Test
+    void activeRateLimitEntrySurvivesAFloodOfNewAddresses() {
+        assertTrue(server.checkRateLimit("192.0.2.1"));
+        for (int i = 0; i < WebServer.MAX_TRACKED_IPS + 200; i++) {
+            server.checkRateLimit("10." + (i / 65536) + "." + ((i / 256) % 256) + "." + (i % 256));
+            if ((i & 63) == 0) {
+                server.checkRateLimit("192.0.2.1");
+            }
+        }
+
+        assertTrue(server.trackedIpCount() <= WebServer.MAX_TRACKED_IPS);
+        assertTrue(server.tracksIp("192.0.2.1"),
+                "a recently used address should not be evicted ahead of idle entries");
+    }
+
     // ---- storage outage surfaces as 503 -----------------------------------
 
     @Test

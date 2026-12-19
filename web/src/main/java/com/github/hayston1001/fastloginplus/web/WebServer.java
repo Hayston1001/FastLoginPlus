@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -107,8 +106,10 @@ public class WebServer {
     private TokenRotator tokenRotator;
     private final Object rotateLock = new Object();
 
-    // Simple per-IP rate limiting
-    private final ConcurrentHashMap<String, RateCounter> rateLimiters = new ConcurrentHashMap<>();
+    // Bounded per-IP rate limiting (access order = least recently used first)
+    private final Object rateLimiterLock = new Object();
+    private final LinkedHashMap<String, RateCounter> rateLimiters =
+            new LinkedHashMap<>(16, 0.75f, true);
 
     public WebServer(Logger log, SQLStorage storage, AntiBotService antiBot,
                      String pluginVersion, java.nio.file.Path pluginFolder) {
@@ -1005,14 +1006,16 @@ public class WebServer {
     }
 
     // Periodic sweep cadence and idle threshold for the per-IP rate-limit
-    // table (computeIfAbsent alone would grow without bound)
-    static final long SWEEP_INTERVAL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(1);
-    static final long IDLE_SWEEP_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(5);
-    // Protection mode - above this many tracked IPs, entries are evicted after
-    // only one minute of inactivity
+    // table. The table is also strictly capped on insertion; idle entries are
+    // reclaimed before any active entry is considered.
+    static final long RATE_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(1);
+    static final long SWEEP_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+    static final long IDLE_SWEEP_NANOS = TimeUnit.MINUTES.toNanos(5);
+    // Hard ceiling on tracked source addresses; LRU eviction keeps active
+    // entries while preventing unbounded growth under a multi-IP flood.
     static final int MAX_TRACKED_IPS = 10_000;
 
-    private volatile long nextSweepNanos = System.nanoTime() + SWEEP_INTERVAL_NANOS;
+    private long nextSweepNanos = System.nanoTime() + SWEEP_INTERVAL_NANOS;
 
     /**
      * Get the number of per-IP rate-limit entries currently tracked.
@@ -1022,36 +1025,82 @@ public class WebServer {
      * @return the number of tracked IPs
      */
     int trackedIpCount() {
-        return rateLimiters.size();
+        synchronized (rateLimiterLock) {
+            return rateLimiters.size();
+        }
+    }
+
+    boolean tracksIp(String ip) {
+        synchronized (rateLimiterLock) {
+            return rateLimiters.containsKey(ip);
+        }
     }
 
     boolean checkRateLimit(String ip) {  // package-private for tests
-        sweepRateLimiters(System.nanoTime());
-
-        RateCounter counter = rateLimiters.computeIfAbsent(ip, k -> new RateCounter());
-        return counter.tryAcquire();
+        long nowNanos = System.nanoTime();
+        synchronized (rateLimiterLock) {
+            sweepRateLimitersLocked(nowNanos);
+            RateCounter counter = rateLimiters.get(ip);
+            if (counter == null) {
+                evictForNewEntryLocked(nowNanos);
+                counter = new RateCounter(nowNanos);
+                rateLimiters.put(ip, counter);
+            }
+            return counter.tryAcquire(nowNanos);
+        }
     }
 
     /**
      * Evict idle per-IP rate-limit entries.
      *
-     * <p>Sweeps run at most once per sweep interval; when the table grows
-     * beyond {@link #MAX_TRACKED_IPS} (a multi-IP flood), the idle threshold
-     * tightens to one minute so the table shrinks instead of leaking.</p>
-     *
      * @param nowNanos the current monotonic time (injected for tests)
      */
     void sweepRateLimiters(long nowNanos) {
+        synchronized (rateLimiterLock) {
+            sweepRateLimitersLocked(nowNanos);
+        }
+    }
+
+    private void sweepRateLimitersLocked(long nowNanos) {
         if (nowNanos - nextSweepNanos < 0) {
             return;
         }
 
         nextSweepNanos = nowNanos + SWEEP_INTERVAL_NANOS;
 
-        long idleThreshold = rateLimiters.size() > MAX_TRACKED_IPS
-                ? java.util.concurrent.TimeUnit.MINUTES.toNanos(1)
+        long idleThreshold = rateLimiters.size() >= MAX_TRACKED_IPS
+                ? TimeUnit.MINUTES.toNanos(1)
                 : IDLE_SWEEP_NANOS;
-        rateLimiters.values().removeIf(counter -> counter.isIdle(nowNanos, idleThreshold));
+        rateLimiters.entrySet().removeIf(entry -> entry.getValue().isIdle(nowNanos, idleThreshold));
+    }
+
+    /**
+     * Make room for one new address while keeping the table strictly bounded.
+     * In access order the least recently used entries come first, so expired
+     * rate windows are reclaimed first and the oldest active entry is evicted
+     * only when every tracked address is still active.
+     *
+     * @param nowNanos the current monotonic time
+     */
+    private void evictForNewEntryLocked(long nowNanos) {
+        if (rateLimiters.size() < MAX_TRACKED_IPS) {
+            return;
+        }
+        Iterator<Map.Entry<String, RateCounter>> iterator = rateLimiters.entrySet().iterator();
+        while (iterator.hasNext() && rateLimiters.size() >= MAX_TRACKED_IPS) {
+            Map.Entry<String, RateCounter> oldest = iterator.next();
+            if (!oldest.getValue().isIdle(nowNanos, RATE_WINDOW_NANOS)) {
+                break;
+            }
+            iterator.remove();
+        }
+        if (rateLimiters.size() >= MAX_TRACKED_IPS) {
+            Iterator<Map.Entry<String, RateCounter>> lru = rateLimiters.entrySet().iterator();
+            if (lru.hasNext()) {
+                lru.next();
+                lru.remove();
+            }
+        }
     }
 
     /**
@@ -1061,24 +1110,25 @@ public class WebServer {
     private static final class RateCounter {
         // Monotonic clock (nanoTime) - a wall-clock rollback (NTP) can no
         // longer make active IPs receive endless 429s
-        private long windowStartNanos = System.nanoTime();
-        private volatile long lastAccessNanos = System.nanoTime();
+        private long windowStartNanos;
+        private volatile long lastAccessNanos;
         private int count;
+
+        private RateCounter(long nowNanos) {
+            this.windowStartNanos = nowNanos;
+            this.lastAccessNanos = nowNanos;
+        }
 
         /**
          * Try to record a request in the current one-second window.
          *
-         * <p>Synchronized: without it the check-then-act on
-         * count/windowStart let concurrent requests slip past the window reset
-         * and under-count.</p>
-         *
+         * @param now the current monotonic time
          * @return true if the request is within the rate limit
          */
-        synchronized boolean tryAcquire() {
-            long now = System.nanoTime();
+        synchronized boolean tryAcquire(long now) {
             lastAccessNanos = now;
 
-            if (now - windowStartNanos >= 1_000_000_000L) {
+            if (now - windowStartNanos >= RATE_WINDOW_NANOS) {
                 // New window
                 count = 1;
                 windowStartNanos = now;
