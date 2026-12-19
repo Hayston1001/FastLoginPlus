@@ -1109,12 +1109,12 @@ function renderOnlinePlayers() {
         const isBedrock = player.type === 'bedrock';
         return `
         <tr data-name="${escapeHtml(player.name.toLowerCase())}">
-            <td data-label="${I18n.t('online.col.name')}">${escapeHtml(player.name)}</td>
-            <td data-label="${I18n.t('online.col.uuid')}"><code class="mono">${escapeHtml(player.uuid || '—')}</code></td>
-            <td data-label="${I18n.t('online.col.mode')}">${getLoginTypeBadge(player.type)}</td>
-            <td data-label="${I18n.t('online.col.client')}">${isBedrock ? `<span class="badge badge-bedrock">${I18n.t('floodgate.bedrock')}</span>` : `<span class="badge badge-java">${I18n.t('floodgate.java')}</span>`}</td>
-            <td data-label="${I18n.t('online.col.ip')}" class="mono">${escapeHtml(player.lastIp || '-')}</td>
-            <td data-label="${I18n.t('online.col.actions')}">${getOnlineActions(player)}</td>
+            <td data-label="${htmlText('online.col.name')}">${escapeHtml(player.name)}</td>
+            <td data-label="${htmlText('online.col.uuid')}"><code class="mono">${escapeHtml(player.uuid || '—')}</code></td>
+            <td data-label="${htmlText('online.col.mode')}">${getLoginTypeBadge(player.type)}</td>
+            <td data-label="${htmlText('online.col.client')}">${getFloodgateBadge(isBedrock ? 'TRUE' : 'FALSE')}</td>
+            <td data-label="${htmlText('online.col.ip')}" class="mono">${escapeHtml(player.lastIp || '-')}</td>
+            <td data-label="${htmlText('online.col.actions')}">${getOnlineActions(player)}</td>
         </tr>`;
     }).join('');
 
@@ -1130,9 +1130,9 @@ function getOnlineActions(player) {
     const name = escapeHtml(player.name);
     switch (player.type) {
         case 'premium':
-            return `<button class="btn-action btn-warning" data-action="cracked" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.switchCracked.aria', {name: player.name}))}">${I18n.t('online.action.switchCracked')}</button>`;
+            return `<button class="btn-action btn-warning" data-action="cracked" data-name="${name}" aria-label="${htmlText('action.switchCracked.aria', {name: player.name})}">${htmlText('online.action.switchCracked')}</button>`;
         case 'cracked':
-            return `<span class="btn-group"><button class="btn-action btn-danger-action" data-action="delete" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.delete.aria', {name: player.name}))}">${I18n.t('online.action.delete')}</button><button class="btn-action btn-success" data-action="premium" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.switchPremium.aria', {name: player.name}))}">${I18n.t('online.action.switchPremium')}</button></span>`;
+            return `<span class="btn-group"><button class="btn-action btn-danger-action" data-action="delete" data-name="${name}" aria-label="${htmlText('action.delete.aria', {name: player.name})}">${htmlText('online.action.delete')}</button><button class="btn-action btn-success" data-action="premium" data-name="${name}" aria-label="${htmlText('action.switchPremium.aria', {name: player.name})}">${htmlText('online.action.switchPremium')}</button></span>`;
         default:
             return '—';
     }
@@ -1442,13 +1442,13 @@ function renderPlayers() {
     setPanelVisible(playersState, false);
     playersTbody.innerHTML = playersData.players.map(player => `
             <tr data-name="${escapeHtml(player.name.toLowerCase())}">
-                <td data-label="${I18n.t('players.col.name')}">${escapeHtml(player.name)}</td>
-                <td data-label="${I18n.t('players.col.uuid')}"><code class="mono">${escapeHtml(player.displayUuid)}</code></td>
-                <td data-label="${I18n.t('players.col.mode')}">${player.premium ? `<span class="badge badge-premium">${I18n.t('badge.premium')}</span>` : `<span class="badge badge-cracked">${I18n.t('badge.cracked')}</span>`}</td>
-                <td data-label="${I18n.t('players.col.floodgate')}">${getFloodgateBadge(player.floodgate)}</td>
-                <td data-label="${I18n.t('players.col.ip')}" class="mono">${escapeHtml(player.lastIp || '—')}</td>
-                <td data-label="${I18n.t('players.col.lastLogin')}">${formatDate(player.lastLogin)}</td>
-                <td data-label="${I18n.t('players.col.actions')}">${getPlayerActions(player)}</td>
+                <td data-label="${htmlText('players.col.name')}">${escapeHtml(player.name)}</td>
+                <td data-label="${htmlText('players.col.uuid')}"><code class="mono">${escapeHtml(player.displayUuid)}</code></td>
+                <td data-label="${htmlText('players.col.mode')}">${player.premium ? `<span class="badge badge-premium">${htmlText('badge.premium')}</span>` : `<span class="badge badge-cracked">${htmlText('badge.cracked')}</span>`}</td>
+                <td data-label="${htmlText('players.col.floodgate')}">${getFloodgateBadge(player.floodgate)}</td>
+                <td data-label="${htmlText('players.col.ip')}" class="mono">${escapeHtml(player.lastIp || '—')}</td>
+                <td data-label="${htmlText('players.col.lastLogin')}">${escapeHtml(formatDate(player.lastLogin))}</td>
+                <td data-label="${htmlText('players.col.actions')}">${getPlayerActions(player)}</td>
             </tr>
         `).join('');
 
@@ -1489,10 +1489,10 @@ function getPlayerActions(player) {
     const actions = [];
     const name = escapeHtml(player.name);
     if (player.premium) {
-        actions.push(`<button class="btn-action btn-warning" data-action="cracked" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.switchCracked.aria', {name: player.name}))}">${I18n.t('players.action.switchCracked')}</button>`);
+        actions.push(`<button class="btn-action btn-warning" data-action="cracked" data-name="${name}" aria-label="${htmlText('action.switchCracked.aria', {name: player.name})}">${htmlText('players.action.switchCracked')}</button>`);
     } else {
-        actions.push(`<button class="btn-action btn-danger-action" data-action="delete" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.delete.aria', {name: player.name}))}">${I18n.t('players.action.delete')}</button>`);
-        actions.push(`<button class="btn-action btn-success" data-action="premium" data-name="${name}" aria-label="${escapeHtml(I18n.t('action.switchPremium.aria', {name: player.name}))}">${I18n.t('players.action.switchPremium')}</button>`);
+        actions.push(`<button class="btn-action btn-danger-action" data-action="delete" data-name="${name}" aria-label="${htmlText('action.delete.aria', {name: player.name})}">${htmlText('players.action.delete')}</button>`);
+        actions.push(`<button class="btn-action btn-success" data-action="premium" data-name="${name}" aria-label="${htmlText('action.switchPremium.aria', {name: player.name})}">${htmlText('players.action.switchPremium')}</button>`);
     }
     return actions.length > 1 ? `<span class="btn-group">${actions.join('')}</span>` : actions.join('');
 }
@@ -1837,12 +1837,12 @@ function renderBans() {
     setPanelVisible(bansEmpty, false);
     bansTbody.innerHTML = bansData.map(ban => `
         <tr data-ip="${escapeHtml(ban.ip)}">
-            <td data-label="${I18n.t('antibot.bans.col.ip')}" class="mono">${escapeHtml(ban.ip)}</td>
-            <td data-label="${I18n.t('antibot.bans.col.remaining')}" class="ban-remaining">${formatDuration(ban.remainingMs)}</td>
-            <td data-label="${I18n.t('antibot.bans.col.reason')}">${banReasonText(ban)}</td>
-            <td data-label="${I18n.t('antibot.bans.col.source')}">${banSourceText(ban)}</td>
-            <td data-label="${I18n.t('antibot.bans.col.actions')}">
-                <button class="btn-action btn-success btn-unban" data-ip="${escapeHtml(ban.ip)}" aria-label="${escapeHtml(I18n.t('action.unban.aria', {ip: ban.ip}))}">${I18n.t('antibot.bans.action.unban')}</button>
+            <td data-label="${htmlText('antibot.bans.col.ip')}" class="mono">${escapeHtml(ban.ip)}</td>
+            <td data-label="${htmlText('antibot.bans.col.remaining')}" class="ban-remaining">${escapeHtml(formatDuration(ban.remainingMs))}</td>
+            <td data-label="${htmlText('antibot.bans.col.reason')}">${escapeHtml(banReasonText(ban))}</td>
+            <td data-label="${htmlText('antibot.bans.col.source')}">${escapeHtml(banSourceText(ban))}</td>
+            <td data-label="${htmlText('antibot.bans.col.actions')}">
+                <button class="btn-action btn-success btn-unban" data-ip="${escapeHtml(ban.ip)}" aria-label="${htmlText('action.unban.aria', {ip: ban.ip})}">${htmlText('antibot.bans.action.unban')}</button>
             </td>
         </tr>
     `).join('');
@@ -1880,7 +1880,7 @@ function banReasonText(ban) {
     if (ban.source === 'auto' && ban.reason === 'rate-limit') {
         return I18n.t('antibot.bans.reason.rateLimit');
     }
-    return ban.reason ? escapeHtml(ban.reason) : '-';
+    return ban.reason || '-';
 }
 
 function banSourceText(ban) {
@@ -1890,7 +1890,7 @@ function banSourceText(ban) {
     if (ban.source === 'panel') {
         return I18n.t('antibot.bans.source.panel');
     }
-    return escapeHtml(ban.source || '-');
+    return ban.source || '-';
 }
 
 // ── Modal ──────────────────────────────────────────
@@ -2032,6 +2032,10 @@ tokenDoneBtn.addEventListener('click', closeTokenModal);
 confirmModal.querySelector('.modal-backdrop').addEventListener('click', closeModal);
 
 // ── Utility ────────────────────────────────────────
+function htmlText(key, params) {
+    return escapeHtml(I18n.t(key, params));
+}
+
 function escapeHtml(text) {
     if (!text) return '';
     // Escape &, <, > and both quote styles: values are also interpolated into
@@ -2046,19 +2050,19 @@ function escapeHtml(text) {
 
 function getLoginTypeBadge(type) {
     switch (type) {
-        case 'premium':  return `<span class="badge badge-premium">${I18n.t('type.premium')}</span>`;
-        case 'cracked':  return `<span class="badge badge-cracked">${I18n.t('type.cracked')}</span>`;
-        case 'bedrock':  return `<span class="badge badge-bedrock">${I18n.t('type.bedrock')}</span>`;
-        default:         return `<span class="badge badge-unknown">${I18n.t('msg.unknown')}</span>`;
+        case 'premium':  return `<span class="badge badge-premium">${htmlText('type.premium')}</span>`;
+        case 'cracked':  return `<span class="badge badge-cracked">${htmlText('type.cracked')}</span>`;
+        case 'bedrock':  return `<span class="badge badge-bedrock">${htmlText('type.bedrock')}</span>`;
+        default:         return `<span class="badge badge-unknown">${htmlText('msg.unknown')}</span>`;
     }
 }
 
 function getFloodgateBadge(state) {
     switch (state) {
-        case 'FALSE':  return `<span class="badge badge-java">${I18n.t('floodgate.java')}</span>`;
-        case 'TRUE':   return `<span class="badge badge-bedrock">${I18n.t('floodgate.bedrock')}</span>`;
-        case 'LINKED': return `<span class="badge badge-bedrock">${I18n.t('floodgate.linked')}</span>`;
-        default:       return `<span class="badge badge-unknown">${I18n.t('floodgate.unknown')}</span>`;
+        case 'FALSE':  return `<span class="badge badge-java">${htmlText('floodgate.java')}</span>`;
+        case 'TRUE':   return `<span class="badge badge-bedrock">${htmlText('floodgate.bedrock')}</span>`;
+        case 'LINKED': return `<span class="badge badge-bedrock">${htmlText('floodgate.linked')}</span>`;
+        default:       return `<span class="badge badge-unknown">${htmlText('floodgate.unknown')}</span>`;
     }
 }
 
