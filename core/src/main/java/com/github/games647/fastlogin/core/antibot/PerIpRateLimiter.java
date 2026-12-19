@@ -9,8 +9,6 @@ package com.github.games647.fastlogin.core.antibot;
 import com.google.common.base.Ticker;
 
 import java.net.InetAddress;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -37,7 +35,7 @@ public class PerIpRateLimiter {
     // every acquire under load is a self-inflicted DoS
     private static final long LAZY_CLEANUP_MIN_INTERVAL_MS = 1_000;
 
-    private volatile long lastLazyCleanupMs;
+    private final AtomicLong lastLazyCleanupMs = new AtomicLong();
     // lazy cleanup invocation count — package-private, for tests
     final AtomicLong lazyCleanupRuns = new AtomicLong();
 
@@ -62,15 +60,23 @@ public class PerIpRateLimiter {
 
         // lazy cleanup: remove expired entries, throttled to once per second
         // (ConcurrentHashMap.mappingCount() is cheap, the scan itself is not)
-        if (windows.mappingCount() > 64
-                && nowMs - lastLazyCleanupMs >= LAZY_CLEANUP_MIN_INTERVAL_MS) {
-            lastLazyCleanupMs = nowMs;
+        long previous = lastLazyCleanupMs.get();
+        if (windows.mappingCount() > 64 && nowMs - previous >= LAZY_CLEANUP_MIN_INTERVAL_MS
+                && lastLazyCleanupMs.compareAndSet(previous, nowMs)) {
             lazyCleanupRuns.incrementAndGet();
             cleanup(nowMs);
         }
 
-        WindowCounter counter = windows.computeIfAbsent(address, k -> new WindowCounter());
-        return counter.tryRecord(nowMs, burstLimit, burstWindowMs, connLimit, connWindowMs);
+        while (true) {
+            WindowCounter counter = windows.computeIfAbsent(address, k -> new WindowCounter());
+            synchronized (counter) {
+                // Cleanup may have retired this counter while we waited for it.
+                if (windows.get(address) == counter) {
+                    return counter.tryRecord(ticker.read() / 1_000_000, burstLimit, burstWindowMs,
+                            connLimit, connWindowMs);
+                }
+            }
+        }
     }
 
     /**
@@ -79,12 +85,12 @@ public class PerIpRateLimiter {
      * @param nowMs current time in milliseconds
      */
     public void cleanup(long nowMs) {
-        Iterator<Map.Entry<InetAddress, WindowCounter>> it = windows.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<InetAddress, WindowCounter> entry = it.next();
-            if (entry.getValue().isExpired(nowMs, burstWindowMs, connWindowMs)) {
-                it.remove();
+        windows.forEach((address, counter) -> {
+            synchronized (counter) {
+                if (counter.isExpired(nowMs, burstWindowMs, connWindowMs)) {
+                    windows.remove(address, counter);
+                }
             }
-        }
+        });
     }
 }

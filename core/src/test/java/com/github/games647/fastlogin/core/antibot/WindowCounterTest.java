@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +51,25 @@ class WindowCounterTest {
         assertFalse(counter.isExpired(1_000 + 299_999, 10_000, 300_000));
         // idle longer than the conn window — removable
         assertTrue(counter.isExpired(1_000 + 300_001, 10_000, 300_000));
+    }
+
+    @Test
+    void concurrentCleanupAndAcquisitionKeepTheFirstNewRecord() throws Exception {
+        FakeTicker ticker = new FakeTicker(0);
+        PerIpRateLimiter limiter = new PerIpRateLimiter(ticker, 1, 1000, 1, 1000);
+        InetAddress[] addresses = new InetAddress[128];
+        for (int i = 0; i < addresses.length; i++) {
+            addresses[i] = ip("10.1.0." + (i + 1));
+            assertTrue(limiter.tryAcquire(addresses[i]));
+        }
+        ticker.add(Duration.ofSeconds(1));
+        CompletableFuture<Void> cleanup = CompletableFuture.runAsync(() -> limiter.cleanup(1000));
+        IntStream.range(0, addresses.length).parallel().forEach(i -> assertTrue(limiter.tryAcquire(addresses[i])));
+        cleanup.get(5, TimeUnit.SECONDS);
+        for (InetAddress address : addresses) {
+            assertFalse(limiter.tryAcquire(address));
+        }
+        assertEquals(1, limiter.lazyCleanupRuns.get());
     }
 
     @Test
