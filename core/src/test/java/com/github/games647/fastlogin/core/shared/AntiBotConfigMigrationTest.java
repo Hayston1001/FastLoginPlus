@@ -40,6 +40,23 @@ class AntiBotConfigMigrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"config.yml", "config-proxy.yml"})
+    void scalarAntiBotIsReplacedByTheTemplateSection(String template) throws Exception {
+        Path file = folder.resolve("config.yml");
+        Files.write(file, "anti-bot: false\n".getBytes(StandardCharsets.UTF_8));
+        PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
+        when(plugin.getLog()).thenReturn(mock(Logger.class));
+        when(plugin.getPluginFolder()).thenReturn(folder);
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = new FastLoginCore<>(plugin);
+        core.setConfigTemplate(template);
+        core.load();
+
+        assertTrue(core.getAntiBotService().isEnabled());
+        assertTrue(ConfigurationProvider.getProvider(YamlConfiguration.class)
+                .load(file.toFile()).getBoolean("anti-bot.enabled"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config.yml", "config-proxy.yml"})
     void legacyKeyWarnsBeforeRefreshAndDisappearsWithoutChangingUserValues(String template) throws Exception {
         ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         for (String action : Arrays.asList("ignore", "block", "invalid", "null")) {

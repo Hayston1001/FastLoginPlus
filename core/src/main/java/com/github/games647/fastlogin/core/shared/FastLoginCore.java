@@ -577,8 +577,13 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
         Path file = plugin.getPluginFolder().resolve(fileName);
 
+        Configuration loaded = ConfigurationFiles.load(file, defaults, configurationLoader(configProvider));
+        if (!(loaded.get("anti-bot") instanceof Configuration)) {
+            plugin.getLog().warn("anti-bot must be a section; using the bundled defaults");
+            loaded.set("anti-bot", defaults.getSection("anti-bot"));
+        }
         configDefaults = defaults;
-        return ConfigurationFiles.load(file, defaults, configurationLoader(configProvider));
+        return loaded;
     }
 
     public MojangResolver getResolver() {
