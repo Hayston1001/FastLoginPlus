@@ -315,8 +315,8 @@ class SQLStorageUpsertLockTest {
 
         // window B: waits on the stripe until A's window is fully done
         Thread threadB = new Thread(() -> {
-            bResult.set(storage.withNameLock("Steve", () -> {
-                StoredProfile profile = storage.loadProfile("Steve");
+            bResult.set(storage.withNameLock("steve", () -> {
+                StoredProfile profile = storage.loadProfile("steve");
                 profile.setLastIp("9.9.9.9");
                 return storage.saveQuietly(profile);
             }));

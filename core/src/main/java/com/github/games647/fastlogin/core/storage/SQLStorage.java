@@ -170,7 +170,7 @@ public abstract class SQLStorage implements AuthStorage {
 
     private static int lockIndexFor(String name) {
         // & strip mask keeps the index in range for negative hash codes too
-        return name == null ? 0 : name.hashCode() & (NAME_LOCK_STRIPES - 1);
+        return name == null ? 0 : name.toLowerCase(Locale.ROOT).hashCode() & (NAME_LOCK_STRIPES - 1);
     }
 
     /**
