@@ -20,7 +20,7 @@ final class AuthMeIntegration {
     final AuthMeVersionDetector version;
     final AuthMePremiumIntegrator accounts;
     private final FastLoginBukkit plugin;
-    private boolean takeover;
+    private volatile boolean takeover;
     private boolean warnedPin;
 
     AuthMeIntegration(FastLoginBukkit plugin, AuthMeVersionDetector version, AuthMePremiumIntegrator accounts) {
@@ -72,12 +72,14 @@ final class AuthMeIntegration {
             }
             pinProxy();
             if (plugin.getBungeeManager().isEnabled()) {
+                // Startup enforcement would discard the policy received from the proxy.
                 if (accounts.hasProxyAutoLoginPolicy()) {
-                    accounts.reassertProxyAutoLogin();
+                    boolean applied = accounts.reassertProxyAutoLogin();
+                    takeover = accounts.unregisterPremiumPacketListener() && applied;
                 }
-            } else if (plugin.getServer().getPluginManager().isPluginEnabled("packetevents")) {
+            } else {
                 plugin.getLog().info("Detected {}; reasserting AuthMe premium control", reason);
-                accounts.unregisterPremiumPacketListener();
+                takeover = accounts.enforceFlpPremiumControl(false);
             }
         });
     }

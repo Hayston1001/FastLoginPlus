@@ -153,4 +153,31 @@ class StandalonePlaceholderReleaseTest {
         assertFalse(integration.markAfterLogin(player, owner));
         assertTrue(integration.markAfterLogin(player, owner));
     }
+
+    @Test
+    void reassertRefreshesCommandOwnershipAfterRecoveryAndFailure() {
+        BungeeManager proxy = mock(BungeeManager.class);
+        when(plugin.getBungeeManager()).thenReturn(proxy);
+        when(plugin.isServerFullyStarted()).thenReturn(true);
+        when(integrator.pinProxyAutoLoginOff()).thenReturn(true);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return null;
+        }).when(plugin).nextGlobalTick(any());
+        when(integrator.enforceFlpPremiumControl(false)).thenReturn(true, false);
+        integration.reassert("reload");
+        assertTrue(integration.ownsCommands());
+        integration.reassert("reload");
+        assertFalse(integration.ownsCommands());
+
+        when(proxy.isEnabled()).thenReturn(true);
+        when(integrator.hasProxyAutoLoginPolicy()).thenReturn(true);
+        when(integrator.reassertProxyAutoLogin()).thenReturn(true, false);
+        when(integrator.unregisterPremiumPacketListener()).thenReturn(true);
+        integration.reassert("reload");
+        assertTrue(integration.ownsCommands());
+        integration.reassert("reload");
+        assertFalse(integration.ownsCommands());
+        verify(integrator, never()).enforceFlpPremiumControl(true);
+    }
 }
