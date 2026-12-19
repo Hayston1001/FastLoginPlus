@@ -841,8 +841,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         // an administrator's /flp cracked wins over a premium marking that is still in
         // flight. Skipping here is what stops the async task from re-creating the record the
         // command just deleted.
-        if (isCrackedOverrideActive(System.currentTimeMillis(), crackedOverrides.get(playerName),
-                CRACKED_OVERRIDE_TTL_MILLIS)) {
+        if (hasCrackedOverride(playerName)) {
             debugLog("Skipping premium marking for {}: an administrator switched this player "
                     + "to cracked", playerName);
             return;
@@ -1312,7 +1311,12 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         long now = System.currentTimeMillis();
         crackedOverrides.entrySet().removeIf(entry
                 -> now - entry.getValue() > CRACKED_OVERRIDE_TTL_MILLIS);
-        crackedOverrides.put(playerName, now);
+        crackedOverrides.put(playerName.toLowerCase(java.util.Locale.ROOT), now);
+    }
+
+    boolean hasCrackedOverride(String playerName) {
+        Long marked = crackedOverrides.get(playerName.toLowerCase(java.util.Locale.ROOT));
+        return isCrackedOverrideActive(System.currentTimeMillis(), marked, CRACKED_OVERRIDE_TTL_MILLIS);
     }
 
     /**

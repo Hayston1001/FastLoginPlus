@@ -90,6 +90,13 @@ class UnverifiedDeclarationTest {
         doNothing().when(plugin).putSession(any(), any());
     }
 
+    @Test
+    void crackedOverrideIsCaseInsensitive() {
+        plugin.markCrackedOverride("TeStUser");
+        assertTrue(plugin.hasCrackedOverride("TESTUSER"));
+        assertFalse(plugin.hasCrackedOverride("OtherUser"));
+    }
+
     private IdentityClaim.Facts facts() {
         return new IdentityClaim.Facts(false, false, IdentityClaim.Consent.YES, false, true, false);
     }
