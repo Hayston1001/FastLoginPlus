@@ -142,12 +142,9 @@ public class SQLiteStorage extends SQLStorage {
     }
 
     @Override
-    public void createTables() throws SQLException {
-        super.createTables();
+    protected void migrateSchema() throws SQLException {
         migrateCaseInsensitiveName();
-        // a table rebuild moves the indexes to the renamed old table and drops
-        // them with it, so re-assert the schema migrations on the final table
-        migrateSchema();
+        super.migrateSchema();
     }
 
     @Override

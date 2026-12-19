@@ -9,6 +9,10 @@ package com.github.games647.fastlogin.core.storage;
 import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import com.zaxxer.hikari.HikariConfig;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Locale;
 
 public class MySQLStorage extends SQLStorage {
@@ -47,6 +51,25 @@ public class MySQLStorage extends SQLStorage {
     @Override
     protected String getInsertProfileStmt() {
         return INSERT_PROFILE_UPSERT;
+    }
+
+    @Override
+    protected void migrateSchema() throws SQLException {
+        // Check before widening. Never merge or discard existing case variants automatically.
+        try (Connection con = dataSource.getConnection();
+             Statement stmt = con.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT COLLATION_NAME FROM information_schema.COLUMNS "
+                     + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='premium' AND COLUMN_NAME='Name'")) {
+            validateNameCollation(rs.next() ? rs.getString(1) : null);
+        }
+        super.migrateSchema();
+    }
+
+    static void validateNameCollation(String collation) throws SQLException {
+        if (collation == null || !collation.toLowerCase(Locale.ROOT).endsWith("_ci")) {
+            throw new SQLException("premium.Name requires a case-insensitive collation; found " + collation
+                    + ". Back up the table, resolve duplicate names and change the column to utf8mb4_unicode_ci.");
+        }
     }
 
     private static HikariConfig setParams(HikariConfig config,

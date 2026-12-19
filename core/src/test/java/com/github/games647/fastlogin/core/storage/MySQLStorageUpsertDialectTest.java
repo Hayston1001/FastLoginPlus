@@ -9,10 +9,12 @@ package com.github.games647.fastlogin.core.storage;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -83,15 +85,25 @@ class MySQLStorageUpsertDialectTest {
      */
     @Test
     void schemaMigrationsWidenTheNameColumnAndIndexTheUuid() {
-        assertTrue(SQLStorage.CREATE_TABLE_STMT.contains("`Name` VARCHAR(64) NOT NULL"),
+        String name = "`Name` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL";
+        assertTrue(SQLStorage.CREATE_TABLE_STMT.contains(name),
                 "new tables must declare the widened Name column");
 
         String widen = SQLStorage.WIDEN_NAME_COLUMN_STMT;
-        assertTrue(widen.contains("MODIFY COLUMN `Name` VARCHAR(64) NOT NULL"),
+        assertTrue(widen.contains("MODIFY COLUMN " + name),
                 "MySQL enforces the VARCHAR width and must widen existing tables");
 
         assertTrue(SQLStorage.CREATE_UUID_INDEX_STMT.contains("(`UUID`)"),
                 "UUID lookups must be indexed");
+    }
+
+    @Test
+    void rejectsCaseSensitiveOrMissingNameCollation() throws SQLException {
+        MySQLStorage.validateNameCollation("utf8mb4_unicode_ci");
+        MySQLStorage.validateNameCollation("utf8mb4_0900_ai_ci");
+        assertThrows(SQLException.class, () -> MySQLStorage.validateNameCollation("utf8mb4_bin"));
+        assertThrows(SQLException.class, () -> MySQLStorage.validateNameCollation("utf8mb4_0900_as_cs"));
+        assertThrows(SQLException.class, () -> MySQLStorage.validateNameCollation(null));
     }
 
     /**

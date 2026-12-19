@@ -43,8 +43,10 @@ public abstract class SQLStorage implements AuthStorage {
     protected static final String CREATE_UUID_INDEX_STMT = "CREATE INDEX `" + UUID_INDEX_NAME + "` ON `"
             + PREMIUM_TABLE + "` (`UUID`)";
     // only MySQL/MariaDB enforce the declared width
+    private static final String NAME_COLUMN = "`Name` VARCHAR(" + NAME_COLUMN_LENGTH
+            + ") CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL";
     protected static final String WIDEN_NAME_COLUMN_STMT = "ALTER TABLE `" + PREMIUM_TABLE
-            + "` MODIFY COLUMN `Name` VARCHAR(" + NAME_COLUMN_LENGTH + ") NOT NULL";
+            + "` MODIFY COLUMN " + NAME_COLUMN;
 
     // MySQL/MariaDB ER_DUP_KEYNAME: a concurrent start created the index first
     private static final int DUPLICATE_KEY_NAME_ERROR = 1061;
@@ -52,7 +54,7 @@ public abstract class SQLStorage implements AuthStorage {
     protected static final String CREATE_TABLE_STMT = "CREATE TABLE IF NOT EXISTS `" + PREMIUM_TABLE + "` ("
             + "`UserID` INTEGER PRIMARY KEY AUTO_INCREMENT, "
             + "`UUID` CHAR(36), "
-            + "`Name` VARCHAR(" + NAME_COLUMN_LENGTH + ") NOT NULL, "
+            + NAME_COLUMN + ", "
             + "`Premium` BOOLEAN NOT NULL, "
             + "`LastIp` VARCHAR(255) NOT NULL, "
             + "`LastLogin` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
