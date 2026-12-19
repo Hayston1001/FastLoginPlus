@@ -24,10 +24,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 class AsyncSchedulerTest {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AsyncSchedulerTest.class);
+
+    @Test
+    void queuedTaskCannotStartAfterShutdownWait() {
+        AtomicReference<Runnable> queued = new AtomicReference<>();
+        AbstractAsyncScheduler scheduler = new AbstractAsyncScheduler(LOGGER, queued::set) {
+        };
+        AtomicBoolean ran = new AtomicBoolean();
+        CompletableFuture<Void> result = scheduler.runAsync(() -> ran.set(true));
+        scheduler.shutdown();
+        Assertions.assertTrue(scheduler.awaitQuiescence(Duration.ZERO));
+        queued.get().run();
+        Assertions.assertTrue(result.isDone());
+        Assertions.assertFalse(ran.get());
+    }
 
     @Test
     @DisabledForJreRange(min = JRE.JAVA_21)

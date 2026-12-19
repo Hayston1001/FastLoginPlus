@@ -153,12 +153,13 @@ public abstract class AbstractAsyncScheduler {
     protected void process(Runnable task) {
         // second gate: a task accepted before shutdown() but only picked up
         // afterwards must not touch resources the owner has already closed
-        if (shutdown) {
-            return;
-        }
+        // Publish our presence before reading the volatile gate. Shutdown either
+        // sees an in-flight task or wins the race and prevents its execution.
         currentlyRunning.incrementAndGet();
         try {
-            task.run();
+            if (!shutdown) {
+                task.run();
+            }
         } finally {
             currentlyRunning.getAndDecrement();
         }
