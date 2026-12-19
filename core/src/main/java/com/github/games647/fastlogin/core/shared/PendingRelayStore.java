@@ -98,8 +98,11 @@ public class PendingRelayStore {
 
         Data data;
         try {
-            data = gson.fromJson(json, Data.class);
+            com.google.gson.JsonObject root = gson.fromJson(json, com.google.gson.JsonObject.class);
+            validate(root);
+            data = gson.fromJson(root, Data.class);
         } catch (Exception ex) {
+            reset();
             logger.warn("Failed to parse {} — moving it aside", file, ex);
             try {
                 Path corrupt = file.resolveSibling(file.getFileName() + ".corrupt");
@@ -110,17 +113,9 @@ public class PendingRelayStore {
             return false;
         }
 
-        if (data == null) {
-            return false;
-        }
         // the contract says "replace" — clear first so a second
         // load() cannot resurrect entries that were relayed and removed since
-        toggles.clear();
-        toggleTimes.clear();
-        deletes.clear();
-        deleteTimes.clear();
-        premiumNotices.clear();
-        premiumNoticeTimes.clear();
+        reset();
         long now = System.currentTimeMillis();
         boolean migrated = false;
         if (data.toggles != null) {
@@ -128,21 +123,18 @@ public class PendingRelayStore {
         }
         if (data.toggleTimes != null) {
             toggleTimes.putAll(data.toggleTimes);
-            migrated = true;
         }
         if (data.deletes != null) {
             deletes.addAll(data.deletes);
         }
         if (data.deleteTimes != null) {
             deleteTimes.putAll(data.deleteTimes);
-            migrated = true;
         }
         if (data.premiumNotices != null) {
             premiumNotices.putAll(data.premiumNotices);
         }
         if (data.premiumNoticeTimes != null) {
             premiumNoticeTimes.putAll(data.premiumNoticeTimes);
-            migrated = true;
         }
         // a file written before timestamps existed is not stale: it starts aging now
         for (String name : toggles.keySet()) {
@@ -160,6 +152,42 @@ public class PendingRelayStore {
             persist();
         }
         return !toggles.isEmpty() || !deletes.isEmpty() || !premiumNotices.isEmpty();
+    }
+
+    private void reset() {
+        toggles.clear();
+        toggleTimes.clear();
+        deletes.clear();
+        deleteTimes.clear();
+        premiumNotices.clear();
+        premiumNoticeTimes.clear();
+    }
+
+    private static void validate(com.google.gson.JsonObject root) {
+        if (root == null) {
+            throw new IllegalArgumentException("Missing relay queue");
+        }
+        for (String field : new String[]{"toggles", "premiumNotices", "toggleTimes", "premiumNoticeTimes",
+                "deleteTimes"}) {
+            if (!root.has(field)) {
+                continue;
+            }
+            root.getAsJsonObject(field).entrySet().forEach(entry -> {
+                com.google.gson.JsonPrimitive value = entry.getValue().getAsJsonPrimitive();
+                boolean valid = field.endsWith("Times")
+                        ? value.isNumber() && value.getAsBigDecimal().longValueExact() > 0 : value.isBoolean();
+                if (!valid || entry.getKey().trim().isEmpty()) {
+                    throw new IllegalArgumentException("Invalid relay entry in " + field);
+                }
+            });
+        }
+        if (root.has("deletes")) {
+            for (com.google.gson.JsonElement name : root.getAsJsonArray("deletes")) {
+                if (!name.getAsJsonPrimitive().isString() || name.getAsString().trim().isEmpty()) {
+                    throw new IllegalArgumentException("Invalid relay delete");
+                }
+            }
+        }
     }
 
     /**

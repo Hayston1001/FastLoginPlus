@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -26,6 +27,20 @@ class PendingRelayStoreTest {
 
     private Logger logger() {
         return mock(Logger.class);
+    }
+
+    @Test
+    void invalidEntriesAreQuarantinedBeforeReplacingMemory() throws Exception {
+        PendingRelayStore store = new PendingRelayStore(tempDir, logger());
+        store.queueToggle("Alex", false);
+        for (String json : new String[]{"{\"toggles\":{\"Steve\":null}}", "{\"deletes\":[null]}",
+                "{\"premiumNotices\":{\"Steve\":\"oops\"}}", "{\"toggleTimes\":{\"Steve\":null}}", "null"}) {
+            Files.write(tempDir.resolve("pending-relay.json"), json.getBytes("UTF-8"));
+            assertFalse(store.load());
+            assertTrue(Files.exists(tempDir.resolve("pending-relay.json.corrupt")));
+            assertFalse(Files.exists(tempDir.resolve("pending-relay.json")));
+            assertNull(store.getToggle("Alex"));
+        }
     }
 
     @Test
