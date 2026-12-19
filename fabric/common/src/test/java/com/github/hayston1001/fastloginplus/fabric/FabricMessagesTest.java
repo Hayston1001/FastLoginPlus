@@ -268,7 +268,9 @@ class FabricMessagesTest {
             Map<String, String> archived = resource(
                     "/messages/archive/1/messages_" + language + ".yml");
             assertEquals("1", archived.get("_messages-version"), language);
-            assertEquals(bundled(language).keySet(), archived.keySet(), language);
+            var current = new java.util.HashSet<>(bundled(language).keySet());
+            current.removeAll(FabricFeedbackReceiverTest.PROXY_KEYS);
+            assertEquals(current, archived.keySet(), language);
         }
     }
 

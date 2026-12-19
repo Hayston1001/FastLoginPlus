@@ -30,6 +30,26 @@ import static org.mockito.Mockito.mockStatic;
 class FabricFeedbackReceiverTest {
 
     private static final UUID PROXY = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    static final java.util.Set<String> PROXY_KEYS = java.util.Set.of(
+            "database-error", "delete-not-found", "proxy-delete-premium-denied", "delete-success", "delete-fail",
+            "not-premium", "not-premium-other", "remove-premium", "remove-premium-other", "already-exists",
+            "already-exists-other", "add-premium", "add-premium-other");
+
+    @Test
+    void rendersBundledProxyResults(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+        var english = FabricMessages.load("en", directory);
+        var chinese = FabricMessages.load("zh", directory);
+        for (String key : PROXY_KEYS) {
+            assertFalse(english.get(key).isBlank(), key);
+            assertFalse(chinese.get(key).isBlank(), key);
+            assertFalse(english.get(key).equals(chinese.get(key)), key);
+            String wireKey = key.replace("proxy-delete-", "delete-");
+            var feedback = new FabricFeedbackReceiver.Feedback("Name", wireKey, PROXY);
+            String rendered = FabricFeedbackReceiver.resultMessage(feedback);
+            assertFalse(rendered.equals(wireKey) || rendered.contains("{player}"), key);
+            assertEquals(key.endsWith("-other"), rendered.contains("Name"), key);
+        }
+    }
 
     @Test
     void decodesTheClassicFeedbackLayout() throws Exception {

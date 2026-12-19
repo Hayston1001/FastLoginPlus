@@ -6,6 +6,21 @@
 
 _messages-version: 2
 
+# Proxy command results
+database-error: "The proxy could not access the FastLoginPlus database."
+delete-not-found: "The proxy found no FastLoginPlus record to delete."
+proxy-delete-premium-denied: "The proxy refused to delete a premium record. Run /flp cracked first."
+delete-success: "The proxy deleted the FastLoginPlus record."
+delete-fail: "The proxy could not delete the FastLoginPlus record."
+not-premium: "This account is not on the premium list."
+not-premium-other: "{player} is not on the premium list."
+remove-premium: "The proxy removed this account from the premium list."
+remove-premium-other: "The proxy removed {player} from the premium list."
+already-exists: "This account is already on the premium list."
+already-exists-other: "{player} is already on the premium list."
+add-premium: "The proxy added this account to the premium list."
+add-premium-other: "The proxy added {player} to the premium list."
+
 ownership-conflict: "FastLoginPlus: this account does not match this connection's verified identity. Reconnect with the correct account or contact an admin."
 rename-conflict: "FastLoginPlus: multiple EasyAuth accounts match your verified identity. Contact an admin to resolve the duplicate accounts before reconnecting."
 rename-failed: "FastLoginPlus: EasyAuth could not finish following your name change. Try reconnecting later; if this continues, ask an admin to check the backend logs and storage."

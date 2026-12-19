@@ -6,6 +6,21 @@
 
 _messages-version: 2
 
+# 代理命令回执
+database-error: "代理无法访问 FastLoginPlus 数据库."
+delete-not-found: "代理未找到要删除的 FastLoginPlus 记录."
+proxy-delete-premium-denied: "代理拒绝删除正版记录. 请先执行 /flp cracked."
+delete-success: "代理已删除 FastLoginPlus 记录."
+delete-fail: "代理无法删除 FastLoginPlus 记录."
+not-premium: "此账号不在正版名单中."
+not-premium-other: "{player} 不在正版名单中."
+remove-premium: "代理已将此账号移出正版名单."
+remove-premium-other: "代理已将 {player} 移出正版名单."
+already-exists: "此账号已在正版名单中."
+already-exists-other: "{player} 已在正版名单中."
+add-premium: "代理已将此账号加入正版名单."
+add-premium-other: "代理已将 {player} 加入正版名单."
+
 ownership-conflict: "FastLoginPlus: 此账号与本次连接的认证身份不符. 请使用正确的账号重新连接, 或联系管理员."
 rename-conflict: "FastLoginPlus: 多个 EasyAuth 账号与您的认证身份匹配. 请联系管理员处理重复账号后再重新连接."
 rename-failed: "FastLoginPlus: EasyAuth 未能完成账号改名跟随. 请稍后重新连接; 若仍失败, 请管理员检查后端日志和存储."

@@ -92,7 +92,14 @@ final class FabricFeedbackReceiver {
             LOGGER.warn("Received relay feedback from unknown proxy id: {}", feedback.proxyId());
             return;
         }
-        LOGGER.info("Proxy result for {}: {}", feedback.playerName(), FabricMessages.plain(feedback.localeId()));
+        LOGGER.info("Proxy result for {}: {}", feedback.playerName(), resultMessage(feedback));
+    }
+
+    static String resultMessage(Feedback feedback) {
+        // Delete feedback identifies the carrier, so the local target-specific denial would be misleading.
+        String key = "delete-premium-denied".equals(feedback.localeId())
+                ? "proxy-delete-premium-denied" : feedback.localeId();
+        return FabricMessages.plain(key, "{player}", feedback.playerName());
     }
 
     /**
