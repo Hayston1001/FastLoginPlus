@@ -572,17 +572,7 @@ textarea.has-error:focus {
 }
 
 .custom-select select.custom-select-native {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    opacity: 0;
-    clip-path: inset(50%);
-    overflow: hidden;
-    pointer-events: none;
+    display: none;
 }
 
 .custom-select-trigger {

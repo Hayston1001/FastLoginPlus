@@ -219,6 +219,7 @@ const CustomSelect = (function () {
 
     function enhance(select) {
         if (!select || select.dataset.customSelect === 'on') return;
+        const hadFocus = document.activeElement === select;
         select.dataset.customSelect = 'on';
 
         const wrap = document.createElement('div');
@@ -242,7 +243,6 @@ const CustomSelect = (function () {
             value: trigger.querySelector('.custom-select-value'),
             wrap
         };
-        select.classList.add('custom-select-native');
         states.push(state);
         sync(state);
         select.addEventListener('change', () => sync(state));
@@ -283,6 +283,10 @@ const CustomSelect = (function () {
             }
         });
 
+        // Preserve form submission, with only the combobox exposed to keyboard and AT.
+        select.hidden = true;
+        select.classList.add('custom-select-native');
+        if (hadFocus) trigger.focus({preventScroll: true});
         return state;
     }
 
