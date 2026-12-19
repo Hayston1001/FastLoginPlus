@@ -186,36 +186,64 @@ public abstract class SQLStorage implements AuthStorage {
      */
     public StoredProfile saveProfileLocked(String name, StoredProfile sessionProfile,
                                            Consumer<StoredProfile> changes) {
-        return withNameLock(name, () -> {
+        ReentrantLock target = nameLocks[lockIndexFor(name)];
+        target.lock();
+        try {
             StoredProfile current = loadProfile(name);
             if (current == null) {
                 // the database could not be queried: fail closed instead of
                 // writing the stale snapshot
                 return null;
             }
-            if (!current.isExistingPlayer()) {
-                if (sessionProfile.isExistingPlayer()) {
-                    // No row holds this name. That is either a record deleted
-                    // while the login was in flight, or a premium rename: the
-                    // row keeps its id and only changes its name, so the login's
-                    // own row is still there under the previous name. Follow the
-                    // rename instead of dropping the write (which left the name
-                    // stale and made a later toggle insert a second row).
-                    StoredProfile renamed = loadProfileByRowIdQuietly(sessionProfile.getRowId());
-                    if (renamed == null) {
-                        // the row was deleted while this login was in flight
-                        return null;
-                    }
-                    renamed.setPlayerName(name);
-                    changes.accept(renamed);
-                    return saveQuietly(renamed) ? renamed : null;
+            if (current.isExistingPlayer() || !sessionProfile.isExistingPlayer()) {
+                if (sessionProfile.isExistingPlayer() && current.getRowId() != sessionProfile.getRowId()) {
+                    return null;
                 }
-                changes.accept(sessionProfile);
-                return saveQuietly(sessionProfile) ? sessionProfile : null;
+                StoredProfile row = current.isExistingPlayer() ? current : sessionProfile;
+                changes.accept(row);
+                return saveQuietly(row) ? row : null;
             }
-            changes.accept(current);
-            return saveQuietly(current) ? current : null;
-        });
+        } finally {
+            target.unlock();
+        }
+        return followRename(name, sessionProfile.getRowId(), changes);
+    }
+
+    private StoredProfile followRename(String name, long id, Consumer<StoredProfile> changes) {
+        StoredProfile probe = loadProfileByRowIdQuietly(id);
+        if (probe == null) {
+            return null;
+        }
+        int source = lockIndexFor(probe.getName());
+        int target = lockIndexFor(name);
+        ReentrantLock first = nameLocks[Math.min(source, target)];
+        ReentrantLock second = nameLocks[Math.max(source, target)];
+        // A caller may already hold the target stripe. Never wait in reverse order.
+        if (second.isHeldByCurrentThread()) {
+            if (!first.tryLock()) {
+                return null;
+            }
+        } else {
+            first.lock();
+        }
+        try {
+            second.lock();
+            try {
+                StoredProfile row = loadProfileByRowIdQuietly(id);
+                StoredProfile destination = loadProfile(name);
+                if (row == null || !probe.getName().equals(row.getName()) || destination == null
+                        || (destination.isExistingPlayer() && destination.getRowId() != id)) {
+                    return null;
+                }
+                row.setPlayerName(name);
+                changes.accept(row);
+                return saveQuietly(row) ? row : null;
+            } finally {
+                second.unlock();
+            }
+        } finally {
+            first.unlock();
+        }
     }
 
     public void createTables() throws SQLException {

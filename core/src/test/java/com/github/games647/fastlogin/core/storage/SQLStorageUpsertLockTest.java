@@ -34,7 +34,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -337,6 +342,57 @@ class SQLStorageUpsertLockTest {
         StoredProfile after = storage.loadProfile("Steve");
         assertTrue(after.isOnlinemodePreferred(), "A's premium flip must survive");
         assertEquals("9.9.9.9", after.getLastIp(), "B's LastIp write must land");
+    }
+
+    @Test
+    void renameHoldsBothNameLocksThroughSave() throws Exception {
+        StoredProfile row = newProfile("Steve", true, "1.1.1.1");
+        assertTrue(storage.saveQuietly(row));
+        row.setPlayerName("Alex");
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(2);
+        try {
+            Future<StoredProfile> rename = executor.submit(() -> storage.saveProfileLocked("Alex", row, current -> {
+                inside.countDown();
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(ex);
+                }
+            }));
+            assertTrue(inside.await(5, TimeUnit.SECONDS));
+            Future<StoredProfile> oldName = executor.submit(() -> {
+                started.countDown();
+                return storage.withNameLock("Steve", () -> storage.findProfileByName("Steve"));
+            });
+            Future<StoredProfile> newName = executor.submit(() -> {
+                started.countDown();
+                return storage.withNameLock("Alex", () -> storage.findProfileByName("Alex"));
+            });
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> oldName.get(100, TimeUnit.MILLISECONDS));
+            assertThrows(TimeoutException.class, () -> newName.get(100, TimeUnit.MILLISECONDS));
+            release.countDown();
+            assertNotNull(rename.get(5, TimeUnit.SECONDS));
+            assertNull(oldName.get(5, TimeUnit.SECONDS));
+            assertEquals(row.getRowId(), newName.get(5, TimeUnit.SECONDS).getRowId());
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void renameCannotOverwriteAnOccupiedDestination() {
+        StoredProfile row = newProfile("Steve", true, "1.1.1.1");
+        assertTrue(storage.saveQuietly(row));
+        assertTrue(storage.saveQuietly(newProfile("Alex", false, "2.2.2.2")));
+        assertNull(storage.saveProfileLocked("Alex", row, current -> current.setOnlinemodePreferred(true)));
+        assertFalse(storage.loadProfile("Alex").isOnlinemodePreferred());
+        assertEquals(row.getRowId(), storage.loadProfile("Steve").getRowId());
     }
 
     @Test
