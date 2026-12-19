@@ -299,6 +299,33 @@ class WebServerHardeningTest {
 
     // ---- online list honesty ----------------------------------------------
 
+    @Test
+    void onlineListStorageFailureReturns503InsteadOfEmpty200() throws Exception {
+        when(storage.findProfileByName("Alice"))
+                .thenThrow(new StorageUnavailableException("down", null));
+        server.setOnlinePlayersSupplier(() -> List.of("Alice"));
+
+        HttpResponse<String> response = request("GET", "/api/online", null);
+
+        assertEquals(503, response.statusCode(), response.body());
+        assertTrue(response.body().contains("storage unavailable"), response.body());
+    }
+
+    @Test
+    void onlineListDoesNotFabricateMissingProfiles() throws Exception {
+        StoredProfile alice = new StoredProfile(1L, UUID.randomUUID(), "Alice", false,
+                FloodgateState.FALSE, "203.0.113.7", java.time.Instant.now());
+        when(storage.findProfileByName("Ghost")).thenReturn(null);
+        when(storage.findProfileByName("Alice")).thenReturn(alice);
+        server.setOnlinePlayersSupplier(() -> List.of("Ghost", "Alice"));
+
+        HttpResponse<String> response = request("GET", "/api/online", null);
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertFalse(response.body().contains("Ghost"), response.body());
+        assertTrue(response.body().contains("Alice"), response.body());
+    }
+
     // ---- JSON nesting depth ----------------------------------------------
 
     // ---- per-IP rate-limit table hard cap --------------------------------

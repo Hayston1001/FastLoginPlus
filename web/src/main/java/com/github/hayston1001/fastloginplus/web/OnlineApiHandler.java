@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.games647.fastlogin.core.storage.StorageUnavailableException;
 
 /**
  * Handler for the online players API endpoint.
@@ -47,11 +48,19 @@ public class OnlineApiHandler {
         List<String> onlineNames = onlinePlayersSupplier.get();
         List<OnlinePlayerInfo> result = new ArrayList<>();
 
-        for (String name : onlineNames) {
-            StoredProfile profile = storage.loadProfile(name);
-            if (profile != null) {
-                result.add(new OnlinePlayerInfo(profile));
+        try {
+            for (String name : onlineNames) {
+                // Strict lookup: a missing row is not turned into a fabricated
+                // placeholder, and a storage outage must not look like an
+                // empty/partial online list.
+                StoredProfile profile = storage.findProfileByName(name);
+                if (profile != null) {
+                    result.add(new OnlinePlayerInfo(profile));
+                }
             }
+        } catch (StorageUnavailableException e) {
+            ctx.status(503).json(Collections.singletonMap("error", "storage unavailable"));
+            return;
         }
 
         ctx.json(result);

@@ -220,7 +220,7 @@ class WebServerHttpLayerTest {
     @Test
     void onlineListJsonKeepsThePropertyNames() throws Exception {
         SQLStorage storage = mock(SQLStorage.class);
-        when(storage.loadProfile("Alice")).thenReturn(new StoredProfile(1L,
+        when(storage.findProfileByName("Alice")).thenReturn(new StoredProfile(1L,
                 UUID.randomUUID(), "Alice", true, FloodgateState.FALSE,
                 "203.0.113.7", Instant.parse("2026-01-02T03:04:05Z")));
 
