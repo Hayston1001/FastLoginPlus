@@ -66,6 +66,9 @@ public class AntiBotApiHandler {
      */
     public void handleStats(PanelContext ctx) {
         IpBanManager banManager = antiBot.getIpBanManager();
+        // Expired entries are pruned lazily; remove them before counting so the
+        // statistics only report bans that are still active.
+        banManager.cleanup();
 
         Map<String, Object> stats = new HashMap<>();
         // Report the real configuration-driven state

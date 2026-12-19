@@ -301,6 +301,29 @@ class WebServerAntiBotApiTest {
         }
     }
 
+    // ---- stats only count active bans -----------------------------------
+
+    @Test
+    void statsExcludeExpiredBans() throws Exception {
+        AntiBotService antiBot = antiBot(new TrustedIpSet(Collections.emptySet()));
+        WebServer server = start(antiBot);
+        try {
+            assertEquals(200, request("POST", server.port(), "/api/antibot/ban",
+                    "{\"ip\": \"203.0.113.9\", \"duration\": 60}").statusCode());
+            // Ban duration was 60 seconds; advance the shared monotonic ticker
+            // past expiry (Ticker returns nanoseconds).
+            when(ticker.read()).thenReturn(61_000_000_000L);
+
+            HttpResponse<String> stats = request("GET", server.port(), "/api/antibot/stats", null);
+
+            assertEquals(200, stats.statusCode(), stats.body());
+            assertTrue(stats.body().contains("\"banCount\":0"), stats.body());
+            assertTrue(banManager.getBannedIps().isEmpty(), "expired ban should be removed");
+        } finally {
+            server.stop();
+        }
+    }
+
     // ---- bearer auth stays ----------------------------------------------
 
     @Test
