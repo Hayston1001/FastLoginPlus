@@ -40,6 +40,9 @@ final class FlatYamlReader {
         int listIndent = -1;
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
+            if (index == 0 && line.startsWith("\uFEFF")) {
+                line = line.substring(1);
+            }
             String text = line.strip();
             if (text.isEmpty() || text.startsWith("#")) {
                 continue;

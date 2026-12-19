@@ -28,6 +28,17 @@ class FlatYamlReaderTest {
     Path directory;
 
     @Test
+    void acceptsOneLeadingBomOnly() {
+        var result = read("\uFEFFallowed-proxy-ids:\n  - trusted\nlanguage: zh");
+        assertEquals(0, result.unsupportedLine());
+        assertEquals(List.of("trusted"), result.values().get("allowed-proxy-ids"));
+        assertEquals("zh", result.values().get("language"));
+        assertEquals(2, read("# header\n\uFEFFlanguage: en").unsupportedLine());
+        assertEquals(1, read("\uFEFF\uFEFFlanguage: en").unsupportedLine());
+        assertEquals("a\uFEFFb", FlatYamlReader.readMessages(List.of("\uFEFFkey: a\uFEFFb")).values().get("key"));
+    }
+
+    @Test
     void readsScalarsQuotesEmptyValuesCommentsAndLastDuplicate() {
         var result = read("""
                 # Entire-line comment
