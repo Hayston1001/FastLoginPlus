@@ -30,6 +30,50 @@ class PendingRelayStoreTest {
     }
 
     @Test
+    void pausedToggleResumesOnceAndFailedSendCannotRestoreSupersededValue() {
+        PendingRelayStore store = new PendingRelayStore(tempDir, logger());
+        assertTrue(store.queueToggle("Steve", true));
+        store.pauseToggle("Steve");
+        assertTrue(store.queueToggle("Steve", true));
+        assertFalse(store.queueToggle("Steve", true));
+        assertThrows(IllegalStateException.class, () -> store.relayToggle("Steve", value -> {
+            assertTrue(value);
+            assertFalse(store.queueToggle("Steve", false));
+            throw new IllegalStateException("carrier gone");
+        }));
+        PendingRelayStore restarted = new PendingRelayStore(tempDir, logger());
+        assertTrue(restarted.load());
+        assertFalse(restarted.getToggle("Steve"));
+    }
+
+    @Test
+    void successfulSendAcknowledgesOnlyItsOwnEntry() {
+        PendingRelayStore store = new PendingRelayStore(tempDir, logger());
+        store.queueToggle("Steve", true);
+        assertTrue(store.relayToggle("Steve", value -> {
+            assertNull(store.relayToggle("Steve", ignored -> { throw new AssertionError(); }));
+            store.queueToggle("Steve", false);
+            store.queueToggle("Steve", true);
+        }));
+        assertTrue(store.getToggle("Steve"));
+        assertTrue(store.relayToggle("Steve", value -> assertTrue(value)));
+        assertFalse(store.hasPending());
+    }
+
+    @Test
+    void pausedDeletesAndPremiumNoticesResumeOnce() {
+        PendingRelayStore store = new PendingRelayStore(tempDir, logger());
+        assertTrue(store.queueDelete("Notch"));
+        store.pauseDelete("Notch");
+        assertTrue(store.queueDelete("Notch"));
+        assertFalse(store.queueDelete("Notch"));
+        assertTrue(store.queuePremiumNotice("Steve", true));
+        store.pausePremiumNotice("Steve");
+        assertTrue(store.queuePremiumNotice("Steve", true));
+        assertFalse(store.queuePremiumNotice("Steve", true));
+    }
+
+    @Test
     void invalidEntriesAreQuarantinedBeforeReplacingMemory() throws Exception {
         PendingRelayStore store = new PendingRelayStore(tempDir, logger());
         store.queueToggle("Alex", false);

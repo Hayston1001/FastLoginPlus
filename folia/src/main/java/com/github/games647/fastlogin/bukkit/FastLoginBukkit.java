@@ -893,19 +893,20 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             } else {
                 // Folia: EntityScheduler — kickPlayer/sendPluginMessage
                 // must run on the player's own region thread.
-                carrier.getScheduler().run(FastLoginBukkit.this, task -> {
+                Runnable retry = () -> scheduleToggleRelay(playerName);
+                if (carrier.getScheduler().run(FastLoginBukkit.this, task -> {
                     if (carrier.isOnline() && bungeeManager.isEnabled()) {
                         // Read the CURRENT queued value at send time — the
                         // entry may have been overwritten by a newer toggle
                         // command, or already relayed by a retry task, since
                         // the configure phase ran.
-                        Boolean pendingValue = pendingRelayStore.removeToggle(playerName);
+                        Boolean pendingValue = sendPendingToggle(playerName, carrier);
+                        if (pendingRelayStore.containsToggle(playerName)) {
+                            retry.run();
+                        }
                         if (pendingValue == null) {
                             return;
                         }
-                        ChangePremiumMessage msg = new ChangePremiumMessage(
-                                playerName, pendingValue, false);
-                        bungeeManager.sendPluginMessage(carrier, msg);
                         if (getConfig().getBoolean("kick-toggle")) {
                             logger.info(
                                     "Relayed pending {} toggle for {} and kicking",
@@ -917,8 +918,12 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                                     "Relayed pending {} toggle for {} (kick disabled)",
                                     pendingValue ? "premium" : "cracked", playerName);
                         }
+                    } else {
+                        retry.run();
                     }
-                }, null);
+                }, retry) == null) {
+                    retry.run();
+                }
             }
         }
     }
@@ -1413,6 +1418,16 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         return configurePhase != null && configurePhase.equals(preLogin) ? configurePhase : null;
     }
 
+    private Boolean sendPendingToggle(String target, Player carrier) {
+        try {
+            return pendingRelayStore.relayToggle(target, value -> bungeeManager.sendPluginMessage(
+                    carrier, new ChangePremiumMessage(target, value, false)));
+        } catch (RuntimeException failure) {
+            logger.warn("Failed to relay pending toggle for {}: {}", target, failure.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Retries relaying a queued premium/cracked toggle message every second
      * until a player is online to serve as the relay channel. Folia has no
@@ -1432,60 +1447,26 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             if (!relayChainsRunning.get()) {
                 return;
             }
-            Optional<? extends Player> optPlayer =
-                getServer().getOnlinePlayers().stream().findFirst();
-            if (!optPlayer.isPresent()) {
-                // still nobody online — retry in another second, but stop after
-                // MAX_RELAY_ATTEMPTS (the entry stays queued for the next start)
-                if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
-                    logger.warn("Gave up relaying pending toggle for {} after {} attempts"
-                            + " — the entry stays queued and is retried after a restart",
-                            target, attempt + 1);
-                    return;
-                }
-                if (pendingRelayStore.containsToggle(target)) {
-                    scheduleToggleRelayAttempt(target, attempt + 1);
-                }
+            if (!pendingRelayStore.containsToggle(target)) {
                 return;
             }
-
-            scheduler.getSyncExecutor().execute(() -> {
-                Player sender = optPlayer.get();
-                if (!sender.isOnline()) {
-                    // The carrier quit between the async online check and this
-                    // global-region task.  The entry is still queued (nothing
-                    // was removed yet) — retry with a fresh task instead of
-                    // sending into a dead connection and losing the toggle.
-                    if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
-                        logger.warn("Gave up relaying pending toggle for {} after {} attempts"
-                                + " — the entry stays queued and is retried after a restart",
-                                target, attempt + 1);
-                        return;
-                    }
-                    if (pendingRelayStore.containsToggle(target)) {
-                        scheduleToggleRelayAttempt(target, attempt + 1);
-                    }
-                    return;
+            if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
+                pendingRelayStore.pauseToggle(target);
+                logger.warn("Paused relay for {} after {} attempts", target, attempt + 1);
+                return;
+            }
+            Player sender = getServer().getOnlinePlayers().stream().findFirst().orElse(null);
+            Runnable retry = () -> scheduleToggleRelayAttempt(target, attempt + 1);
+            if (sender == null || sender.getScheduler().run(this, task -> {
+                if (relayChainsRunning.get() && sender.isOnline()) {
+                    sendPendingToggle(target, sender);
                 }
-                // remove-if-present AND take the CURRENT queued value: the entry
-                // may have been overwritten by a newer toggle command since this
-                // task was scheduled — never send a stale captured value
-                Boolean pendingValue = pendingRelayStore.removeToggle(target);
-                if (pendingValue != null) {
-                    try {
-                        bungeeManager.sendPluginMessage(sender,
-                                new ChangePremiumMessage(target, pendingValue, false));
-                        logger.info("Relayed pending {} toggle for {}",
-                            pendingValue ? "premium" : "cracked", target);
-                    } catch (Exception ex) {
-                        // send failed after removal — put the entry back and retry
-                        pendingRelayStore.queueToggle(target, pendingValue);
-                        scheduleToggleRelayAttempt(target, attempt + 1);
-                        logger.warn("Failed to relay pending toggle for {} — requeued: {}",
-                            target, ex.getMessage());
-                    }
+                if (pendingRelayStore.containsToggle(target)) {
+                    retry.run();
                 }
-            });
+            }, retry) == null) {
+                retry.run();
+            }
         }, Duration.ofSeconds(1));
     }
 
@@ -1508,20 +1489,21 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             if (!relayChainsRunning.get()) {
                 return;
             }
+            if (!pendingRelayStore.containsDelete(targetName)) {
+                return;
+            }
+            if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
+                pendingRelayStore.pauseDelete(targetName);
+                logger.warn("Gave up relaying pending delete for {} after {} attempts"
+                        + " — the entry stays queued and is retried after a restart",
+                        targetName, attempt + 1);
+                return;
+            }
             Optional<? extends Player> optPlayer =
                 getServer().getOnlinePlayers().stream().findFirst();
             if (!optPlayer.isPresent()) {
-                // still nobody online — retry in another second, but stop after
-                // MAX_RELAY_ATTEMPTS (the entry stays queued for the next start)
-                if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
-                    logger.warn("Gave up relaying pending delete for {} after {} attempts"
-                            + " — the entry stays queued and is retried after a restart",
-                            targetName, attempt + 1);
-                    return;
-                }
-                if (pendingRelayStore.containsDelete(targetName)) {
-                    scheduleDeleteRelayAttempt(targetName, attempt + 1);
-                }
+                // still nobody online — retry in another second
+                scheduleDeleteRelayAttempt(targetName, attempt + 1);
                 return;
             }
 
@@ -1529,12 +1511,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 Player sender = optPlayer.get();
                 if (!sender.isOnline()) {
                     // carrier quit between the async check and this task — retry
-                    if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
-                        logger.warn("Gave up relaying pending delete for {} after {} attempts"
-                                + " — the entry stays queued and is retried after a restart",
-                                targetName, attempt + 1);
-                        return;
-                    }
                     if (pendingRelayStore.containsDelete(targetName)) {
                         scheduleDeleteRelayAttempt(targetName, attempt + 1);
                     }
@@ -1590,6 +1566,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             // stop after ~5 minutes of an empty server — the
             // entry stays queued and is retried after a restart
             if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
+                pendingRelayStore.pausePremiumNotice(target);
                 logger.warn("Gave up relaying the pending AuthMe premium notice for {} after {}"
                         + " attempts — the entry stays queued and is retried after a restart",
                         target, attempt + 1);

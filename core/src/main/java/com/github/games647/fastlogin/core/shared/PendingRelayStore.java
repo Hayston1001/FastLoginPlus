@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Durable queue for proxy relay messages that could not be sent because no
@@ -62,6 +63,11 @@ public class PendingRelayStore {
 
     private final Map<String, Boolean> toggles = new ConcurrentHashMap<>();
     private final Map<String, Long> toggleTimes = new ConcurrentHashMap<>();
+    // False marks an in-flight send superseded by a newer command, even for the same value.
+    private final Map<String, Boolean> sending = new LinkedHashMap<>();
+    private final Set<String> pausedToggles = new LinkedHashSet<>();
+    private final Set<String> pausedDeletes = new LinkedHashSet<>();
+    private final Set<String> pausedPremiumNotices = new LinkedHashSet<>();
     private final Set<String> deletes = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> deleteTimes = new ConcurrentHashMap<>();
     private final Map<String, Boolean> premiumNotices = new ConcurrentHashMap<>();
@@ -155,6 +161,10 @@ public class PendingRelayStore {
     }
 
     private void reset() {
+        sending.clear();
+        pausedToggles.clear();
+        pausedDeletes.clear();
+        pausedPremiumNotices.clear();
         toggles.clear();
         toggleTimes.clear();
         deletes.clear();
@@ -193,22 +203,57 @@ public class PendingRelayStore {
     /**
      * Queues a premium/cracked toggle for later relay and persists it.
      * <p>
-     * The retry task reads the queued value at send time (see {@link #removeToggle}),
+     * The retry task reads the queued value at send time (see {@link #relayToggle}),
      * so overwriting an existing entry with a new value does not require another
      * retry task.
      *
      * @param name player name
      * @param activate true for premium, false for cracked
-     * @return true if this call created a new entry; false if an entry for the
-     * name already existed — in that case a retry task is already running for it
+     * @return true if the caller must start or resume retries
      */
     public synchronized boolean queueToggle(String name, boolean activate) {
+        sending.replace(name, false);
+        boolean resumed = pausedToggles.remove(name);
         Boolean previous = toggles.put(name, activate);
-        if (previous == null || previous.booleanValue() != activate) {
+        if (resumed || previous == null || previous.booleanValue() != activate) {
             toggleTimes.put(name, System.currentTimeMillis());
             persist();
         }
-        return previous == null;
+        return resumed || previous == null;
+    }
+
+    /**
+     * Marks a queued toggle as waiting for a new command to start retries again.
+     *
+     * @param name player name
+     */
+    public synchronized void pauseToggle(String name) {
+        if (toggles.containsKey(name)) {
+            pausedToggles.add(name);
+        }
+    }
+
+    // Keep the durable entry until delivery succeeds. Never hold the queue lock across platform calls.
+    public Boolean relayToggle(String name, Consumer<Boolean> send) {
+        Boolean value;
+        synchronized (this) {
+            value = getToggle(name);
+            if (value == null || sending.putIfAbsent(name, true) != null) {
+                return null;
+            }
+        }
+        boolean sent = false;
+        try {
+            send.accept(value);
+            sent = true;
+        } finally {
+            synchronized (this) {
+                if (Boolean.TRUE.equals(sending.remove(name)) && sent) {
+                    clearToggle(name);
+                }
+            }
+        }
+        return value;
     }
 
     /**
@@ -218,6 +263,8 @@ public class PendingRelayStore {
      * @return true if the entry existed and was removed
      */
     public synchronized boolean clearToggle(String name) {
+        pausedToggles.remove(name);
+        sending.replace(name, false);
         boolean removed = toggles.remove(name) != null;
         toggleTimes.remove(name);
         if (removed) {
@@ -239,11 +286,8 @@ public class PendingRelayStore {
      * null if nothing was queued for the name
      */
     public synchronized Boolean removeToggle(String name) {
-        Boolean value = toggles.remove(name);
-        toggleTimes.remove(name);
-        if (value != null) {
-            persist();
-        }
+        Boolean value = getToggle(name);
+        clearToggle(name);
         return value;
     }
 
@@ -251,16 +295,27 @@ public class PendingRelayStore {
      * Queues a delete for later relay and persists it.
      *
      * @param name player name
-     * @return true if this call created a new entry; false if the name was
-     * already queued — in that case a retry task is already running for it
+     * @return true if the caller must start or resume retries
      */
     public synchronized boolean queueDelete(String name) {
+        boolean resumed = pausedDeletes.remove(name);
         boolean added = deletes.add(name);
-        if (added) {
+        if (resumed || added) {
             deleteTimes.put(name, System.currentTimeMillis());
             persist();
         }
-        return added;
+        return resumed || added;
+    }
+
+    /**
+     * Marks a queued delete as waiting for a new command to start retries again.
+     *
+     * @param name player name
+     */
+    public synchronized void pauseDelete(String name) {
+        if (deletes.contains(name)) {
+            pausedDeletes.add(name);
+        }
     }
 
     /**
@@ -270,6 +325,7 @@ public class PendingRelayStore {
      * @return true if the entry existed and was removed
      */
     public synchronized boolean clearDelete(String name) {
+        pausedDeletes.remove(name);
         boolean removed = deletes.remove(name);
         deleteTimes.remove(name);
         if (removed) {
@@ -287,16 +343,27 @@ public class PendingRelayStore {
      *
      * @param name player name
      * @param isSet true for {@code premium.set}, false for {@code premium.unset}
-     * @return true if this call created a new entry; false if an entry for the
-     * name already existed — in that case a retry task is already running for it
+     * @return true if the caller must start or resume retries
      */
     public synchronized boolean queuePremiumNotice(String name, boolean isSet) {
+        boolean resumed = pausedPremiumNotices.remove(name);
         Boolean previous = premiumNotices.put(name, isSet);
-        if (previous == null || previous.booleanValue() != isSet) {
+        if (resumed || previous == null || previous.booleanValue() != isSet) {
             premiumNoticeTimes.put(name, System.currentTimeMillis());
             persist();
         }
-        return previous == null;
+        return resumed || previous == null;
+    }
+
+    /**
+     * Marks a queued premium notice as waiting for a new command to start retries again.
+     *
+     * @param name player name
+     */
+    public synchronized void pausePremiumNotice(String name) {
+        if (premiumNotices.containsKey(name)) {
+            pausedPremiumNotices.add(name);
+        }
     }
 
     /**
@@ -306,6 +373,7 @@ public class PendingRelayStore {
      * @return true if the entry existed and was removed
      */
     public synchronized boolean clearPremiumNotice(String name) {
+        pausedPremiumNotices.remove(name);
         boolean removed = premiumNotices.remove(name) != null;
         premiumNoticeTimes.remove(name);
         if (removed) {
@@ -322,6 +390,7 @@ public class PendingRelayStore {
      * nothing was queued for the name
      */
     public synchronized Boolean removePremiumNotice(String name) {
+        pausedPremiumNotices.remove(name);
         Boolean value = premiumNotices.remove(name);
         premiumNoticeTimes.remove(name);
         if (value != null) {
@@ -361,6 +430,10 @@ public class PendingRelayStore {
      * support is disabled and queued work can no longer be delivered).
      */
     public synchronized void clearAll() {
+        pausedToggles.clear();
+        pausedDeletes.clear();
+        pausedPremiumNotices.clear();
+        sending.replaceAll((name, current) -> false);
         if (!toggles.isEmpty() || !deletes.isEmpty() || !premiumNotices.isEmpty()) {
             toggles.clear();
             toggleTimes.clear();
@@ -455,6 +528,9 @@ public class PendingRelayStore {
                 + pruneNameSet(deletes, deleteTimes, cutoff)
                 + pruneBooleanMap(premiumNotices, premiumNoticeTimes, cutoff);
         if (removed > 0) {
+            pausedToggles.retainAll(toggles.keySet());
+            pausedDeletes.retainAll(deletes);
+            pausedPremiumNotices.retainAll(premiumNotices.keySet());
             logger.warn("Dropped {} stale pending relay entr{} older than {} hours",
                     removed, removed == 1 ? "y" : "ies", MAX_ENTRY_AGE_MILLIS / 3_600_000L);
         }

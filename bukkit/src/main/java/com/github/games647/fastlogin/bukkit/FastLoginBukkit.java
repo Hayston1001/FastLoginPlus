@@ -180,9 +180,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         if (!optPlayer.isPresent()) {
             logger.info("No player online to relay message - queuing pending toggle for {}", target);
             if (pendingRelayStore.queueToggle(target, activate)) {
-                // schedule a retry only for a newly queued entry - an entry
-                // already waiting has a live retry task, which picks up the
-                // latest queued value at send time
                 scheduleToggleRelay(target);
             }
             return;
@@ -1202,7 +1199,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         if (isPendingPremium) {
             Bukkit.getScheduler().runTask(FastLoginBukkit.this, () -> {
                 Player player = Bukkit.getPlayerExact(playerName);
-                if (player == null) {
+                if (player == null || !player.isOnline()) {
                     // defensive fallback mirroring the folia
                     // branch — the carrier vanished between the configure
                     // phase and this task.  The entry stays queued and is
@@ -1217,13 +1214,13 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     // entry may have been overwritten by a newer toggle
                     // command, or already relayed by a retry task, since
                     // the configure phase ran.
-                    Boolean pendingValue = pendingRelayStore.removeToggle(playerName);
+                    Boolean pendingValue = sendPendingToggle(playerName, player);
+                    if (pendingRelayStore.containsToggle(playerName)) {
+                        scheduleToggleRelay(playerName);
+                    }
                     if (pendingValue == null) {
                         return;
                     }
-                    ChangePremiumMessage msg = new ChangePremiumMessage(
-                        playerName, pendingValue, false);
-                    bungeeManager.sendPluginMessage(player, msg);
                     if (getConfig().getBoolean("kick-toggle")) {
                         logger.info(
                             "Relayed pending {} toggle for {} and kicking",
@@ -1758,6 +1755,16 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         return configurePhase != null && configurePhase.equals(preLogin) ? configurePhase : null;
     }
 
+    private Boolean sendPendingToggle(String target, Player carrier) {
+        try {
+            return pendingRelayStore.relayToggle(target, value -> bungeeManager.sendPluginMessage(
+                    carrier, new ChangePremiumMessage(target, value, false)));
+        } catch (RuntimeException failure) {
+            logger.warn("Failed to relay pending toggle for {}: {}", target, failure.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Retries relaying a queued premium/cracked toggle message every 20 ticks
      * (1 second) until a player is online to serve as the relay channel.
@@ -1770,9 +1777,14 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         taskIdHolder[0] = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, new Runnable() {
             @Override
             public void run() {
+                if (!pendingRelayStore.containsToggle(target)) {
+                    Bukkit.getScheduler().cancelTask(taskIdHolder[0]);
+                    return;
+                }
                 // stop after ~5 minutes of an empty server — the
                 // entry stays queued and is retried after a restart
                 if (++attempts[0] >= MAX_RELAY_ATTEMPTS) {
+                    pendingRelayStore.pauseToggle(target);
                     logger.warn("Gave up relaying pending toggle for {} after {} attempts"
                             + " — the entry stays queued and is retried after a restart",
                             target, attempts[0]);
@@ -1784,26 +1796,10 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 if (!optPlayer.isPresent()) {
                     return;
                 }
-                Player sender = optPlayer.get();
-                // remove-if-present AND take the CURRENT queued value: the entry
-                // may have been overwritten by a newer toggle command since this
-                // task was scheduled — never send a stale captured value
-                Boolean pendingValue = pendingRelayStore.removeToggle(target);
-                if (pendingValue != null) {
-                    try {
-                        ChangePremiumMessage message = new ChangePremiumMessage(target, pendingValue, false);
-                        bungeeManager.sendPluginMessage(sender, message);
-                        logger.info("Relayed pending {} toggle for {}",
-                            pendingValue ? "premium" : "cracked", target);
-                        Bukkit.getScheduler().cancelTask(taskIdHolder[0]);
-                    } catch (Exception ex) {
-                        // send failed after removal — put the entry back and let
-                        // the next tick retry instead of losing it
-                        pendingRelayStore.queueToggle(target, pendingValue);
-                        logger.warn("Failed to relay pending toggle for {} — requeued: {}",
-                            target, ex.getMessage());
-                    }
-                } else {
+                if (optPlayer.get().isOnline()) {
+                    sendPendingToggle(target, optPlayer.get());
+                }
+                if (!pendingRelayStore.containsToggle(target)) {
                     Bukkit.getScheduler().cancelTask(taskIdHolder[0]);
                 }
             }
@@ -1825,6 +1821,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 // stop after ~5 minutes of an empty server — the
                 // entry stays queued and is retried after a restart
                 if (++attempts[0] >= MAX_RELAY_ATTEMPTS) {
+                    pendingRelayStore.pauseDelete(targetName);
                     logger.warn("Gave up relaying pending delete for {} after {} attempts"
                             + " — the entry stays queued and is retried after a restart",
                             targetName, attempts[0]);
@@ -1884,6 +1881,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 // stop after ~5 minutes of an empty server — the
                 // entry stays queued and is retried after a restart
                 if (++attempts[0] >= MAX_RELAY_ATTEMPTS) {
+                    pendingRelayStore.pausePremiumNotice(target);
                     logger.warn("Gave up relaying the pending AuthMe premium notice for {} after"
                             + " {} attempts — the entry stays queued and is retried after a restart",
                             target, attempts[0]);
