@@ -12,11 +12,33 @@ import org.junit.jupiter.api.Test;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IpBanManagerTest {
+
+    @Test
+    void cleanupKeepsConcurrentRenewals() throws Exception {
+        FakeTicker ticker = new FakeTicker(0);
+        IpBanManager manager = new IpBanManager(ticker);
+        InetAddress[] addresses = new InetAddress[256];
+        for (int i = 0; i < addresses.length; i++) {
+            addresses[i] = InetAddress.getByAddress(new byte[] {10, 0, 0, (byte) i});
+            assertTrue(manager.ban(addresses[i], 1000));
+        }
+        ticker.add(Duration.ofSeconds(1));
+        CompletableFuture<Void> cleanup = CompletableFuture.runAsync(manager::cleanup);
+        for (InetAddress address : addresses) {
+            assertTrue(manager.ban(address, 1000));
+        }
+        cleanup.get(5, TimeUnit.SECONDS);
+        for (InetAddress address : addresses) {
+            assertTrue(manager.isBanned(address));
+        }
+    }
 
     @Test
     void bannedIpShouldBeDetected() throws UnknownHostException {

@@ -113,7 +113,7 @@ public class IpBanManager {
         while (it.hasNext()) {
             Map.Entry<InetAddress, BanEntry> entry = it.next();
             if (nowMs >= entry.getValue().unbanTimeMs) {
-                it.remove();
+                bans.remove(entry.getKey(), entry.getValue());
             }
         }
     }
