@@ -1075,130 +1075,32 @@ public final class AuthMePremiumIntegrator {
     }
 
     /**
-     * Notifies the AuthMe proxy (BungeeCord/Velocity) that the given player is no longer
-     * premium, so the proxy drops the name from its premium cache.
-     *
-     * <p>The proxy keeps its own premium name set — fed only by
-     * {@code premium.set}/{@code premium.unset} messages or a full resync at proxy start —
-     * and drives {@code forceOnlineMode()} from it. Writing AuthMe's database directly (as
-     * this class otherwise does) leaves that set untouched, so a player switched to cracked
-     * keeps being rejected at connect time until the proxy restarts with a player online to
-     * trigger the resync.</p>
+     * Notifies the AuthMe proxy that the given player is no longer premium.
      *
      * @param playerName the player name
      * @return true if the notification was handed to AuthMe; false if it was queued
-     * for relay or could not be sent
+     *         for relay or could not be sent
      */
     public boolean notifyProxyPremiumUnset(String playerName) {
         return notifyProxyPremium(playerName, "sendPremiumUnset", "unset", false);
     }
 
     /**
-     * Notifies the AuthMe proxy that the given player is now premium, so the proxy adds the
-     * name to its premium cache and forces online-mode verification on the next connection.
-     * Counterpart to {@link #notifyProxyPremiumUnset(String)}.
+     * Notifies the AuthMe proxy that the given player is now premium.
      *
      * @param playerName the player name
      * @return true if the notification was handed to AuthMe; false if it was queued
-     * for relay or could not be sent
+     *         for relay or could not be sent
      */
     public boolean notifyProxyPremiumSet(String playerName) {
         return notifyProxyPremium(playerName, "sendPremiumSet", "set", true);
     }
 
-    /**
-     * Resolves AuthMe's {@code BungeeSender} and invokes the given premium notification on
-     * it. Silently no-ops when AuthMe's proxy integration is disabled (there is no remote
-     * cache to update) and warns when the sender cannot be resolved at all.
-     *
-     * <p>AuthMe can only deliver this message while a player is online to carry it; its
-     * {@code BungeeSender} picks one and otherwise drops the notification after a warning of
-     * its own. Instead of sending into that void, the notification is queued and relayed once
-     * anybody reaches the play phase. This matters most for {@code premium.unset}: the proxy's
-     * premium set drives {@code forceOnlineMode()}, so losing that direction locks a demoted
-     * player out until the proxy restarts.</p>
-     *
-     * @param playerName the player name
-     * @param methodName the {@code BungeeSender} method to invoke
-     * @param action     short action label used in log messages
-     * @param isSet      true for {@code premium.set}, false for {@code premium.unset}
-     * @return true if the notification was handed to AuthMe
-     */
     private boolean notifyProxyPremium(String playerName, String methodName, String action,
                                        boolean isSet) {
-        if (!versionDetector.isAuthMe6()) {
-            return false;
-        }
-        try {
-            Object sender = getBungeeSender();
-            boolean proxyEnabled = false;
-            if (sender != null) {
-                Method isEnabled = sender.getClass().getMethod("isEnabled");
-                proxyEnabled = Boolean.TRUE.equals(isEnabled.invoke(sender));
-            }
-
-            // AuthMe picks its carrier from the very same list (its BukkitService delegates
-            // straight to Bukkit#getOnlinePlayers), so this probe cannot count a player that
-            // AuthMe would not. BungeeManager is the second gate: AuthMe's bungeecord hook
-            // being on does not prove a proxy is in front of this server, and queueing for a
-            // proxy that never answers would only rotate the entry forever.
-            boolean carrierAvailable = proxyEnabled
-                    && plugin.getBungeeManager().isEnabled()
-                    && !Bukkit.getOnlinePlayers().isEmpty();
-
-            switch (decideProxySync(sender != null, proxyEnabled, carrierAvailable)) {
-                case WARN:
-                    warnProxyCacheStale(playerName, action);
-                    return false;
-                case SKIP:
-                    // No proxy integration configured — nothing to keep in sync.
-                    return false;
-                case QUEUE:
-                    if (plugin.getPendingRelayStore().queuePremiumNotice(playerName, isSet)) {
-                        // schedule a retry only for a newly queued entry — an entry already
-                        // waiting has a live retry task, which reads the latest state at
-                        // send time
-                        plugin.schedulePremiumRelay(playerName);
-                        plugin.getLog().info("Queued AuthMe premium.{} for {} — no online player "
-                                + "available as message carrier; relaying once one is",
-                            action, playerName);
-                    }
-                    return false;
-                default:
-                    Method notify = sender.getClass().getMethod(methodName, String.class);
-                    notify.invoke(sender, playerName);
-                    // a direct send supersedes anything still queued for the same player
-                    plugin.getPendingRelayStore().removePremiumNotice(playerName);
-                    if (plugin.getCore().isDebug()) {
-                        plugin.getLog().info("Sent premium.{} notification to proxy for {}",
-                            action, playerName);
-                    }
-                    return true;
-            }
-        } catch (Exception e) {
-            warnProxyCacheStale(playerName, action);
-            if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("notifyProxyPremium({}) failed: {}", action, e);
-            }
-            return false;
-        }
-    }
-
-    /**
-     * Warns that the proxy's premium cache could not be updated. The cracked direction is
-     * the dangerous one: a stale entry makes the proxy force online-mode for a player who
-     * is no longer premium, locking them out until the proxy resyncs.
-     *
-     * @param playerName the player name
-     * @param action     short action label used in the message
-     */
-    private void warnProxyCacheStale(String playerName, String action) {
-        plugin.getLog().warn(
-            "Could not send the AuthMe premium.{} message for {}. If AuthMe runs on both the "
-                + "proxy and the backend, the proxy premium cache is now stale: a player switched "
-                + "to cracked stays forced into online-mode and cannot join until the proxy "
-                + "restarts with a player online to trigger the resync.",
-            action, playerName);
+        return versionDetector.isAuthMe6()
+                && AuthMeProxyNotifier.notifyProxyPremium(plugin, this::getBungeeSender,
+                        playerName, methodName, action, isSet);
     }
 
     // --- Reflection helpers ---

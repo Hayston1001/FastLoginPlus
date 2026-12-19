@@ -80,6 +80,22 @@ class AuthMePremiumMutationTest {
         assertEquals(3, source.lockedReads);
     }
 
+    @Test
+    void standaloneRetiresStaleNoticeWithoutQueueingAnotherAttempt() {
+        assertFalse(accounts.notifyProxyPremiumUnset("TestUser"));
+        verify(relays).removePremiumNotice("TestUser");
+        verify(relays, never()).queuePremiumNotice(anyString(), anyBoolean());
+        verify(plugin, never()).schedulePremiumRelay(anyString());
+    }
+
+    @Test
+    void standaloneSetNoticeAlsoRetiresWithoutQueueing() {
+        assertFalse(accounts.notifyProxyPremiumSet("TestUser"));
+        verify(relays).removePremiumNotice("TestUser");
+        verify(relays, never()).queuePremiumNotice(anyString(), anyBoolean());
+        verify(plugin, never()).schedulePremiumRelay(anyString());
+    }
+
     public static final class Sender {
         public boolean isEnabled() {
             return true;
