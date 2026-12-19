@@ -69,15 +69,69 @@ def relocatedPackages = [
     'com.github.games647.fastlogin.protocol': 'com.github.hayston1001.fastloginplus.fabric.protocol',
     'com.github.hayston1001.fastloginplus.shared': 'com.github.hayston1001.fastloginplus.fabric.shared'
 ]
-def relocatedSourceRoots = ['protocol', 'shared'].collect { module ->
+def relocatedSourceModules = ['protocol', 'shared']
+def relocatedSourcePackages = [
+    protocol: 'com.github.games647.fastlogin.protocol',
+    shared: 'com.github.hayston1001.fastloginplus.shared'
+]
+def relocatedSourceRoots = relocatedSourceModules.collect { module ->
     project(":${module}").file('src/main/java')
 }
 def relocatedSources = files(relocatedSourceRoots.collect { root ->
     fileTree(root) { include '**/*.java' }
 })
+def verifyRelocatedSource = { String module, File source ->
+    def originalPackage = relocatedSourcePackages[module]
+    def text = source.getText('UTF-8')
+    def packages = text =~ /(?m)^\s*package\s+([\w.]+);/
+    if (!packages.find()) {
+        throw new GradleException("Missing package in relocated source: ${source}")
+    }
+    def sourcePackage = packages.group(1)
+    if (packages.find() || !(sourcePackage == originalPackage || sourcePackage.startsWith(originalPackage + '.'))) {
+        throw new GradleException("Unexpected package in ${module} source: ${source}")
+    }
+    def allowedImports = ['java.', originalPackage + '.']
+    if (module == 'protocol') {
+        allowedImports.add('javax.')
+    }
+    text.readLines().each { line ->
+        def declaration = line =~ /^\s*import\s+(?:static\s+)?([^;]+);/
+        if (declaration.find() && !allowedImports.any { declaration.group(1).startsWith(it) }) {
+            throw new GradleException("Non-JDK/${module} import in ${source}: ${line.trim()}")
+        }
+    }
+    // Do not let literals, reflective loading or package-relative resources survive relocation.
+    def literals = text.findAll(/"(?:\\.|[^"\\])*"/)
+    if (literals.any { it =~ /\b(?:com|org|net|java|javax)[.\/]/ } ||
+        text =~ /\b(?:getResource(?:AsStream)?|forName|loadClass|getPackage(?:Name)?|getClassLoader)\s*\(/ ||
+        text.contains('java.lang.reflect')) {
+        throw new GradleException("Package-dependent source in relocated ${module}: ${source}")
+    }
+}
+def verifyRelocatedSources = tasks.register('verifyRelocatedSources') {
+    group = 'verification'
+    description = 'Keep relocated protocol and shared sources JDK-only and free of original package drift.'
+    dependsOn project(':shared').tasks.named('verifySharedSources')
+    inputs.files(relocatedSources)
+    doLast {
+        ['compileClasspath', 'runtimeClasspath'].each { name ->
+            if (!project(':protocol').configurations.getByName(name).files.isEmpty()) {
+                throw new GradleException(":protocol must not have production dependencies: ${name}")
+            }
+        }
+        relocatedSourceModules.each { module ->
+            def root = project(":${module}").file('src/main/java')
+            fileTree(root) { include '**/*.java' }.each { source ->
+                verifyRelocatedSource(module, source)
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyRelocatedSources }
 def generatedSources = rootProject.layout.buildDirectory.dir("generated/sources/${project.name}Shared/java")
 def generateFabricSources = tasks.register('generateFabricSources') {
-    dependsOn project(':shared').tasks.named('verifySharedSources')
+    dependsOn verifyRelocatedSources
     inputs.files(relocatedSources)
     inputs.property('relocatedPackages', relocatedPackages)
     outputs.dir(generatedSources)
@@ -131,28 +185,44 @@ tasks.named('jar') {
 }
 
 def fabricJar = tasks.named('jar', Jar)
+def originalClassPaths = relocatedPackages.keySet().collect { it.replace('.', '/') }
+def forbiddenClassReferences = (originalClassPaths + ['com/github/games647/fastlogin'])
+    .collectMany { prefix -> [prefix, prefix.replace('/', '.')] }.unique()
+def relocationEntryError = { String path ->
+    for (String prefix : originalClassPaths) {
+        if (path == prefix || path.startsWith(prefix + '/')) {
+            return "Unrelocated source package remains in Fabric jar: ${path}"
+        }
+    }
+    if (path.startsWith('com/github/games647/')) {
+        return "Old package remains in Fabric jar: ${path}"
+    }
+    return null
+}
+def relocationClassError = { String path, byte[] classBytes ->
+    if (classBytes.length < 8 || (classBytes[0] & 255) != 0xCA ||
+        (classBytes[1] & 255) != 0xFE || (classBytes[2] & 255) != 0xBA ||
+        (classBytes[3] & 255) != 0xBE) {
+        return "Invalid class in Fabric jar: ${path}"
+    }
+    int major = ((classBytes[6] & 255) << 8) | (classBytes[7] & 255)
+    if (major > 69) {
+        return "${path} exceeds the Java 25 class floor"
+    }
+    def text = new String(classBytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+    for (String reference : forbiddenClassReferences) {
+        if (text.contains(reference)) {
+            return "Unrelocated package reference ${reference} remains in Fabric class: ${path}"
+        }
+    }
+    return null
+}
 def verifyFabricJar = tasks.register('verifyFabricJar') {
     group = 'verification'
     dependsOn fabricJar
     inputs.file(fabricJar.flatMap { it.archiveFile })
     doLast {
         def jarFile = fabricJar.get().archiveFile.get().asFile
-        def checkClass = { String path, InputStream stream ->
-            byte[] classBytes = stream.readAllBytes()
-            if (classBytes.length < 8 || (classBytes[0] & 255) != 0xCA ||
-                (classBytes[1] & 255) != 0xFE || (classBytes[2] & 255) != 0xBA ||
-                (classBytes[3] & 255) != 0xBE) {
-                throw new GradleException("Invalid class in Fabric jar: ${path}")
-            }
-            int major = ((classBytes[6] & 255) << 8) | (classBytes[7] & 255)
-            if (major > 69) {
-                throw new GradleException("${path} exceeds the Java 25 class floor")
-            }
-            if (new String(classBytes, java.nio.charset.StandardCharsets.ISO_8859_1)
-                .contains('com/github/games647/fastlogin')) {
-                throw new GradleException("Old package reference remains in Fabric class: ${path}")
-            }
-        }
         new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
             if (zip.getEntry('fastloginplus-fabric.yml') == null) {
                 throw new GradleException('Fabric jar is missing the local YAML configuration template')
@@ -209,13 +279,17 @@ def verifyFabricJar = tasks.register('verifyFabricJar') {
                 throw new GradleException('Fabric jar is missing the relocated version comparator')
             }
             zip.entries().each { entry ->
-                if (entry.name.startsWith('com/github/games647/')) {
-                    throw new GradleException("Old package remains in Fabric jar: ${entry.name}")
+                def entryError = relocationEntryError(entry.name)
+                if (entryError != null) {
+                    throw new GradleException(entryError)
                 }
                 if (!entry.name.endsWith('.class') || entry.name.endsWith('/module-info.class') ||
                     entry.name == 'module-info.class') return
                 zip.getInputStream(entry).withCloseable { stream ->
-                    checkClass(entry.name, stream)
+                    def classError = relocationClassError(entry.name, stream.readAllBytes())
+                    if (classError != null) {
+                        throw new GradleException(classError)
+                    }
                 }
             }
         }
@@ -223,6 +297,73 @@ def verifyFabricJar = tasks.register('verifyFabricJar') {
 }
 tasks.named('assemble') { dependsOn verifyFabricJar }
 tasks.named('check') { dependsOn verifyFabricJar }
+def verifyFabricRelocationGuard = tasks.register('verifyFabricRelocationGuard') {
+    group = 'verification'
+    description = 'Self-test the Fabric relocation guards on synthetic paths and class bytes.'
+    doLast {
+        def expectError = { String description, Object error ->
+            if (error == null) {
+                throw new GradleException("Fabric relocation guard accepted ${description}")
+            }
+        }
+        expectError('unrelocated shared entry',
+            relocationEntryError('com/github/hayston1001/fastloginplus/shared/config/ConfigRefresher.class'))
+        expectError('unrelocated protocol entry',
+            relocationEntryError('com/github/games647/fastlogin/protocol/IdentityClaim.class'))
+        expectError('old games647 entry',
+            relocationEntryError('com/github/games647/fastlogin/bukkit/FastLoginBukkit.class'))
+        if (relocationEntryError(
+            'com/github/hayston1001/fastloginplus/fabric/shared/config/ConfigRefresher.class') != null) {
+            throw new GradleException('Fabric relocation guard rejected a correctly relocated entry')
+        }
+        def validHeader = new byte[8]
+        validHeader[0] = (byte) 0xCA
+        validHeader[1] = (byte) 0xFE
+        validHeader[2] = (byte) 0xBA
+        validHeader[3] = (byte) 0xBE
+        validHeader[7] = 69
+        def syntheticClass = { String payload ->
+            def output = new java.io.ByteArrayOutputStream()
+            output.write(validHeader, 0, validHeader.length)
+            if (payload != null) {
+                byte[] payloadBytes = payload.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)
+                output.write(payloadBytes, 0, payloadBytes.length)
+            }
+            return output.toByteArray()
+        }
+        if (relocationClassError('Valid.class', syntheticClass(null)) != null) {
+            throw new GradleException('Fabric relocation guard rejected a valid class header')
+        }
+        expectError('unrelocated shared reference in class bytes',
+            relocationClassError('Bad.class', syntheticClass('com/github/hayston1001/fastloginplus/shared/Foo')))
+        expectError('unrelocated protocol reference in class bytes',
+            relocationClassError('Bad.class', syntheticClass('com/github/games647/fastlogin/protocol/Foo')))
+        if (relocationClassError('Relocated.class',
+            syntheticClass('com/github/hayston1001/fastloginplus/fabric/shared/Foo')) != null) {
+            throw new GradleException('Fabric relocation guard rejected a relocated class reference')
+        }
+        def tmp = layout.buildDirectory.dir('tmp/relocationGuard').get().asFile
+        delete(tmp)
+        tmp.mkdirs()
+        def good = new File(tmp, 'Good.java')
+        good.setText('package com.github.games647.fastlogin.protocol;\nclass Good {}\n', 'UTF-8')
+        verifyRelocatedSource('protocol', good)
+        def bad = new File(tmp, 'Bad.java')
+        bad.setText('package com.github.games647.fastlogin.protocol;\nimport com.example.Bad;\nclass Bad {}\n',
+            'UTF-8')
+        def rejected = false
+        try {
+            verifyRelocatedSource('protocol', bad)
+        } catch (GradleException expected) {
+            rejected = true
+        }
+        if (!rejected) {
+            throw new GradleException('Relocated source guard accepted a non-JDK import')
+        }
+        delete(tmp)
+    }
+}
+tasks.named('check') { dependsOn verifyFabricRelocationGuard }
 
 tasks.named('processResources') {
     inputs.properties(target)
