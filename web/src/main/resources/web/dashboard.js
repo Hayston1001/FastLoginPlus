@@ -1347,11 +1347,12 @@ async function loadPlayers() {
 
         let endpoint = `/players?page=${playersData.page}&size=${playersData.size}`;
         if (query) endpoint += `&q=${encodeURIComponent(query)}`;
-        playersData = await api(endpoint);
+        const data = await api(endpoint);
 
         if (requestId !== playersRequestId) {
             return; // a newer request superseded this one
         }
+        playersData = data;
 
         // renderPlayers() rewrites the rows itself; clearing first would drop
         // the focused row action before it can be restored.
