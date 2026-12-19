@@ -66,9 +66,30 @@ allprojects {
 // One entry point for a release: tag guard, every module's build (tests and
 // checks) and the staged installable jars. All three Fabric targets (26.2/26.3/26.4)
 // are included by default, so a release has seven installable jars.
+def releaseVersion = version.toString()
+def verifyReleaseTagAction = {
+    def ref = providers.environmentVariable('GITHUB_REF').orElse('').get()
+    if (ref.startsWith('refs/tags/v') && ref.substring('refs/tags/v'.length()) != releaseVersion) {
+        throw new GradleException("Release tag ${ref} does not match Gradle version ${releaseVersion}; " +
+            'align the tag and build.gradle version before release builds run')
+    }
+}
+def verifyReleaseTag = tasks.register('verifyReleaseTag') {
+    group = 'verification'
+    description = 'Reject a GITHUB_REF release tag that does not match the Gradle version.'
+    outputs.upToDateWhen { false }
+    doLast { verifyReleaseTagAction() }
+}
+// Fail before any dependency build starts, not from release.doFirst after every module built.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(verifyReleaseTag.get())) {
+        verifyReleaseTagAction()
+    }
+}
 tasks.register('release', Sync) {
     group = 'distribution'
     description = 'Build every module and stage the installable jars.'
+    dependsOn verifyReleaseTag
     dependsOn tasks.named('build')
     dependsOn subprojects.collect { it.tasks.named('build') }
 
@@ -82,13 +103,6 @@ tasks.register('release', Sync) {
     })
     into layout.buildDirectory.dir('release')
 
-    doFirst {
-        def ref = providers.environmentVariable('GITHUB_REF').orElse('')
-        if (ref.get().startsWith('refs/tags/v') && ref.get().substring('refs/tags/v'.length()) !=
-            project.version.toString()) {
-            throw new GradleException("Release tag ${ref.get()} does not match Gradle version ${project.version}")
-        }
-    }
     doLast {
         def jars = destinationDir.listFiles().findAll { it.name.endsWith('.jar') }
         def expected = classicModules.size() + fabricModules.size()
