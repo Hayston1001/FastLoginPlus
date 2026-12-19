@@ -9,6 +9,7 @@ package com.github.games647.fastlogin.core.scheduler;
 import org.slf4j.Logger;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -28,5 +29,11 @@ public class AsyncScheduler extends AbstractAsyncScheduler {
         // NOT used, so platform-side cancellation cannot reach these tasks —
         // shutdown() is the only cancellation path (called on plugin disable).
         logger.info("Using optimized green threads with Java 21");
+    }
+
+    @Override
+    public void shutdown() {
+        super.shutdown();
+        ((ExecutorService) processingPool).shutdown();
     }
 }

@@ -45,6 +45,29 @@ class AsyncSchedulerTest {
     }
 
     @Test
+    @EnabledForJreRange(min = JRE.JAVA_21)
+    void shutdownClosesOnlyTheVirtualThreadPool() {
+        ExecutorService platform = Executors.newSingleThreadExecutor();
+        class TestScheduler extends AsyncScheduler {
+            TestScheduler() {
+                super(LOGGER, platform);
+            }
+
+            boolean poolClosed() {
+                return ((ExecutorService) processingPool).isShutdown();
+            }
+        }
+        try {
+            TestScheduler scheduler = new TestScheduler();
+            scheduler.shutdown();
+            Assertions.assertTrue(scheduler.poolClosed());
+            Assertions.assertFalse(platform.isShutdown());
+        } finally {
+            platform.shutdownNow();
+        }
+    }
+
+    @Test
     @DisabledForJreRange(min = JRE.JAVA_21)
     void legacyScheduler() {
         AsyncScheduler scheduler = new AsyncScheduler(LOGGER, Executors.newCachedThreadPool());
