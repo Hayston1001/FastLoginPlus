@@ -110,6 +110,25 @@ class BedrockBoundaryWiringTest {
     }
 
     @Test
+    void policyFailureAllowsStartupButCannotCompleteConfiguration() {
+        doThrow(new IllegalStateException("invalid policy")).when(bridge).verifyPolicy();
+        FastLoginFabric.checkStartupPolicy(bridge);
+        var listener = listener(javaProfiles().findFirst().orElseThrow(), context);
+        when(listener.isAcceptingMessages()).thenReturn(true);
+        var task = org.mockito.ArgumentCaptor.forClass(ConfigurationTask.class);
+        var check = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        FastLoginFabric.queueConfiguration(listener, server, bridge, notice);
+        verify(listener).addTask(task.capture());
+        task.getValue().start(packet -> { });
+        verify(server).execute(check.capture());
+        check.getValue().run();
+        verify(listener).disconnect(any(Component.class));
+        verify(listener, never()).completeTask(any());
+        verify(bridge, never()).beforeConfigure(any(), any());
+        verifyNoInteractions(notice);
+    }
+
+    @Test
     void failedDispatchDoesNotRunChecksOrAdvanceConfiguration() {
         doThrow(new java.util.concurrent.RejectedExecutionException()).when(server).execute(any(Runnable.class));
         var listener = listener(javaProfiles().findFirst().orElseThrow(), context);

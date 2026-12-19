@@ -74,8 +74,7 @@ public final class FastLoginFabric implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, dedicated, environment) ->
                 registerCommands(dispatcher, bridge));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            bridge.verifyPolicy();
-            bridge.warnUnverifiedStorage();
+            checkStartupPolicy(bridge);
             try {
                 FabricConfig.StartupSettings settings = FabricConfig.loadAtStartup();
                 FabricConfig.warnIfUntrusted(settings);
@@ -100,6 +99,15 @@ public final class FastLoginFabric implements ModInitializer {
         CONFIGURING.remove(connection);
         JAVA_LOGINS.remove(connection);
         BEDROCK_LOGIN.disconnect(connection);
+    }
+
+    static void checkStartupPolicy(EasyAuth344Bridge bridge) {
+        try {
+            bridge.verifyPolicy();
+            bridge.warnUnverifiedStorage();
+        } catch (RuntimeException unavailable) {
+            LOGGER.error("EasyAuth is unavailable. Logins will be rejected until checks pass.", unavailable);
+        }
     }
 
     static void queueConfiguration(ServerConfigurationPacketListenerImpl listener, MinecraftServer server,
