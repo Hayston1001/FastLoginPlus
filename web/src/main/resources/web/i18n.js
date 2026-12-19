@@ -28,6 +28,18 @@ function clearLegacySession() {
     }
 }
 
+function validLanguage(code) {
+    return typeof code === 'string' && /^[a-zA-Z_-]+$/.test(code);
+}
+
+async function readLanguage(response) {
+    const pack = await response.json();
+    if (!pack || typeof pack !== 'object' || Array.isArray(pack)) {
+        throw new SyntaxError('Invalid language pack');
+    }
+    return pack;
+}
+
 const I18n = {
     _lang: {},
     _fallback: {},
@@ -46,16 +58,18 @@ const I18n = {
     async init() {
         // Determine language: browser preference > server default (web.lang) > 'en'
         const saved = readLocal('flp-lang');
-        if (saved) {
+        this._currentLang = 'en';
+        if (validLanguage(saved)) {
             this._currentLang = saved;
         } else {
+            if (saved !== null) writeLocal('flp-lang', null);
             // No browser preference: ask the server for the configured default
             // (`web.lang` in config.yml, exposed on GET /api/lang)
             try {
                 const meta = await fetch('/api/lang');
                 if (meta.ok) {
                     const data = await meta.json();
-                    if (data && data.default) {
+                    if (data && validLanguage(data.default)) {
                         this._currentLang = data.default;
                     }
                 }
@@ -67,7 +81,7 @@ const I18n = {
 
         try {
             const resp = await fetch('/api/lang/en');
-            if (resp.ok) this._fallback = await resp.json();
+            if (resp.ok) this._fallback = await readLanguage(resp);
         } catch (e) {
             console.warn('Failed to load fallback language', e);
         }
@@ -77,13 +91,16 @@ const I18n = {
             try {
                 const resp = await fetch(`/api/lang/${this._currentLang}`);
                 if (resp.ok) {
-                    this._lang = await resp.json();
+                    this._lang = await readLanguage(resp);
                 } else {
-                    // Fallback to English if language not found
+                    if (saved && (resp.status === 404 || resp.status === 400)) {
+                        writeLocal('flp-lang', null);
+                    }
                     this._lang = this._fallback;
                     this._currentLang = 'en';
                 }
             } catch (e) {
+                if (saved && e instanceof SyntaxError) writeLocal('flp-lang', null);
                 this._lang = this._fallback;
                 this._currentLang = 'en';
             }
@@ -101,7 +118,9 @@ const I18n = {
      * @returns {string}
      */
     t(key, params) {
-        let text = this._lang[key] || this._fallback[key] || key;
+        let text = this._lang[key];
+        if (!text || typeof text !== 'string') text = this._fallback[key];
+        if (!text || typeof text !== 'string') text = key;
         if (params) {
             Object.keys(params).forEach(k => {
                     // Function replacer - a plain string replacement would
@@ -147,7 +166,7 @@ const I18n = {
      * Switch language, save preference, reload page.
      */
     async switchLang(lang) {
-        if (writeLocal('flp-lang', lang)) {
+        if (validLanguage(lang) && writeLocal('flp-lang', lang)) {
             location.reload();
             return;
         }
