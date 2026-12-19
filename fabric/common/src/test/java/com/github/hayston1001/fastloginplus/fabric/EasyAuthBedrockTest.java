@@ -26,6 +26,7 @@ import static org.mockito.Mockito.*;
 
 class EasyAuthBedrockTest {
     private EasyAuth344Bridge bridge;
+    private final Database database = new Database();
     private MinecraftServer server;
     private ServerPlayer player;
     private PlayerAuth auth;
@@ -38,10 +39,10 @@ class EasyAuthBedrockTest {
 
     @BeforeEach
     void setup() throws Exception {
-        EasyAuth.DB = new Database();
+        EasyAuth.DB = database;
         EasyAuth.config = new Config();
         Cache.entry = new Entry();
-        EasyAuth.DB.stored = new Entry();
+        database.stored = new Entry();
         bridge = mock(EasyAuth344Bridge.class, CALLS_REAL_METHODS);
         inject("easyAuth", EasyAuth.class);
         inject("entryType", Entry.class);
@@ -49,6 +50,7 @@ class EasyAuthBedrockTest {
         inject("playersCache", Cache.class);
         inject("ipLimit", IpLimit.class);
         server = mock(MinecraftServer.class);
+        bridge.guardStorage();
         player = mock(ServerPlayer.class, withSettings().extraInterfaces(PlayerAuth.class));
         player.connection = mock(ServerGamePacketListenerImpl.class);
         player.connection.player = player;
@@ -59,7 +61,7 @@ class EasyAuthBedrockTest {
         when(auth.easyAuth$getPlayerEntryV1()).thenReturn(Cache.entry);
         when(auth.easyAuth$getIpAddress()).thenReturn("127.0.0.2");
         doAnswer(call -> {
-            assertEquals(1, EasyAuth.DB.writes);
+            assertEquals(1, database.writes);
             when(auth.easyAuth$isAuthenticated()).thenReturn(true);
             return null;
         }).when(auth).easyAuth$setAuthenticated(true);
@@ -79,13 +81,13 @@ class EasyAuthBedrockTest {
     @ValueSource(strings = {"UNKNOWN", "FALSE"})
     void completedMatchingAccountPersistsBeforeUnlockWithoutChangingIdentityOrCredential(String kind) {
         Cache.entry.onlineAccount = Kind.valueOf(kind);
-        EasyAuth.DB.stored.onlineAccount = Kind.valueOf(kind);
+        database.stored.onlineAccount = Kind.valueOf(kind);
         var owner = prepare();
         assertNotNull(owner);
         try (var messages = mockStatic(FabricMessages.class)) {
             bridge.onBedrockJoin(player, owner);
         }
-        assertEquals(1, EasyAuth.DB.writes);
+        assertEquals(1, database.writes);
         verify(auth).easyAuth$restoreTrueLocation();
         verify(auth).easyAuth$setAuthenticated(true);
         assertEquals(Kind.valueOf(kind), Cache.entry.onlineAccount);
@@ -99,19 +101,20 @@ class EasyAuthBedrockTest {
     @ValueSource(strings = {"absent", "empty", "null-password", "uuid", "java", "premium", "forced", "name", "null-uuid"})
     void ineligibleDurableAccountsNeverPrepare(String problem) {
         switch (problem) {
-            case "absent" -> EasyAuth.DB.stored = null;
-            case "empty" -> EasyAuth.DB.stored.password = "";
-            case "null-password" -> EasyAuth.DB.stored.password = null;
-            case "uuid" -> EasyAuth.DB.stored.uuid = UUID.randomUUID();
-            case "java" -> EasyAuth.DB.stored.uuid = UUID.nameUUIDFromBytes("OfflinePlayer:.Name".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            case "premium" -> EasyAuth.DB.stored.onlineAccount = Kind.TRUE;
-            case "forced" -> EasyAuth.DB.stored.forcedUuid = FabricBedrockLoginTest.UUID_B.toString();
-            case "name" -> EasyAuth.DB.stored.username = "Other";
-            case "null-uuid" -> EasyAuth.DB.stored.uuid = null;
+            case "absent" -> database.stored = null;
+            case "empty" -> database.stored.password = "";
+            case "null-password" -> database.stored.password = null;
+            case "uuid" -> database.stored.uuid = UUID.randomUUID();
+            case "java" -> database.stored.uuid = UUID.nameUUIDFromBytes(
+                    "OfflinePlayer:.Name".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            case "premium" -> database.stored.onlineAccount = Kind.TRUE;
+            case "forced" -> database.stored.forcedUuid = FabricBedrockLoginTest.UUID_B.toString();
+            case "name" -> database.stored.username = "Other";
+            case "null-uuid" -> database.stored.uuid = null;
             default -> throw new AssertionError(problem);
         }
         assertNull(prepare());
-        assertEquals(0, EasyAuth.DB.writes);
+        assertEquals(0, database.writes);
         verify(auth, never()).easyAuth$setAuthenticated(true);
     }
 
@@ -122,16 +125,16 @@ class EasyAuthBedrockTest {
         switch (change) {
             case "cache-replaced" -> Cache.entry = new Entry();
             case "player-entry-replaced" -> when(auth.easyAuth$getPlayerEntryV1()).thenReturn(new Entry());
-            case "password-changed" -> EasyAuth.DB.stored.password = "other-hash";
-            case "row-absent" -> EasyAuth.DB.stored = null;
-            case "uuid-changed" -> EasyAuth.DB.stored.uuid = UUID.randomUUID();
+            case "password-changed" -> database.stored.password = "other-hash";
+            case "row-absent" -> database.stored = null;
+            case "uuid-changed" -> database.stored.uuid = UUID.randomUUID();
             case "disconnected" -> when(player.connection.isAcceptingMessages()).thenReturn(false);
             case "authenticated" -> when(auth.easyAuth$isAuthenticated()).thenReturn(true);
             case "actual-uuid" -> when(player.getUUID()).thenReturn(UUID.randomUUID());
             default -> throw new AssertionError(change);
         }
         assertThrows(FabricMessages.PlayerFailure.class, () -> bridge.onBedrockJoin(player, owner));
-        assertEquals(0, EasyAuth.DB.writes);
+        assertEquals(0, database.writes);
         verify(auth, never()).easyAuth$setAuthenticated(true);
     }
 
@@ -140,7 +143,7 @@ class EasyAuthBedrockTest {
     void storageFailureRestoresLoginMetadataAndDoesNotUnlock(String failure) {
         var owner = prepare();
         ZonedDateTime oldDate = Cache.entry.lastAuthenticatedDate;
-        EasyAuth.DB.failure = failure;
+        database.failure = failure;
         assertThrows(AuthUnavailableException.class, () -> bridge.onBedrockJoin(player, owner));
         assertEquals(oldDate, Cache.entry.lastAuthenticatedDate);
         assertEquals("127.0.0.1", Cache.entry.lastIp);
@@ -160,20 +163,20 @@ class EasyAuthBedrockTest {
 
     @Test
     void accountReadFailureDoesNotUseCachedOwner() {
-        EasyAuth.DB.readFailure = true;
+        database.readFailure = true;
         assertThrows(AuthUnavailableException.class, this::prepare);
-        assertEquals(0, EasyAuth.DB.writes);
+        assertEquals(0, database.writes);
     }
 
     @Test
     void closedStorageAndActiveLockCannotUnlock() {
-        EasyAuth.DB.closed = true;
+        database.closed = true;
         assertThrows(AuthUnavailableException.class, this::prepare);
-        EasyAuth.DB.closed = false;
+        database.closed = false;
         var owner = prepare();
         Cache.entry.lastKickedDate = ZonedDateTime.now();
         assertThrows(AuthUnavailableException.class, () -> bridge.onBedrockJoin(player, owner));
-        assertEquals(0, EasyAuth.DB.writes);
+        assertEquals(0, database.writes);
         verify(auth, never()).easyAuth$setAuthenticated(true);
     }
 
@@ -187,7 +190,7 @@ class EasyAuthBedrockTest {
         var owner = prepare();
         doThrow(new IllegalStateException("restore failed")).when(auth).easyAuth$restoreTrueLocation();
         assertThrows(AuthUnavailableException.class, () -> bridge.onBedrockJoin(player, owner));
-        assertEquals(1, EasyAuth.DB.writes);
+        assertEquals(1, database.writes);
         assertEquals(Kind.UNKNOWN, Cache.entry.onlineAccount);
         assertEquals("hash", Cache.entry.password);
         assertEquals(FabricBedrockLoginTest.UUID_B, Cache.entry.uuid);
@@ -197,10 +200,10 @@ class EasyAuthBedrockTest {
     @Test
     void cacheReplacementDuringPersistenceCannotUnlockOldPlayer() {
         var owner = prepare();
-        EasyAuth.DB.afterSave = () -> Cache.entry = new Entry();
+        database.afterSave = () -> Cache.entry = new Entry();
         assertThrows(AuthUnavailableException.class, () -> bridge.onBedrockJoin(player, owner));
         verify(auth, never()).easyAuth$setAuthenticated(true);
-        assertEquals(1, EasyAuth.DB.writes);
+        assertEquals(1, database.writes);
     }
 
     public enum Kind { TRUE, FALSE, UNKNOWN }
@@ -226,7 +229,7 @@ class EasyAuthBedrockTest {
     }
 
     public static class EasyAuth {
-        public static Database DB;
+        public static Storage DB;
         public static Config config;
         public static final Extended extendedConfig = new Extended();
     }
@@ -247,7 +250,22 @@ class EasyAuthBedrockTest {
     }
 
     // Deliberately no registration/deletion API. Such a call would fail these tests.
-    public static class Database {
+    public interface Storage {
+        boolean isClosed();
+        Entry getUserData(String name);
+        boolean updateUserData(Entry entry);
+    }
+
+    @Test
+    void replacementAfterConfigurationRequiresNewStorageGuard() {
+        var owner = prepare();
+        EasyAuth.DB = new Database();
+        assertThrows(AuthUnavailableException.class, () -> bridge.onBedrockJoin(player, owner));
+        verify(auth, never()).easyAuth$setAuthenticated(true);
+        assertEquals(0, database.writes);
+    }
+
+    public static class Database implements Storage {
         Entry stored;
         int writes;
         String failure;

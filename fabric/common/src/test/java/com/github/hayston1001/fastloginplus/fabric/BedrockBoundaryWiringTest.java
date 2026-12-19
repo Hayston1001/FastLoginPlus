@@ -141,6 +141,15 @@ class BedrockBoundaryWiringTest {
         verifyNoInteractions(bridge, notice);
     }
 
+    @Test
+    void startupGuardFailureDoesNotEscape() {
+        doThrow(new IllegalStateException("storage unavailable")).when(bridge).guardStorage();
+        FastLoginFabric.checkStartupPolicy(bridge);
+        verify(bridge).guardStorage();
+        verify(bridge, never()).verifyPolicy();
+        verify(bridge, never()).warnUnverifiedStorage();
+    }
+
     @ParameterizedTest
     @MethodSource("bedrockProfiles")
     void configureRefusesBedrockOnceBeforeClaimsAndAccountChecks(GameProfile profile) {

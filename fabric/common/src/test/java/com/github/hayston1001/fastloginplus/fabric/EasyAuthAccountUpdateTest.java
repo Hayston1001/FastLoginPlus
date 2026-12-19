@@ -9,14 +9,52 @@ import org.junit.jupiter.api.Test;
 
 import java.time.ZonedDateTime;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EasyAuthAccountUpdateTest {
 
     private static final UUID OFFLINE = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID VERIFIED = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+    @Test
+    void asyncWriterSeesOnlyRestoredEntryOnFailedBinding() throws Exception {
+        Entry entry = new Entry();
+        var started = new CountDownLatch(1);
+        var observed = new CompletableFuture<UUID>();
+        EasyAuthAccountUpdate.StorageUpdate database = candidate -> {
+            assertTrue(Thread.holdsLock(EasyAuthAccountUpdate.class));
+            assertOriginal((Entry) candidate);
+            return observed.complete(((Entry) candidate).uuid);
+        };
+        var guarded = (EasyAuthAccountUpdate.StorageUpdate) EasyAuthAccountUpdate.serializedStorage(
+                EasyAuthAccountUpdate.StorageUpdate.class, database);
+        assertThrows(IllegalStateException.class, () -> EasyAuthAccountUpdate.authenticate(
+                Entry.class, entry, VERIFIED, ZonedDateTime.now(), "127.0.0.2", candidate -> {
+                    assertTrue(Thread.holdsLock(EasyAuthAccountUpdate.class));
+                    Thread.startVirtualThread(() -> {
+                        started.countDown();
+                        try {
+                            guarded.save(candidate);
+                        } catch (Throwable failure) {
+                            observed.completeExceptionally(failure);
+                        }
+                    });
+                    try {
+                        assertTrue(started.await(5, TimeUnit.SECONDS));
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(interrupted);
+                    }
+                    return false;
+                }));
+        assertEquals(OFFLINE, observed.get(5, TimeUnit.SECONDS));
+    }
 
     @Test
     void thrownLoginUpdateRestoresAllMutableFields() {

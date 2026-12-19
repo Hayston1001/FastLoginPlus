@@ -59,6 +59,8 @@ final class EasyAuth344Bridge {
     private final Class<?> playersCache;
     private final Map<ReleaseConfirmation, Long> pendingCrackedReleases = new ConcurrentHashMap<>();
     private boolean storageChecked;
+    private volatile Object guardedStorage;
+    private volatile Object storageDelegate;
 
     private record ReleaseConfirmation(String actor, String target) {
     }
@@ -151,7 +153,9 @@ final class EasyAuth344Bridge {
                 throw new IllegalStateException("EasyAuth account was not loaded before configuration");
             }
             if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
-                followRename(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
+                synchronized (EasyAuthAccountUpdate.class) {
+                    followRename(entry, claim.getPlayerName(), claim.getVerifiedMojangUuid());
+                }
             }
             AccountState.Snapshot state = accountStatus(claim.getPlayerName());
             if (claim.getDecision() == Decision.PREMIUM_VERIFIED) {
@@ -306,6 +310,7 @@ final class EasyAuth344Bridge {
     }
 
     private Map<?, ?> renameCandidates(Object db, UUID verifiedUuid) {
+        db = storageImplementation(db);
         if (!db.getClass().getName().equals("xyz.nikitacartes.easyauth.storage.database.SQLite")) {
             return (Map<?, ?>) invoke(db, "getAllData");
         }
@@ -368,6 +373,29 @@ final class EasyAuth344Bridge {
         }
     }
 
+    // Install before accepting logins. A replaced DB must not silently bypass the shared monitor.
+    void guardStorage() {
+        try {
+            Field field = easyAuth.getField("DB");
+            Object current = field.get(null);
+            if (current == null) {
+                throw new IllegalStateException("EasyAuth database is unavailable");
+            }
+            if (current != guardedStorage) {
+                Object guarded = EasyAuthAccountUpdate.serializedStorage(field.getType(), current);
+                storageDelegate = current;
+                guardedStorage = guarded;
+                field.set(null, guarded);
+            }
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot serialize EasyAuth storage access", failure);
+        }
+    }
+
+    private Object storageImplementation(Object db) {
+        return db == guardedStorage ? storageDelegate : db;
+    }
+
     void warnUnverifiedStorage() {
         warnUnverifiedStorage(LOGGER);
     }
@@ -376,7 +404,7 @@ final class EasyAuth344Bridge {
         if (storageChecked) {
             return;
         }
-        Object db = field(easyAuth, null, "DB");
+        Object db = storageImplementation(field(easyAuth, null, "DB"));
         String className = db == null ? null : db.getClass().getName();
         storageChecked = true;
         if (!isVerifiedStorage(className)) {
@@ -396,6 +424,9 @@ final class EasyAuth344Bridge {
         Object db = field(easyAuth, null, "DB");
         if (config == null || extended == null || db == null) {
             throw new IllegalStateException("EasyAuth config or database is unavailable");
+        }
+        if (db != guardedStorage) {
+            throw new IllegalStateException("EasyAuth database is not guarded. Restart the server.");
         }
         if (bool(config, "premiumAutoLogin")) {
             throw new IllegalStateException("EasyAuth premium-auto-login must be false");
@@ -810,14 +841,19 @@ final class EasyAuth344Bridge {
     }
 
     private Object readAccount(Object db, String name) {
+        db = storageImplementation(db);
         if (!db.getClass().getName().equals("xyz.nikitacartes.easyauth.storage.database.SQLite")) {
-            return invoke(db, "getUserData", String.class, name);
+            synchronized (EasyAuthAccountUpdate.class) {
+                return invoke(db, "getUserData", String.class, name);
+            }
         }
         SQLiteStorage storage = sqliteStorage(db);
         Object extended = field(easyAuth, null, "extendedConfig");
         boolean caseInsensitive = bool(extended, "allowCaseInsensitiveUsername");
-        SQLiteAccountReader.Row row = SQLiteAccountReader.read(
-                storage.connection(), storage.table(), name, caseInsensitive);
+        SQLiteAccountReader.Row row;
+        synchronized (EasyAuthAccountUpdate.class) {
+            row = SQLiteAccountReader.read(storage.connection(), storage.table(), name, caseInsensitive);
+        }
         return row == null ? null : sqliteEntry(row);
     }
 

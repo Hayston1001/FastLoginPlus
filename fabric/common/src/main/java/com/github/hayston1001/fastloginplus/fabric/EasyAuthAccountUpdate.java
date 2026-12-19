@@ -5,11 +5,13 @@
  */
 package com.github.hayston1001.fastloginplus.fabric;
 
-import java.time.ZonedDateTime;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.time.ZonedDateTime;
 import java.util.UUID;
 
-/** Keeps EasyAuth's live account entry intact when its synchronous update fails. */
+/** Serializes EasyAuth's asynchronous storage calls with live entry changes, including rollback. */
 final class EasyAuthAccountUpdate {
 
     @FunctionalInterface
@@ -18,6 +20,23 @@ final class EasyAuthAccountUpdate {
     }
 
     private EasyAuthAccountUpdate() {
+    }
+
+    // PlayerEntryV1.update() looks up EasyAuth.DB on its worker thread. Take the same monitor
+    // before EasyAuth serializes that live entry or uses the shared SQLite connection.
+    static Object serializedStorage(Class<?> api, Object database) {
+        return Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, (proxy, method, arguments) -> {
+            if (method.getDeclaringClass() == Object.class && method.getName().equals("equals")) {
+                return proxy == arguments[0];
+            }
+            synchronized (EasyAuthAccountUpdate.class) {
+                try {
+                    return method.invoke(database, arguments);
+                } catch (InvocationTargetException failure) {
+                    throw failure.getCause();
+                }
+            }
+        });
     }
 
     /**
@@ -62,7 +81,7 @@ final class EasyAuthAccountUpdate {
             }
             @SuppressWarnings({"rawtypes", "unchecked"})
             Object nextKind = Enum.valueOf((Class<Enum>) oldKinds[0].getClass(), accountKind);
-            return () -> {
+            Runnable change = () -> {
                 try {
                     for (Object row : rows) {
                         kind.set(row, nextKind);
@@ -83,17 +102,22 @@ final class EasyAuthAccountUpdate {
                     throw FabricMessages.failure(failureKey, failure);
                 }
             };
+            return () -> {
+                synchronized (EasyAuthAccountUpdate.class) {
+                    change.run();
+                }
+            };
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("EasyAuth account unbind API is unavailable", failure);
         }
     }
 
-    static void authenticate(Class<?> entryType, Object entry, UUID verifiedUuid, ZonedDateTime now,
+    static synchronized void authenticate(Class<?> entryType, Object entry, UUID verifiedUuid, ZonedDateTime now,
                              String ip, StorageUpdate update) {
         persist(entryType, entry, verifiedUuid, new LoginUpdate(now, ip), update);
     }
 
-    static void authenticateBedrock(Class<?> type, Object entry, ZonedDateTime now,
+    static synchronized void authenticateBedrock(Class<?> type, Object entry, ZonedDateTime now,
                                     String ip, StorageUpdate update) {
         Object oldDate = get(type, entry, "lastAuthenticatedDate");
         Object oldTries = get(type, entry, "loginTries");

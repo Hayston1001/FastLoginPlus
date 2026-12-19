@@ -103,6 +103,7 @@ public final class FastLoginFabric implements ModInitializer {
 
     static void checkStartupPolicy(EasyAuth344Bridge bridge) {
         try {
+            bridge.guardStorage();
             bridge.verifyPolicy();
             bridge.warnUnverifiedStorage();
         } catch (RuntimeException unavailable) {
