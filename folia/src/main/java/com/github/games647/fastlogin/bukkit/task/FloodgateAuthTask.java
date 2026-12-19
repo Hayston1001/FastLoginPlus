@@ -10,7 +10,6 @@ import com.github.games647.fastlogin.bukkit.BukkitLoginSession;
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.FloodgateManagement;
-import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.geysermc.floodgate.api.player.FloodgatePlayer;
@@ -21,7 +20,7 @@ import java.util.UUID;
 /**
  * Folia-adapted FloodgateAuthTask.
  *
- * Uses Bukkit.getAsyncScheduler() instead of Bukkit.getScheduler().runTaskAsynchronously().
+ * Login work uses the plugin scheduler so shutdown can drain it.
  */
 public class FloodgateAuthTask extends FloodgateManagement<Player, CommandSender, BukkitLoginSession, FastLoginBukkit> {
 
@@ -38,8 +37,7 @@ public class FloodgateAuthTask extends FloodgateManagement<Player, CommandSender
         session.setVerifiedPremium(isAutoAuthAllowed(autoLoginFloodgate));
 
         Runnable forceLoginTask = new ForceLoginTask(core.getPlugin().getCore(), player, session);
-        // Folia: use AsyncScheduler
-        Bukkit.getAsyncScheduler().runNow(core.getPlugin(), task -> forceLoginTask.run());
+        core.getPlugin().getScheduler().runAsync(forceLoginTask);
     }
 
     protected String getName(Player player) {

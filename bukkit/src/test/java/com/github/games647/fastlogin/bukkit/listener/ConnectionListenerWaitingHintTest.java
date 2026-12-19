@@ -99,6 +99,9 @@ class ConnectionListenerWaitingHintTest {
     @Test
     void lateFactsAndOriginalDelayedLoginDoNotResendHint() {
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        com.github.games647.fastlogin.bukkit.BukkitScheduler login =
+                mock(com.github.games647.fastlogin.bukkit.BukkitScheduler.class);
+        doReturn(login).when(plugin).getScheduler();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             listener.onPlayerJoinWaitingHint(event);
@@ -110,7 +113,7 @@ class ConnectionListenerWaitingHintTest {
             verify(scheduler).runTaskLater(eq(plugin), delayed.capture(), eq(10L));
             verify(plugin).observeSpigotIdentity("PlayerJoinEvent", "TestUser", player, false);
             delayed.getValue().run();
-            verify(scheduler).runTaskAsynchronously(eq(plugin), any(Runnable.class));
+            verify(login).runAsync(any(Runnable.class));
             verify(manager).markJoinEventFired(player);
             verify(core).sendLocaleMessage("account-state-checking", player);
             verifyNoMoreInteractions(core);
@@ -121,6 +124,9 @@ class ConnectionListenerWaitingHintTest {
     @Test
     void originalDelayedLoginStillStopsForDisconnectedPlayer() {
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        com.github.games647.fastlogin.bukkit.BukkitScheduler login =
+                mock(com.github.games647.fastlogin.bukkit.BukkitScheduler.class);
+        doReturn(login).when(plugin).getScheduler();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             listener.onPlayerJoinWaitingHint(event);
@@ -129,7 +135,7 @@ class ConnectionListenerWaitingHintTest {
             verify(scheduler).runTaskLater(eq(plugin), delayed.capture(), eq(10L));
             delayed.getValue().run();
             verify(plugin, never()).deliverPendingLogin(any());
-            verify(scheduler, never()).runTaskAsynchronously(eq(plugin), any(Runnable.class));
+            verify(login, never()).runAsync(any(Runnable.class));
             verify(manager, never()).markJoinEventFired(any());
             verify(core).sendLocaleMessage("account-state-checking", player);
             verifyNoMoreInteractions(core);

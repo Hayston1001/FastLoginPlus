@@ -11,7 +11,6 @@ import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.bukkit.task.FloodgateAuthTask;
 import com.github.games647.fastlogin.bukkit.task.ForceLoginTask;
 import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -28,7 +27,7 @@ import org.geysermc.floodgate.api.player.FloodgatePlayer;
  *
  * Key difference from Bukkit version:
  * - Uses Entity.getScheduler().runDelayed() instead of Bukkit.getScheduler().runTaskLater()
- * - Uses Bukkit.getAsyncScheduler().runNow() instead of Bukkit.getScheduler().runTaskAsynchronously()
+ * - Login work uses the plugin scheduler so shutdown can drain it.
  */
 public class ConnectionListener implements Listener {
 
@@ -94,8 +93,7 @@ public class ConnectionListener implements Listener {
                 FloodgatePlayer floodgatePlayer = floodgateService.getBedrockPlayer(player.getUniqueId());
                 if (floodgatePlayer != null) {
                     Runnable floodgateAuthTask = new FloodgateAuthTask(plugin.getCore(), player, floodgatePlayer);
-                    // Folia: use AsyncScheduler instead of Bukkit.getScheduler()
-                    Bukkit.getAsyncScheduler().runNow(plugin, task -> floodgateAuthTask.run());
+                    plugin.getScheduler().runAsync(floodgateAuthTask);
                     plugin.getBungeeManager().markJoinEventFired(player);
                     return;
                 }
@@ -109,8 +107,7 @@ public class ConnectionListener implements Listener {
             }
         } else {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
-            // Folia: use AsyncScheduler instead of Bukkit.getScheduler()
-            Bukkit.getAsyncScheduler().runNow(plugin, task -> forceLoginTask.run());
+            plugin.getScheduler().runAsync(forceLoginTask);
         }
 
         plugin.getBungeeManager().markJoinEventFired(player);
@@ -125,7 +122,6 @@ public class ConnectionListener implements Listener {
         plugin.getCore().getPendingConfirms().remove(player.getUniqueId());
         plugin.getPremiumPlayers().remove(player.getUniqueId());
         plugin.getPlayerFloodgateState().remove(player.getUniqueId());
-        plugin.clearConnectionLoginState(player.getAddress(), player.getName());
         plugin.getBungeeManager().cleanup(player);
     }
 

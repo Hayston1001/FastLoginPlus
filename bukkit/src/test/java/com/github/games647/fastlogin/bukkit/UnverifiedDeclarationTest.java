@@ -132,10 +132,13 @@ class UnverifiedDeclarationTest {
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
         doReturn(java.util.concurrent.CompletableFuture.completedFuture(true)).when(scheduler)
                 .callSyncMethod(eq(plugin), any(java.util.concurrent.Callable.class));
+        com.github.games647.fastlogin.bukkit.BukkitScheduler login =
+                mock(com.github.games647.fastlogin.bukkit.BukkitScheduler.class);
+        doReturn(login).when(plugin).getScheduler();
         doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(1)).run();
+            ((Runnable) invocation.getArgument(0)).run();
             return null;
-        }).when(scheduler).runTaskAsynchronously(eq(plugin), any(Runnable.class));
+        }).when(login).runAsync(any());
         doAnswer(invocation -> {
             ((Runnable) invocation.getArgument(1)).run();
             return null;

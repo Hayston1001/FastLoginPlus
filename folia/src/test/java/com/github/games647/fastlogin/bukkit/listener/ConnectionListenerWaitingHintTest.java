@@ -10,19 +10,16 @@ import com.github.games647.fastlogin.bukkit.BungeeManager;
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
-import io.papermc.paper.threadedregions.scheduler.AsyncScheduler;
 import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
 import java.io.InputStream;
 import java.net.InetSocketAddress;
@@ -37,7 +34,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -104,43 +100,43 @@ class ConnectionListenerWaitingHintTest {
     @Test
     void lateFactsAndOriginalDelayedLoginDoNotResendHint() {
         EntityScheduler scheduler = mock(EntityScheduler.class);
-        AsyncScheduler async = mock(AsyncScheduler.class);
+        com.github.games647.fastlogin.bukkit.FoliaScheduler login =
+                mock(com.github.games647.fastlogin.bukkit.FoliaScheduler.class);
         when(player.getScheduler()).thenReturn(scheduler);
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(Bukkit::getAsyncScheduler).thenReturn(async);
-            listener.onPlayerJoinWaitingHint(event);
-            session.setFacts(facts());
-            when(player.isOnline()).thenReturn(true);
-            when(plugin.deliverPendingLogin(player)).thenReturn(true);
-            listener.onPlayerJoin(event);
-            ArgumentCaptor<Consumer<ScheduledTask>> delayed = ArgumentCaptor.forClass(Consumer.class);
-            verify(scheduler).runDelayed(eq(plugin), delayed.capture(), isNull(), eq(10L));
-            delayed.getValue().accept(mock(ScheduledTask.class));
-            verify(async).runNow(eq(plugin), any());
-            verify(manager).markJoinEventFired(player);
-            verify(core).sendLocaleMessage("account-state-checking", player);
-            verifyNoMoreInteractions(core);
-            assertTrue(session.isFactsPresent());
-        }
+        doReturn(login).when(plugin).getScheduler();
+        listener.onPlayerJoinWaitingHint(event);
+        session.setFacts(facts());
+        when(player.isOnline()).thenReturn(true);
+        when(plugin.deliverPendingLogin(player)).thenReturn(true);
+        listener.onPlayerJoin(event);
+        ArgumentCaptor<Consumer<ScheduledTask>> delayed = ArgumentCaptor.forClass(Consumer.class);
+        verify(scheduler).runDelayed(eq(plugin), delayed.capture(), isNull(), eq(10L));
+        delayed.getValue().accept(mock(ScheduledTask.class));
+        verify(login).runAsync(any(Runnable.class));
+        verify(manager).markJoinEventFired(player);
+        verify(core).sendLocaleMessage("account-state-checking", player);
+        verifyNoMoreInteractions(core);
+        assertTrue(session.isFactsPresent());
     }
 
     @Test
     void originalDelayedLoginStillStopsForDisconnectedPlayer() {
         EntityScheduler scheduler = mock(EntityScheduler.class);
+        com.github.games647.fastlogin.bukkit.FoliaScheduler login =
+                mock(com.github.games647.fastlogin.bukkit.FoliaScheduler.class);
         when(player.getScheduler()).thenReturn(scheduler);
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            listener.onPlayerJoinWaitingHint(event);
-            listener.onPlayerJoin(event);
-            ArgumentCaptor<Consumer<ScheduledTask>> delayed = ArgumentCaptor.forClass(Consumer.class);
-            verify(scheduler).runDelayed(eq(plugin), delayed.capture(), isNull(), eq(10L));
-            delayed.getValue().accept(mock(ScheduledTask.class));
-            verify(plugin, never()).deliverPendingLogin(any());
-            bukkit.verify(Bukkit::getAsyncScheduler, never());
-            verify(manager, never()).markJoinEventFired(any());
-            verify(core).sendLocaleMessage("account-state-checking", player);
-            verifyNoMoreInteractions(core);
-            assertFalse(session.isFactsPresent());
-        }
+        doReturn(login).when(plugin).getScheduler();
+        listener.onPlayerJoinWaitingHint(event);
+        listener.onPlayerJoin(event);
+        ArgumentCaptor<Consumer<ScheduledTask>> delayed = ArgumentCaptor.forClass(Consumer.class);
+        verify(scheduler).runDelayed(eq(plugin), delayed.capture(), isNull(), eq(10L));
+        delayed.getValue().accept(mock(ScheduledTask.class));
+        verify(plugin, never()).deliverPendingLogin(any());
+        verify(login, never()).runAsync(any(Runnable.class));
+        verify(manager, never()).markJoinEventFired(any());
+        verify(core).sendLocaleMessage("account-state-checking", player);
+        verifyNoMoreInteractions(core);
+        assertFalse(session.isFactsPresent());
     }
 
     @Test

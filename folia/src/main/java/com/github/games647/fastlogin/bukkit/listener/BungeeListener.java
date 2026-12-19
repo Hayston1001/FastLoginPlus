@@ -25,7 +25,7 @@ import java.util.UUID;
 /**
  * Folia-adapted BungeeListener.
  *
- * Uses Bukkit.getAsyncScheduler() instead of Bukkit.getScheduler().runTaskAsynchronously().
+ * Login work uses the plugin scheduler so shutdown can drain it.
  */
 public class BungeeListener implements PluginMessageListener {
 
@@ -165,8 +165,7 @@ public class BungeeListener implements PluginMessageListener {
     }
 
     private void onRegisterMessage(Player player, String playerName, LoginActionMessage message) {
-        // Folia: use AsyncScheduler instead of Bukkit.getScheduler().runTaskAsynchronously()
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+        plugin.getScheduler().runAsync(() -> {
             AuthPlugin<Player> authPlugin = plugin.getCore().getAuthPluginHook();
             try {
                 //we need to check if the player is registered on Bukkit too
@@ -212,8 +211,7 @@ public class BungeeListener implements PluginMessageListener {
         }
         if (result) {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
-            // Folia: use AsyncScheduler
-            Bukkit.getAsyncScheduler().runNow(plugin, task -> forceLoginTask.run());
+            plugin.getScheduler().runAsync(forceLoginTask);
         }
     }
 }

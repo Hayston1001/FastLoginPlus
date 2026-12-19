@@ -41,6 +41,13 @@ public class ConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerLogin(PlayerLoginEvent loginEvent) {
         removeBlockedStatus(loginEvent.getPlayer());
+        String denied = plugin.takePendingKick(loginEvent.getPlayer().getName());
+        if (denied != null) {
+            // a login refused by the login-method decision during the
+            // configuration phase: kick before the player ever joins
+            loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(denied));
+            return;
+        }
         if (loginEvent.getResult() == Result.ALLOWED && !plugin.isServerFullyStarted()) {
             loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(plugin.getCore().getMessage("not-started")));
         }
@@ -53,13 +60,8 @@ public class ConnectionListener implements Listener {
                 }
                 return;
             }
-            String name = player.getName();
-            plugin.takePendingKick(name);
-            boolean trusted = plugin.observeSpigotIdentity("PlayerLoginEvent", name, player, true);
-            String denied = plugin.takePendingKick(name);
-            if (denied != null) {
-                loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(denied));
-            } else if (!trusted) {
+            if (!plugin.observeSpigotIdentity("PlayerLoginEvent", loginEvent.getPlayer().getName(),
+                    loginEvent.getPlayer(), true)) {
                 loginEvent.disallow(Result.KICK_OTHER,
                         loginKickMessage(plugin.getCore().getMessage("proxy-claim-required")));
             }
@@ -117,8 +119,7 @@ public class ConnectionListener implements Listener {
                 FloodgatePlayer floodgatePlayer = floodgateService.getBedrockPlayer(player.getUniqueId());
                 if (floodgatePlayer != null) {
                     Runnable floodgateAuthTask = new FloodgateAuthTask(plugin.getCore(), player, floodgatePlayer);
-                    Bukkit.getScheduler().runTaskAsynchronously(plugin, floodgateAuthTask);
-                    plugin.getBungeeManager().markJoinEventFired(player);
+                    plugin.getScheduler().runAsync(floodgateAuthTask);
                     return;
                 }
             }
@@ -131,7 +132,7 @@ public class ConnectionListener implements Listener {
             }
         } else {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, forceLoginTask);
+            plugin.getScheduler().runAsync(forceLoginTask);
         }
 
         plugin.getBungeeManager().markJoinEventFired(player);
@@ -146,7 +147,6 @@ public class ConnectionListener implements Listener {
         plugin.getCore().getPendingConfirms().remove(player.getUniqueId());
         plugin.getPremiumPlayers().remove(player.getUniqueId());
         plugin.getPlayerFloodgateState().remove(player.getUniqueId());
-        plugin.clearConnectionLoginState(player.getAddress(), player.getName());
         plugin.getBungeeManager().cleanup(player);
     }
 

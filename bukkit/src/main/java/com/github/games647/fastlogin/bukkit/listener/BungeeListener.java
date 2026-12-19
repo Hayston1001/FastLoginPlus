@@ -166,7 +166,7 @@ public class BungeeListener implements PluginMessageListener {
     }
 
     private void onRegisterMessage(Player player, String playerName, LoginActionMessage message) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        plugin.getScheduler().runAsync(() -> {
             AuthPlugin<Player> authPlugin = plugin.getCore().getAuthPluginHook();
             try {
                 //we need to check if the player is registered on Bukkit too
@@ -212,7 +212,7 @@ public class BungeeListener implements PluginMessageListener {
         }
         if (result) {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, forceLoginTask);
+            plugin.getScheduler().runAsync(forceLoginTask);
         }
     }
 }

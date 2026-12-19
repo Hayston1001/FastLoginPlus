@@ -137,17 +137,15 @@ class UnverifiedDeclarationTest {
         doAnswer(invocation -> {
             Consumer<ScheduledTask> action = invocation.getArgument(1);
             action.accept(mock(ScheduledTask.class));
-            return null;
-        }).when(scheduler).run(eq(plugin), any(), isNull());
-        io.papermc.paper.threadedregions.scheduler.AsyncScheduler async =
-                mock(io.papermc.paper.threadedregions.scheduler.AsyncScheduler.class);
+            return mock(ScheduledTask.class);
+        }).when(scheduler).run(eq(plugin), any(), nullable(Runnable.class));
+        FoliaScheduler async = mock(FoliaScheduler.class);
+        doReturn(async).when(plugin).getScheduler();
         doAnswer(invocation -> {
-            Consumer<ScheduledTask> action = invocation.getArgument(1);
-            action.accept(mock(ScheduledTask.class));
+            ((Runnable) invocation.getArgument(0)).run();
             return null;
-        }).when(async).runNow(eq(plugin), any());
+        }).when(async).runAsync(any());
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(Bukkit::getAsyncScheduler).thenReturn(async);
             new BungeeListener(plugin).onPluginMessageReceived("fastloginplus:force", player, message(uuid));
         }
         ArgumentCaptor<BukkitLoginSession> captured = ArgumentCaptor.forClass(BukkitLoginSession.class);

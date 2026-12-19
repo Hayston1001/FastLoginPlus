@@ -13,12 +13,9 @@ import com.github.games647.fastlogin.core.message.LoginActionMessage;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
 import com.github.games647.fastlogin.core.shared.LoginMethodDecider.AccountState;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
@@ -31,7 +28,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -67,18 +63,17 @@ class BungeeListenerRegisterTest {
         LoginActionMessage message = new LoginActionMessage(LoginActionMessage.Type.REGISTER,
                 "TestUser", UUID.randomUUID(), verified);
         message.setFacts(new IdentityClaim.Facts(true, false, IdentityClaim.Consent.NO, true, true, false));
-        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        com.github.games647.fastlogin.bukkit.BukkitScheduler scheduler =
+                mock(com.github.games647.fastlogin.bukkit.BukkitScheduler.class);
+        when(plugin.getScheduler()).thenReturn(scheduler);
         doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(1)).run();
+            ((Runnable) invocation.getArgument(0)).run();
             return null;
-        }).when(scheduler).runTaskAsynchronously(eq(plugin), any(Runnable.class));
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
-            Method register = BungeeListener.class.getDeclaredMethod("onRegisterMessage",
-                    Player.class, String.class, LoginActionMessage.class);
-            register.setAccessible(true);
-            register.invoke(new BungeeListener(plugin), player, "TestUser", message);
-        }
+        }).when(scheduler).runAsync(any());
+        Method register = BungeeListener.class.getDeclaredMethod("onRegisterMessage",
+                Player.class, String.class, LoginActionMessage.class);
+        register.setAccessible(true);
+        register.invoke(new BungeeListener(plugin), player, "TestUser", message);
         if (account == AccountState.PREMIUM_OWNED) {
             ArgumentCaptor<BukkitLoginSession> session = ArgumentCaptor.forClass(BukkitLoginSession.class);
             verify(plugin).putSession(eq(address), session.capture());
