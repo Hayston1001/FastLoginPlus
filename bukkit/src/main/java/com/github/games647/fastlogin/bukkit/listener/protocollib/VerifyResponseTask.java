@@ -161,11 +161,24 @@ public class VerifyResponseTask implements Runnable {
         return options == null || options.active();
     }
 
+    static long retryValue(Object value, long fallback) {
+        if (value instanceof Number || value instanceof String) {
+            try {
+                return Long.parseLong(value.toString().trim());
+            } catch (NumberFormatException ignored) {
+                // Use the template default for malformed or overflowing values.
+            }
+        }
+        return fallback;
+    }
+
     void verifySession(String serverId) {
         String requestedUsername = session.getRequestUsername();
         InetSocketAddress socketAddress = player.getAddress();
-        int retryCount = Math.max(1, ((Number) plugin.getCore().getConfig().get("mojang-retry-count")).intValue());
-        long retryDelay = ((Number) plugin.getCore().getConfig().get("mojang-retry-delay")).longValue();
+        long count = retryValue(plugin.getCore().getConfig().get("mojang-retry-count"), 3);
+        int retryCount = count >= Integer.MAX_VALUE ? 3 : (int) Math.max(1, count);
+        long delay = retryValue(plugin.getCore().getConfig().get("mojang-retry-delay"), 500);
+        long retryDelay = Math.max(0, Math.min(delay, 10_000L));
 
         MojangResolver resolver = plugin.getCore().getResolver();
         InetAddress address = socketAddress.getAddress();
@@ -245,7 +258,7 @@ public class VerifyResponseTask implements Runnable {
                 if (attempt < retryCount) {
                     try {
                         // Exponential backoff: base delay * 2^(attempt-1), capped at 10 seconds
-                        long backoff = Math.min(retryDelay * (1L << (attempt - 1)), 10_000L);
+                        long backoff = Math.min(retryDelay << Math.min(attempt - 1, 14), 10_000L);
                         Thread.sleep(backoff);
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
