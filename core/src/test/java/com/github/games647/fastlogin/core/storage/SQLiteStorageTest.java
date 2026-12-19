@@ -543,6 +543,15 @@ class SQLiteStorageTest {
     }
 
     @Test
+    void updatingDeletedProfileFails() {
+        StoredProfile row = new StoredProfile(null, "Steve", false, FloodgateState.FALSE, "");
+        assertTrue(storage.saveQuietly(row));
+        assertTrue(storage.deleteProfile("Steve"));
+        assertFalse(storage.saveQuietly(row));
+        assertNull(storage.findProfileByName("Steve"));
+    }
+
+    @Test
     void searchPaginatesWithStableTiesAndCountsOnlyMatchingRows() throws Exception {
         for (String name : new String[]{"Alex1", "Alex2", "Alex3", "Other"}) {
             storage.save(new StoredProfile(null, name, false, FloodgateState.FALSE, ""));

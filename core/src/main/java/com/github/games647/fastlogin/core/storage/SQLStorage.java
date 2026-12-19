@@ -557,7 +557,7 @@ public abstract class SQLStorage implements AuthStorage {
      * on the UNIQUE(Name) constraint nor lose the profile.
      *
      * @param playerProfile profile to persist
-     * @return true on success; false on a SQL error or a corrupt premium UUID (already logged)
+     * @return true on success; false on SQL errors, a missing update target or a corrupt premium UUID
      */
     public boolean saveQuietly(StoredProfile playerProfile) {
         if (playerProfile.isUuidRepairRequired()) {
@@ -586,7 +586,10 @@ public abstract class SQLStorage implements AuthStorage {
 
                         saveStmt.setString(7, offlineIndex);
                         saveStmt.setLong(8, playerProfile.getRowId());
-                        saveStmt.execute();
+                        if (saveStmt.executeUpdate() != 1) {
+                            log.warn("Profile update did not match one row for UserID {}", playerProfile.getRowId());
+                            return false;
+                        }
                     }
                 } else {
                     try (PreparedStatement saveStmt = con.prepareStatement(getInsertProfileStmt())) {
