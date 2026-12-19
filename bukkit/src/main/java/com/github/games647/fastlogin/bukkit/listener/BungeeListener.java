@@ -203,10 +203,11 @@ public class BungeeListener implements PluginMessageListener {
     }
 
     private void startLoginTaskIfReady(Player player, BukkitLoginSession session) {
-        plugin.putSession(player.spigot().getRawAddress(), session);
-
-        // only start a new login task if the join event fired earlier. This event then didn't
-        boolean result = plugin.getBungeeManager().didJoinEventFired(player);
+        boolean result;
+        synchronized (plugin.getBungeeManager()) {
+            plugin.putSession(player.spigot().getRawAddress(), session);
+            result = plugin.getBungeeManager().didJoinEventFired(player);
+        }
         if (plugin.getCore().isDebug()) {
             plugin.getLog().info("Delaying force login until join event fired?: {}", result);
         }

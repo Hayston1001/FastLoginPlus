@@ -41,13 +41,6 @@ public class ConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerLogin(PlayerLoginEvent loginEvent) {
         removeBlockedStatus(loginEvent.getPlayer());
-        String denied = plugin.takePendingKick(loginEvent.getPlayer().getName());
-        if (denied != null) {
-            // a login refused by the login-method decision during the
-            // configuration phase: kick before the player ever joins
-            loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(denied));
-            return;
-        }
         if (loginEvent.getResult() == Result.ALLOWED && !plugin.isServerFullyStarted()) {
             loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(plugin.getCore().getMessage("not-started")));
         }
@@ -60,8 +53,13 @@ public class ConnectionListener implements Listener {
                 }
                 return;
             }
-            if (!plugin.observeSpigotIdentity("PlayerLoginEvent", loginEvent.getPlayer().getName(),
-                    loginEvent.getPlayer(), true)) {
+            String name = player.getName();
+            plugin.takePendingKick(name);
+            boolean trusted = plugin.observeSpigotIdentity("PlayerLoginEvent", name, player, true);
+            String denied = plugin.takePendingKick(name);
+            if (denied != null) {
+                loginEvent.disallow(Result.KICK_OTHER, loginKickMessage(denied));
+            } else if (!trusted) {
                 loginEvent.disallow(Result.KICK_OTHER,
                         loginKickMessage(plugin.getCore().getMessage("proxy-claim-required")));
             }
@@ -109,8 +107,12 @@ public class ConnectionListener implements Listener {
         // session exists so the player is ready for force login
         // cases: Paper (firing BungeeCord message before PlayerJoinEvent) or not running BungeeCord and already
         // having the login session from the login process
-        BukkitLoginSession session = plugin.getSession(player.spigot().getRawAddress());
-
+        BukkitLoginSession session;
+        // Publish readiness and read the session atomically with BungeeListener's handoff.
+        synchronized (plugin.getBungeeManager()) {
+            plugin.getBungeeManager().markJoinEventFired(player);
+            session = plugin.getSession(player.spigot().getRawAddress());
+        }
         if (session == null) {
             // Floodgate players usually don't have a session at this point
             // exception: if force login by bungee message had been delayed
@@ -134,8 +136,6 @@ public class ConnectionListener implements Listener {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
             plugin.getScheduler().runAsync(forceLoginTask);
         }
-
-        plugin.getBungeeManager().markJoinEventFired(player);
     }
 
     @EventHandler
@@ -147,6 +147,7 @@ public class ConnectionListener implements Listener {
         plugin.getCore().getPendingConfirms().remove(player.getUniqueId());
         plugin.getPremiumPlayers().remove(player.getUniqueId());
         plugin.getPlayerFloodgateState().remove(player.getUniqueId());
+        plugin.clearConnectionLoginState(player.getAddress(), player.getName());
         plugin.getBungeeManager().cleanup(player);
     }
 

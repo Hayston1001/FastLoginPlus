@@ -11,7 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -49,7 +49,7 @@ public class BungeeManager {
     private boolean signedForwarding;
     private boolean initialized;
 
-    private final Collection<UUID> firedJoinEvents = new HashSet<>();
+    private final Collection<Player> firedJoinEvents = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public BungeeManager(FastLoginBukkit plugin) {
         this.plugin = plugin;
@@ -295,7 +295,7 @@ public class BungeeManager {
      * @param player joining player
      */
     public synchronized void markJoinEventFired(Player player) {
-        firedJoinEvents.add(player.getUniqueId());
+        firedJoinEvents.add(player);
     }
 
     /**
@@ -310,7 +310,7 @@ public class BungeeManager {
      * @return event fired including delay
      */
     public synchronized boolean didJoinEventFired(Player player) {
-        return firedJoinEvents.contains(player.getUniqueId());
+        return firedJoinEvents.contains(player);
     }
 
     /**
@@ -319,6 +319,6 @@ public class BungeeManager {
      * @param player joining player
      */
     public synchronized void cleanup(Player player) {
-        firedJoinEvents.remove(player.getUniqueId());
+        firedJoinEvents.remove(player);
     }
 }

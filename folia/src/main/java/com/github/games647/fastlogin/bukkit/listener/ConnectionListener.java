@@ -85,8 +85,12 @@ public class ConnectionListener implements Listener {
         if (!player.isOnline() || !plugin.deliverPendingLogin(player)) {
             return;
         }
-        BukkitLoginSession session = plugin.getSession(player.spigot().getRawAddress());
-
+        BukkitLoginSession session;
+        // Publish readiness and read the session atomically with BungeeListener's handoff.
+        synchronized (plugin.getBungeeManager()) {
+            plugin.getBungeeManager().markJoinEventFired(player);
+            session = plugin.getSession(player.spigot().getRawAddress());
+        }
         if (session == null) {
             FloodgateService floodgateService = plugin.getFloodgateService();
             if (floodgateService != null) {
@@ -94,7 +98,6 @@ public class ConnectionListener implements Listener {
                 if (floodgatePlayer != null) {
                     Runnable floodgateAuthTask = new FloodgateAuthTask(plugin.getCore(), player, floodgatePlayer);
                     plugin.getScheduler().runAsync(floodgateAuthTask);
-                    plugin.getBungeeManager().markJoinEventFired(player);
                     return;
                 }
             }
@@ -109,8 +112,6 @@ public class ConnectionListener implements Listener {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);
             plugin.getScheduler().runAsync(forceLoginTask);
         }
-
-        plugin.getBungeeManager().markJoinEventFired(player);
     }
 
     @EventHandler
@@ -122,6 +123,7 @@ public class ConnectionListener implements Listener {
         plugin.getCore().getPendingConfirms().remove(player.getUniqueId());
         plugin.getPremiumPlayers().remove(player.getUniqueId());
         plugin.getPlayerFloodgateState().remove(player.getUniqueId());
+        plugin.clearConnectionLoginState(player.getAddress(), player.getName());
         plugin.getBungeeManager().cleanup(player);
     }
 
