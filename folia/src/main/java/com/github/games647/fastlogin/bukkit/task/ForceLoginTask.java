@@ -17,20 +17,21 @@ import com.github.games647.fastlogin.core.shared.ForceLoginManagement;
 import com.github.games647.fastlogin.core.shared.LoginSession;
 import com.github.games647.fastlogin.core.shared.event.FastLoginAutoLoginEvent;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.FixedMetadataValue;
 
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
  * Folia-adapted ForceLoginTask.
  *
- * Key difference: Uses Entity.getScheduler() + CompletableFuture instead of
- * Bukkit.getScheduler().callSyncMethod().
+ * Checks online status on the player's owning region.
  */
 public class ForceLoginTask extends ForceLoginManagement<Player, CommandSender, BukkitLoginSession, FastLoginBukkit> {
 
@@ -117,21 +118,41 @@ public class ForceLoginTask extends ForceLoginManagement<Player, CommandSender, 
 
     @Override
     public boolean isOnline(Player player) {
-        // Folia: use Entity.getScheduler() + CompletableFuture instead of callSyncMethod
-        CompletableFuture<Boolean> future = new CompletableFuture<>();
-        player.getScheduler().run(core.getPlugin(), task -> {
-            future.complete(player.isOnline());
-        }, null); // null = retired callback (entity removed before task runs)
+        return checkOnline(player, 5, TimeUnit.SECONDS);
+    }
 
+    boolean checkOnline(Player player, long timeout, TimeUnit unit) {
+        FastLoginBukkit plugin = core.getPlugin();
+        FutureTask<Boolean> check = new FutureTask<>(player::isOnline);
         try {
-            return future.get(5, TimeUnit.SECONDS);
+            if (Bukkit.isOwnedByCurrentRegion(player)) {
+                check.run();
+            } else if (player.getScheduler().run(plugin, task -> check.run(), () -> check.cancel(false)) == null) {
+                return false;
+            }
+            try {
+                return check.get(timeout, unit);
+            } catch (TimeoutException delayed) {
+                if (!check.cancel(false)) {
+                    // Completion or retirement won the race with the timeout.
+                    return check.get();
+                }
+                // A delayed tick does not imply a disconnect. A reconnect has a different Player instance.
+                plugin.getLog().warn("Region online check timed out for {}; checking the current connection",
+                        player.getUniqueId());
+                return plugin.isEnabled() && plugin.getServer().getPlayer(player.getUniqueId()) == player;
+            }
+        } catch (CancellationException retired) {
+            return false;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            core.getPlugin().getLog().error("Interrupted while checking online status for {}", player, ex);
+            plugin.getLog().error("Interrupted while checking online status for {}", player, ex);
             return false;
-        } catch (ExecutionException | TimeoutException ex) {
-            core.getPlugin().getLog().error("Failed to perform thread-safe online check for {}", player, ex);
+        } catch (ExecutionException | RuntimeException ex) {
+            plugin.getLog().error("Failed to perform thread-safe online check for {}", player, ex);
             return false;
+        } finally {
+            check.cancel(false);
         }
     }
 
