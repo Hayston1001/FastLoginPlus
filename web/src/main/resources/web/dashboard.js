@@ -18,6 +18,8 @@ const pendingToggleNames = new Set();
 
 const TAB_ORDER = ['online', 'players', 'antibot'];
 const REFRESH_SECONDS = 3;
+const READ_TIMEOUT_MS = 15000;
+let pendingReads = 0;
 
 let currentTab = 'online';
 let onlinePlayers = [];
@@ -110,6 +112,8 @@ function clearRing() {
 // the current tab are always fetched together, so the numbers on screen cannot
 // drift apart. There is no second polling loop.
 function refreshPanel() {
+    // Include initial, manual and follow-up reads in the same polling guard.
+    if (pendingReads) return;
     if (!isConnected) {
         // Disconnected: retry only the status, and only every fifth tick
         // (about 15s), so a degraded or rate-limited server is not hammered.
@@ -381,6 +385,14 @@ async function api(endpoint, options = {}) {
         'Authorization': `Bearer ${token}`
     };
 
+    // Limit reads through body consumption. Never abort a mutation on a timer.
+    const controller = !options.method || options.method === 'GET' ? new AbortController() : null;
+    let timeout;
+    if (controller) {
+        pendingReads++;
+        timeout = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+        options = {...options, signal: controller.signal};
+    }
     try {
         const response = await fetch(`/api${endpoint}`, { ...options, headers });
 
@@ -423,6 +435,11 @@ async function api(endpoint, options = {}) {
         }
 
         throw error;
+    } finally {
+        if (controller) {
+            clearTimeout(timeout);
+            pendingReads--;
+        }
     }
 }
 
