@@ -12,6 +12,7 @@ import com.github.games647.fastlogin.core.shared.PlatformPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FastLoginProviderRegistryTest {
 
@@ -37,6 +39,23 @@ class FastLoginProviderRegistryTest {
     @AfterEach
     void cleanUpRegistry() {
         FastLoginProviderRegistry.resetForTesting();
+    }
+
+    @Test
+    void closeReleasesOnlyTheCurrentCoreAndRejectsLateRegistrations() throws Exception {
+        when(plugin.getLog()).thenReturn(mock(Logger.class));
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> first = newCore();
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> second = newCore();
+        first.close();
+        AuthPlugin<Object> hook = mock(AuthPlugin.class);
+        assertEquals(RegistrationResult.ACCEPTED, FastLoginProviderRegistry.register(hook));
+        assertSame(hook, second.getAuthPluginHook());
+        second.close();
+        java.lang.reflect.Field current = FastLoginProviderRegistry.class.getDeclaredField("current");
+        current.setAccessible(true);
+        assertNull(current.get(null));
+        assertEquals(RegistrationResult.TOO_LATE, FastLoginProviderRegistry.register(mock(AuthPlugin.class)));
+        assertNull(newCore().getAuthPluginHook());
     }
 
     @Test

@@ -63,6 +63,9 @@ public final class FastLoginProviderRegistry {
             synchronized (FastLoginProviderRegistry.class) {
                 target = current;
                 if (target == null) {
+                    if (closed) {
+                        return RegistrationResult.TOO_LATE;
+                    }
                     if (pending != null) {
                         return RegistrationResult.ALREADY_SET;
                     }
@@ -72,7 +75,7 @@ public final class FastLoginProviderRegistry {
             }
         }
         synchronized (target) {
-            if (closed) {
+            if (closed || current != target) {
                 return RegistrationResult.TOO_LATE;
             }
             if (target.getAuthPluginHook() != null) {
@@ -103,8 +106,8 @@ public final class FastLoginProviderRegistry {
     public static void attach(FastLoginCore<?, ?, ?> core) {
         synchronized (FastLoginProviderRegistry.class) {
             if (current != core) {
-                current = core;
                 closed = false;
+                current = core;
             }
             if (pending != null) {
                 AuthPlugin<?> hook = pending;
@@ -114,6 +117,20 @@ public final class FastLoginProviderRegistry {
                         write(core, hook);
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Releases only the disabling instance, even if a replacement has already started.
+     *
+     * @param core the core being disabled
+     */
+    public static synchronized void detach(FastLoginCore<?, ?, ?> core) {
+        if (core != null && current == core) {
+            synchronized (core) {
+                closed = true;
+                current = null;
             }
         }
     }

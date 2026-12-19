@@ -1361,6 +1361,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     }
 
     public void close() {
+        FastLoginProviderRegistry.detach(this);
         settling = false;
         plugin.getLog().info("Safely shutting down scheduler. This could take up to one minute.");
 
