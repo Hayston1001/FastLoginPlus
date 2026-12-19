@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +31,30 @@ import static org.mockito.Mockito.when;
  * probe.
  */
 class SessionServerProbeTest {
+
+    @Test
+    void concurrentCallerDefersWithoutWaitingForTheNetwork() throws Exception {
+        MojangResolver resolver = mock(MojangResolver.class);
+        SessionServerProbe probe = new SessionServerProbe(resolver, 60_000L);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(resolver.hasJoined(anyString(), anyString(), any())).thenAnswer(invocation -> {
+            assertFalse(Thread.holdsLock(probe));
+            entered.countDown();
+            assertTrue(release.await(5, TimeUnit.SECONDS));
+            return Optional.empty();
+        });
+        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(probe::isReachable);
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            assertFalse(probe.tryReachable().isPresent());
+        } finally {
+            release.countDown();
+        }
+        assertTrue(first.get(5, TimeUnit.SECONDS));
+        assertTrue(probe.isReachable());
+        verify(resolver).hasJoined(anyString(), anyString(), any());
+    }
 
     @Test
     void reachableWhenTheSessionServerAnswers() throws Exception {

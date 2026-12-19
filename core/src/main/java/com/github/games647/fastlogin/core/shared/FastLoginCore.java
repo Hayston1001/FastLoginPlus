@@ -965,7 +965,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             return;
         }
 
-        settlePendingVerifications(sessionProbe.isReachable(), now);
+        sessionProbe.tryReachable().ifPresent(reachable -> settlePendingVerifications(reachable, now));
     }
 
     /**
@@ -981,8 +981,10 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         PendingVerification pending = pendingVerifications.get(key);
         if (pending != null) {
             long now = verificationClock.getAsLong();
-            boolean reachable = pending.isDue(now) && sessionProbe != null && sessionProbe.isReachable();
-            settlePendingVerification(key, pending, reachable, now);
+            if (pending.isDue(now) && sessionProbe != null) {
+                sessionProbe.tryReachable().ifPresent(reachable ->
+                        settlePendingVerification(key, pending, reachable, now));
+            }
         }
     }
 

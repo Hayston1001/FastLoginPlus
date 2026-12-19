@@ -184,6 +184,26 @@ class ReconnectVerificationSettlementTest {
     }
 
     @Test
+    void inFlightProbeDefersTheOtherSettlementUntilTheNextSweep() throws Exception {
+        Object owner = new Object();
+        core.markPendingVerification(NAME);
+        core.markPendingVerification("OtherUser", owner);
+        now.addAndGet(FastLoginCore.VERIFICATION_GRACE_MS);
+        when(resolver.hasJoined(anyString(), anyString(), any())).thenAnswer(call -> {
+            core.settlePendingVerification("OtherUser");
+            assertTrue(core.hasPendingVerification("OtherUser", owner));
+            assertEquals(0, core.getDefiniteFailures("OtherUser"));
+            return Optional.empty();
+        });
+
+        core.settlePendingVerification(NAME);
+        assertEquals(1, core.getDefiniteFailures(NAME));
+        core.settlePendingVerifications();
+        assertEquals(1, core.getDefiniteFailures("OtherUser"));
+        verify(resolver).hasJoined(anyString(), anyString(), any());
+    }
+
+    @Test
     void sweepBeforeReconnectDoesNotChargeTheSameAttemptTwice() {
         core.markPendingVerification(NAME);
         now.addAndGet(FastLoginCore.VERIFICATION_GRACE_MS);

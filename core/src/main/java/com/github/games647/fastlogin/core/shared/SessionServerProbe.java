@@ -8,6 +8,8 @@ package com.github.games647.fastlogin.core.shared;
 
 import com.github.games647.craftapi.resolver.MojangResolver;
 
+import java.util.Optional;
+
 /**
  * Reachability of Mojang's session server (the one that answers
  * {@code hasJoined}), used to tell a client-side verification failure apart
@@ -30,8 +32,9 @@ public final class SessionServerProbe {
     private final MojangResolver resolver;
     private final long cacheMillis;
 
-    private volatile long cachedAt;
-    private volatile boolean reachable = true;
+    private long cachedAt;
+    private boolean reachable;
+    private boolean probing;
 
     /**
      * @param resolver the resolver whose session check reaches the session server
@@ -46,27 +49,41 @@ public final class SessionServerProbe {
      * Whether the session server answers right now. A cached answer younger than
      * the cache window is reused; a first call (or an expired one) probes.
      *
-     * @return true when the session server answered, false when it could not be reached
+     * @return true only for a confirmed answer; another caller may still be probing
      */
-    public synchronized boolean isReachable() {
-        long now = System.currentTimeMillis();
-        if (now - cachedAt < cacheMillis) {
-            return reachable;
+    public boolean isReachable() {
+        return tryReachable().orElse(false);
+    }
+
+    /** @return the answer, or empty to defer settlement while another caller probes */
+    Optional<Boolean> tryReachable() {
+        synchronized (this) {
+            if (probing) {
+                return Optional.empty();
+            }
+            if (cachedAt != 0 && System.currentTimeMillis() - cachedAt < cacheMillis) {
+                return Optional.of(reachable);
+            }
+            probing = true;
         }
 
+        boolean answered = false;
         try {
             resolver.hasJoined(PROBE_USERNAME, PROBE_HASH, null);
-            reachable = true;
+            answered = true;
         } catch (Exception unreachable) {
             // any failure — network, parser, unexpected runtime error — means
             // the session server did not answer us: treat it as unreachable.
             // A bug here must degrade the verdict to "no answer", never throw
             // into the settlement sweep and stall it silently.
-            reachable = false;
+            answered = false;
+        } finally {
+            synchronized (this) {
+                reachable = answered;
+                cachedAt = System.currentTimeMillis();
+                probing = false;
+            }
         }
-        // stamp the answer after the probe: its duration must not shorten the
-        // cache window, or a slow probe would trigger the next one early
-        cachedAt = System.currentTimeMillis();
-        return reachable;
+        return Optional.of(answered);
     }
 }
