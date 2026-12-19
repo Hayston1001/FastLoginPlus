@@ -242,22 +242,19 @@ jobs:
 
           def verify_maven(metadata, jar):
               # The Modrinth Maven repository addresses artifacts as "<slug>/<version>". Fetch
-              # the published coordinate back and require the served bytes to match the jar we
-              # just uploaded, so a mis-mapped platform file fails the release immediately.
+              # the published coordinate back on both initial uploads and reruns.
               version = quote(metadata["version_number"], safe="")
               url = (f"https://api.modrinth.com/maven/maven/modrinth/{MAVEN_SLUG}/{version}/"
                      f"{MAVEN_SLUG}-{version}.jar")
-              expected = jar.stat().st_size
+              expected = jar.read_bytes()
               for attempt in range(5):
-                  request = Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+                  request = Request(url, headers={"User-Agent": USER_AGENT})
                   try:
                       with urlopen(request, timeout=60) as response:
-                          length = int(response.headers.get("Content-Length") or 0)
-                      if length != expected:
-                          raise RuntimeError(f"Maven endpoint served {length} bytes for "
-                                             f"{MAVEN_SLUG}:{metadata['version_number']}, expected {expected}")
+                          if response.read(len(expected) + 1) != expected:
+                              raise RuntimeError(f"Maven artifact mismatch for {MAVEN_SLUG}:{metadata['version_number']}")
                       print(f"Maven coordinate verified: maven.modrinth:{MAVEN_SLUG}:"
-                            f"{metadata['version_number']} ({length} bytes)")
+                            f"{metadata['version_number']} ({len(expected)} bytes)")
                       return
                   except HTTPError as error:
                       if error.code not in (404, 500, 502, 503, 504) or attempt == 4:
@@ -271,10 +268,10 @@ jobs:
               existing = existing_upload(versions, metadata, jar, legacy_number)
               if existing:
                   print(f"Already published, verified file hash: {existing}")
-                  return
-              body, content_type = multipart(metadata, jar)
-              result = request_json("/version", token, body, content_type)
-              print(f"Published: https://modrinth.com/project/{metadata['project_id']}/version/{result['id']}")
+              else:
+                  body, content_type = multipart(metadata, jar)
+                  result = request_json("/version", token, body, content_type)
+                  print(f"Published: https://modrinth.com/project/{metadata['project_id']}/version/{result['id']}")
               verify_maven(metadata, jar)
 
           def main():
