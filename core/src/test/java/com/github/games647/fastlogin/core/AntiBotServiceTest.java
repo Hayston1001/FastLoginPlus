@@ -24,6 +24,8 @@ import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 
 class AntiBotServiceTest {
 
@@ -31,6 +33,25 @@ class AntiBotServiceTest {
 
     private InetSocketAddress addr(String ip) {
         return new InetSocketAddress(ip, 25565);
+    }
+
+    @Test
+    void rejectionWarningsAreBoundedAcrossAddressesAndReasons() {
+        FakeTicker ticker = new FakeTicker(0);
+        Logger log = mock(Logger.class);
+        IpBanManager bans = new IpBanManager(ticker);
+        AntiBotService service = new AntiBotService(log, true, () -> false,
+                new TrustedIpSet(Collections.emptySet()), bans,
+                new PerIpRateLimiter(ticker, 1, 1000, 1, 1000), 60_000, ticker);
+        bans.ban(addr("1.2.3.4").getAddress(), 60_000);
+        for (int i = 0; i < 200; i++) {
+            assertEquals(Action.Block, service.onIncomingConnection(addr("1.2.3.4"), "bot"));
+            assertEquals(Action.Block, service.onIncomingConnection(addr("1.2.3.5"), "other"));
+        }
+        assertEquals(1, mockingDetails(log).getInvocations().size());
+        ticker.add(Duration.ofSeconds(10));
+        assertEquals(Action.Block, service.onIncomingConnection(addr("1.2.3.5"), "next"));
+        assertEquals(2, mockingDetails(log).getInvocations().size());
     }
 
     // --- enabled flag ---

@@ -12,10 +12,13 @@ import org.slf4j.Logger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class AntiBotService {
 
     private static final int CLEANUP_INTERVAL = 100;
+    private static final long WARNING_INTERVAL_MS = 10_000;
+    private final AtomicLong lastWarningMs = new AtomicLong(Long.MIN_VALUE);
 
     private final Logger logger;
 
@@ -72,8 +75,7 @@ public class AntiBotService {
         // Periodic cleanup every N connections. Two threads may both observe
         // the threshold — the cleanup itself is idempotent (and the per-IP lazy
         // path is throttled), so a rare double-run is acceptable.
-        if (connectionCount.incrementAndGet() >= CLEANUP_INTERVAL) {
-            connectionCount.set(0);
+        if (connectionCount.updateAndGet(count -> (count + 1) % CLEANUP_INTERVAL) == 0) {
             // same uptime clock as the limiters' internal Ticker — epoch
             // millis would make every entry look expired and wipe the
             // per-IP state on every cleanup
@@ -132,6 +134,12 @@ public class AntiBotService {
     }
 
     private void logUsername(String format, String username, Object... extraArgs) {
+        // Share a single budget across addresses and rejection reasons.
+        long nowMs = ticker.read() / 1_000_000;
+        long previous = lastWarningMs.get();
+        if (nowMs < previous + WARNING_INTERVAL_MS || !lastWarningMs.compareAndSet(previous, nowMs)) {
+            return;
+        }
         Object[] args = new Object[extraArgs.length + 1];
         args[0] = sanitizeUsername(username);
         System.arraycopy(extraArgs, 0, args, 1, extraArgs.length);
