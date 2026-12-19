@@ -105,7 +105,12 @@ public class PlayerApiHandler {
             size = 100;
         }
 
-        int offset = (page - 1) * size;
+        // Compute in long and clamp to the SQL parameter range: page and size
+        // are user-controlled and their product can overflow int into a
+        // negative OFFSET. Integer.MAX_VALUE cannot match any remaining row,
+        // so the queries still return an empty page with the correct total.
+        long offsetLong = (page - 1L) * size;
+        int offset = (int) Math.min(offsetLong, Integer.MAX_VALUE);
 
         List<StoredProfile> profiles;
         int total;
@@ -132,7 +137,7 @@ public class PlayerApiHandler {
         response.put("total", total);
         response.put("page", page);
         response.put("size", size);
-        response.put("totalPages", (total + size - 1) / size);
+        response.put("totalPages", (int) ((total + (long) size - 1) / size));
 
         ctx.json(response);
     }

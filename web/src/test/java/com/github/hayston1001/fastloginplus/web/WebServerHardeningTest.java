@@ -242,6 +242,37 @@ class WebServerHardeningTest {
         assertTrue(response.body().contains("error"));
     }
 
+    // ---- pagination arithmetic and pushdown -------------------------------
+
+    @Test
+    void hugePageNumberDoesNotOverflowIntoNegativeOffset() throws Exception {
+        when(storage.loadAllProfiles(Integer.MAX_VALUE, 20)).thenReturn(List.of());
+        when(storage.countProfiles(null)).thenReturn(1);
+
+        HttpResponse<String> response =
+                request("GET", "/api/players?page=2147483647&size=20", null);
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"players\":[]"), response.body());
+        assertTrue(response.body().contains("\"total\":1"), response.body());
+        verify(storage).loadAllProfiles(Integer.MAX_VALUE, 20);
+    }
+
+    @Test
+    void paginationForwardsComputedPositiveOffsetAndSize() throws Exception {
+        HttpResponse<String> response = request("GET", "/api/players?page=2&size=5", null);
+
+        assertEquals(200, response.statusCode(), response.body());
+        verify(storage).loadAllProfiles(5, 5);
+        verify(storage).countProfiles(null);
+    }
+
+    // ---- online list honesty ----------------------------------------------
+
+    // ---- JSON nesting depth ----------------------------------------------
+
+    // ---- per-IP rate-limit table hard cap --------------------------------
+
     // ---- storage outage surfaces as 503 -----------------------------------
 
     @Test
