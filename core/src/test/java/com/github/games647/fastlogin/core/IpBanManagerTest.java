@@ -7,6 +7,7 @@
 package com.github.games647.fastlogin.core;
 
 import com.github.games647.fastlogin.core.antibot.IpBanManager;
+import com.google.common.base.Ticker;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
@@ -14,6 +15,8 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,6 +41,36 @@ class IpBanManagerTest {
         for (InetAddress address : addresses) {
             assertTrue(manager.isBanned(address));
         }
+    }
+
+    @Test
+    void isBannedSeesRenewalAfterExpiredEntryRemovalLosesRace() throws UnknownHostException {
+        InetAddress ip = InetAddress.getByName("1.2.3.4");
+        FakeTicker clock = new FakeTicker(0);
+        AtomicBoolean renewOnNextRead = new AtomicBoolean();
+        AtomicReference<IpBanManager> managerRef = new AtomicReference<>();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                if (renewOnNextRead.compareAndSet(true, false)) {
+                    assertTrue(managerRef.get().ban(ip, 60_000));
+                }
+                return clock.read();
+            }
+        };
+        IpBanManager manager = new IpBanManager(ticker);
+        managerRef.set(manager);
+
+        manager.ban(ip, 1_000);
+        clock.add(Duration.ofSeconds(1));
+        renewOnNextRead.set(true);
+
+        // isBanned loads the expired entry, then the ticker callback renews it
+        // before the conditional removal runs, so that removal must fail.
+        assertTrue(manager.isBanned(ip),
+                "a renewed ban must stay visible after an expired removal loses the race");
+        assertTrue(manager.isBanned(ip));
+        org.junit.jupiter.api.Assertions.assertEquals(1, manager.banCount());
     }
 
     @Test

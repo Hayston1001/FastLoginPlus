@@ -90,18 +90,23 @@ public class IpBanManager {
      */
     public boolean isBanned(InetAddress address) {
         BanEntry entry = bans.get(address);
-        if (entry == null) {
-            return false;
-        }
+        while (entry != null) {
+            long nowMs = ticker.read() / 1_000_000;
+            if (nowMs < entry.unbanTimeMs) {
+                return true;
+            }
 
-        long nowMs = ticker.read() / 1_000_000;
-        if (nowMs >= entry.unbanTimeMs) {
-            // expired - remove and return not banned
-            bans.remove(address, entry);
-            return false;
-        }
+            // expired - remove only if this exact entry is still current
+            if (bans.remove(address, entry)) {
+                return false;
+            }
 
-        return true;
+            // a concurrent ban replaced the expired entry (for example with a
+            // renewal); re-check the current entry instead of reporting the
+            // stale expired state
+            entry = bans.get(address);
+        }
+        return false;
     }
 
     /**
