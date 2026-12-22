@@ -15,19 +15,12 @@ repositories {
     mavenCentral()
     maven { url = uri('https://maven.fabricmc.net/') }
     maven { url = uri('https://libraries.minecraft.net/') }
-    maven { url = uri('https://repo.opencollab.dev/main/') }
-    maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
-    // Keep PaperMC available for other dependencies while routing velocity-api
-    // exclusively to its official repository instead of OpenCollab's snapshot.
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = 'PaperMCVelocityApi'
-                url = uri('https://repo.papermc.io/repository/maven-public/')
-            }
-        }
-        filter { includeModule('com.velocitypowered', 'velocity-api') }
+    maven {
+        url = uri('https://repo.opencollab.dev/main/')
+        // OpenCollab's velocity-api snapshot differs from the pinned PaperMC build.
+        content { excludeModule('com.velocitypowered', 'velocity-api') }
     }
+    maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
     maven { url = uri('https://repo.codemc.io/repository/maven-public/') }
     maven { url = uri('https://repo.dmulloy2.net/repository/public/') }
     maven { url = uri('https://repo.extendedclip.com/content/repositories/placeholderapi') }
