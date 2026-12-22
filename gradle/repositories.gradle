@@ -16,7 +16,13 @@ repositories {
     maven { url = uri('https://maven.fabricmc.net/') }
     maven { url = uri('https://libraries.minecraft.net/') }
     maven { url = uri('https://repo.opencollab.dev/main/') }
-    maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
+    def paperMc = maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
+    // OpenCollab also hosts velocity-api snapshots with different checksums.
+    // Resolve the API only from its official repository.
+    exclusiveContent {
+        forRepositories(paperMc)
+        filter { includeModule('com.velocitypowered', 'velocity-api') }
+    }
     maven { url = uri('https://repo.codemc.io/repository/maven-public/') }
     maven { url = uri('https://repo.dmulloy2.net/repository/public/') }
     maven { url = uri('https://repo.extendedclip.com/content/repositories/placeholderapi') }
