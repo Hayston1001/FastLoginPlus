@@ -16,11 +16,16 @@ repositories {
     maven { url = uri('https://maven.fabricmc.net/') }
     maven { url = uri('https://libraries.minecraft.net/') }
     maven { url = uri('https://repo.opencollab.dev/main/') }
-    def paperMc = maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
-    // OpenCollab also hosts velocity-api snapshots with different checksums.
-    // Resolve the API only from its official repository.
+    maven { url = uri('https://repo.papermc.io/repository/maven-public/') }
+    // Keep PaperMC available for other dependencies while routing velocity-api
+    // exclusively to its official repository instead of OpenCollab's snapshot.
     exclusiveContent {
-        forRepositories(paperMc)
+        forRepository {
+            maven {
+                name = 'PaperMCVelocityApi'
+                url = uri('https://repo.papermc.io/repository/maven-public/')
+            }
+        }
         filter { includeModule('com.velocitypowered', 'velocity-api') }
     }
     maven { url = uri('https://repo.codemc.io/repository/maven-public/') }
