@@ -10,4 +10,4 @@ org.geysermc.event:events:1.1-SNAPSHOT 2d3530f40e64a7590e6f3129eb1edd2b4169793d3
 io.papermc.paper:paper-api:1.20.6-R0.1-SNAPSHOT 1e2c006933df7f688133140f05dec5ae7d28e64d761d9aadcf92d616b849bda2 paper-api-1.20.6-R0.1-20241030.191541-127
 dev.folia:folia-api:1.21.4-R0.1-SNAPSHOT db062c45a5a251c601c0fbe94e0178daced95ebbd061f1f1978ccc173ef98b76 folia-api-1.21.4-R0.1-20250613.215508-3
 com.velocitypowered:velocity-api:3.3.0-SNAPSHOT e692dc8ecf446e5dc1a4df43cd7d6c6fe632b9962d7fece23e37bf66a42e498a velocity-api-3.3.0-20240916.013244-136
-com.velocitypowered:velocity-brigadier:1.0.0-SNAPSHOT 2d6646ed46d8052fc9f0d504309a0294d08a7c75d534fd84f11db0850cefdcb2 velocity-brigadier-1.0.0-20210613.082804-10
+com.velocitypowered:velocity-brigadier:1.0.0-SNAPSHOT 714f580a42a423b1d2eb844bbb40dec952c48109aa52828542f4eabe5fc57eb7 velocity-brigadier-1.0.0-20261110.144108-12
