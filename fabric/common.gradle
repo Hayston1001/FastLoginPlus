@@ -74,12 +74,15 @@ def relocatedSourcePackages = [
     protocol: 'com.github.games647.fastlogin.protocol',
     shared: 'com.github.hayston1001.fastloginplus.shared'
 ]
-def relocatedSourceRoots = relocatedSourceModules.collect { module ->
-    project(":${module}").file('src/main/java')
+def relocatedSourceTrees = relocatedSourceModules.collectEntries { module ->
+    def root = project(":${module}").file('src/main/java')
+    [(module): fileTree(root) { include '**/*.java' }]
 }
-def relocatedSources = files(relocatedSourceRoots.collect { root ->
-    fileTree(root) { include '**/*.java' }
-})
+def relocatedSources = files(relocatedSourceTrees.values())
+def protocolConfigurations = project(':protocol').configurations
+def protocolClasspaths = ['compileClasspath', 'runtimeClasspath'].collectEntries { name ->
+    [(name): protocolConfigurations.named(name)]
+}
 def verifyRelocatedSource = { String module, File source ->
     def originalPackage = relocatedSourcePackages[module]
     def text = source.getText('UTF-8')
@@ -115,14 +118,13 @@ def verifyRelocatedSources = tasks.register('verifyRelocatedSources') {
     dependsOn project(':shared').tasks.named('verifySharedSources')
     inputs.files(relocatedSources)
     doLast {
-        ['compileClasspath', 'runtimeClasspath'].each { name ->
-            if (!project(':protocol').configurations.getByName(name).files.isEmpty()) {
+        protocolClasspaths.each { name, classpath ->
+            if (!classpath.get().files.isEmpty()) {
                 throw new GradleException(":protocol must not have production dependencies: ${name}")
             }
         }
-        relocatedSourceModules.each { module ->
-            def root = project(":${module}").file('src/main/java')
-            fileTree(root) { include '**/*.java' }.each { source ->
+        relocatedSourceTrees.each { module, sources ->
+            sources.each { source ->
                 verifyRelocatedSource(module, source)
             }
         }
@@ -137,8 +139,8 @@ def generateFabricSources = tasks.register('generateFabricSources') {
     outputs.dir(generatedSources)
     doLast {
         delete(generatedSources)
-        relocatedSourceRoots.each { root ->
-            fileTree(root) { include '**/*.java' }.each { sharedSource ->
+        relocatedSourceTrees.values().each { sources ->
+            sources.each { sharedSource ->
                 def source = sharedSource.getText('UTF-8').readLines().collect { line ->
                     def declaration = line =~ /^(\s*(?:package|import\s+static|import)\s+)([\w.]+)(.*)$/
                     if (!declaration.matches()) return line
@@ -366,9 +368,9 @@ def verifyFabricRelocationGuard = tasks.register('verifyFabricRelocationGuard') 
 tasks.named('check') { dependsOn verifyFabricRelocationGuard }
 
 tasks.named('processResources') {
-    inputs.properties(target)
-    inputs.property('projectVersion', project.version.toString())
+    def values = target + [projectVersion: project.version.toString()]
+    inputs.properties(values)
     filesMatching('fabric.mod.json') {
-        expand(target + [projectVersion: project.version.toString()])
+        expand(values)
     }
 }
