@@ -19,15 +19,30 @@ FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Flood
 * **数据库**: 复制 SQLite 文件或继续连接原来的 MySQL/MariaDB, 就能沿用玩家名单.
 * **配置文件**: FLP 可以沿用兼容的旧设置并补齐新增项. 但仍建议核对新版 `config.yml` 内容.
 
+## 插件与模组依赖
+
+* **Spigot / Paper / Folia 独立服**: 需要 ProtocolLib. Spigot/Paper 1.18.2 已使用 ProtocolSupport 时可省略 ProtocolLib.
+* **Velocity / BungeeCord + Spigot / Paper / Folia**: 代理和后端均无需为 FLP 安装 ProtocolLib.
+* **Fabric 后端**: 需要额外安装 Fabric API, FabricProxy-Lite 和 EasyAuth.
+
+## 支持的认证插件
+
+AuthMeReloaded, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin
+
+其他:
+
+* **Fabric**: EasyAuth
+* **BungeeCord**: BungeeAuth (可选的代理端集成)
+
 ## 功能
 
-### 核心功能(来自 FastLogin)
+### 核心功能
 
 * 通过 Mojang API 自动检测正版账号
 * 自动注册正版玩家
 * 正版 UUID 和皮肤转发
 
-### 新特色(来自 FastLoginPlus)
+### 新特色
 
 * **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 兼容**: 支持提供所需组件的 AuthMe 6.x 构建与分支, 无需用户配置
 * **[SkinsRestorer](https://github.com/SkinsRestorer/SkinsRestorer) 兼容**: 不再覆盖 SkinsRestorer 的自定义皮肤

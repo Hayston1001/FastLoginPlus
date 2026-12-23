@@ -19,15 +19,30 @@ FastLoginPlus can provide passwordless login for verified Java owners and suppor
 * **Database**: Keep your player lists by copying the SQLite file or connecting to your existing MySQL/MariaDB database.
 * **Configuration**: FLP can reuse compatible settings and fill in new ones. Nevertheless, it is still recommended to review the contents of the new `config.yml`.
 
+## Plugin and mod dependencies
+
+* **Standalone Spigot / Paper / Folia**: Requires ProtocolLib. Spigot/Paper 1.18.2 servers already running ProtocolSupport can skip ProtocolLib.
+* **Velocity / BungeeCord + Spigot / Paper / Folia**: FLP does not require ProtocolLib on the proxy or the backends.
+* **Fabric backend**: Also requires Fabric API, FabricProxy-Lite and EasyAuth.
+
+## Supported authentication plugins
+
+AuthMeReloaded, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin
+
+Other platforms:
+
+* **Fabric**: EasyAuth
+* **BungeeCord**: BungeeAuth (optional proxy integration)
+
 ## Features
 
-### Core features (from FastLogin)
+### Core features
 
 * Automatically detect premium accounts through the Mojang API
 * Automatically register premium players
 * Premium UUID and skin forwarding
 
-### New features (from FastLoginPlus)
+### New features
 
 * **[AuthMeReloaded](https://modrinth.com/plugin/authmereloaded) 6.0 compatibility**: Works with AuthMe 6.x builds and forks that provide the required components, with no user configuration required
 * **[SkinsRestorer](https://github.com/SkinsRestorer/SkinsRestorer) compatibility**: No longer overrides SkinsRestorer's custom skins
