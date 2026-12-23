@@ -2,6 +2,40 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.6.0-rc1
+
+> Fixed unexpected kicks on quick reconnects, inconsistent account status after switching login methods, and stale data in the admin panel.
+
+### Login and accounts
+
+- Fixed an issue on Bukkit where a login result or kick from a previous connection could affect a player who reconnected immediately
+- On standalone servers using AuthMe, players who run `/flp cracked` are no longer marked as premium again if they change the capitalization of their name when reconnecting
+- Fixed an issue where registration or login dialogs could stay hidden after AuthMe failed to save a player's premium status
+- Fixed two issues with ProtocolSupport: players could lose their login status if they reconnected during login, and accounts could still be treated as premium after switching to cracked mode
+- Fixed an issue where an older request to switch login methods could override a player's latest choice if the proxy was temporarily unavailable
+- Fixed an issue where Velocity could mark players as logged in after automatic login failed
+
+### Configuration and server administration
+
+- On Bukkit, Folia, BungeeCord, and Velocity, FLP stops loading and logs an error if it cannot read `config.yml`. After fixing the configuration, restart the affected server or proxy
+- Fixed an issue where extending an IP ban around its expiry time could have no effect. FLP also logs fewer repeated warnings when it blocks connections in quick succession
+- On Folia, FLP now checks for updates shortly after startup if update checks are enabled
+- Release candidates are available only on GitHub. With update checks enabled, RC users receive notifications for later candidates of the same version and the stable release. Stable users receive notifications only for stable releases
+
+### Fabric
+
+- The server can now start even if FLP cannot check the EasyAuth configuration at startup. FLP rejects logins until the checks pass
+- Fixed an issue where FLP could ignore the first setting in a configuration file saved as UTF-8 with a byte order mark (BOM)
+- When you switch login methods or delete a list entry, the proxy's response now appears in the language configured on the Fabric backend
+
+### Admin panel
+
+- Fixed an issue where the player list could revert to earlier results when searching or changing pages quickly
+- You can no longer switch a player's login method and delete their record at the same time. Deleting a list entry from the panel now also triggers the deletion event and logs the outcome
+- Fixed an issue where a request sent before a panel token change could sign the administrator out again
+- Anti-bot statistics no longer count expired IP bans
+- Update notifications now link directly to the GitHub download page for the indicated version
+
 ## v1.5.1
 
 > Fixed a disconnect affecting premium players connecting to older servers from Minecraft 26.4 through ViaVersion.
