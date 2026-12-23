@@ -1,7 +1,5 @@
 # `craftapi/` — vendored CraftAPI (the Mojang API client)
 
-[Chinese reference](https://github.com/Hayston1001/FastLoginPlus/blob/main/docs/zh/CRAFTAPI-BASELINE.md)
-
 This module is a maintained vendored copy of the upstream
 [CraftAPI](https://github.com/games647/CraftAPI) library. It provides the Mojang name-to-UUID lookup,
 standalone session verification (`hasJoined`), offline-UUID algorithm and UUID storage format.

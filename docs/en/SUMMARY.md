@@ -42,10 +42,12 @@
 
 ## Configuration reference
 
+* [Choose a platform configuration](configuration/README.md)
 * [Bukkit and Folia configuration](configuration/bukkit.md)
 * [Velocity configuration](configuration/velocity.md)
 * [BungeeCord configuration](configuration/bungeecord.md)
 * [Fabric configuration](configuration/fabric.md)
+* [Database configuration](configuration/database.md)
 * [Java verification and login policies](configuration/java.md)
 * [Bedrock policies](configuration/bedrock.md)
 * [Anti-bot and Mojang networking](configuration/network.md)
@@ -61,5 +63,7 @@
 
 * [Build, test and contribute](development/build.md)
 * [Architecture and module boundaries](development/architecture.md)
+* [`craftapi/` — vendored CraftAPI (the Mojang API client)](CRAFTAPI-BASELINE.md)
 * [Login flow and identity trust](LOGIN-FLOW.md)
+* [ProtocolLib async listener design](PROTOCOLLIB-ASYNC-DESIGN.md)
 * [Events and extension boundaries](development/extensions.md)

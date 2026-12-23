@@ -1,7 +1,5 @@
 # CraftAPI 内置基线
 
-[English reference](https://github.com/Hayston1001/FastLoginPlus/blob/main/docs/en/CRAFTAPI-BASELINE.md)
-
 `craftapi/` 是维护中的上游 [CraftAPI](https://github.com/games647/CraftAPI) 内置副本, 提供 Mojang 名字到 UUID 查询, 独立服 `hasJoined` 会话验证, 离线 UUID 算法和 UUID 存储格式. FLP 负责路由, 重试策略和账号决策. 代理原生会话验证及 FLP 可达性诊断与这个客户端的身份操作不同.
 
 Gradle 模块为 `:craftapi`, 不单独发布. 保留 `com.github.games647.craftapi` 包名, 内置到四个经典平台 JAR. Fabric 不打入此客户端, 使用 Velocity 已验证身份.

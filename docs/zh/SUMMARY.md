@@ -42,10 +42,12 @@
 
 ## 配置参考
 
+* [选择平台配置](configuration/README.md)
 * [Bukkit 和 Folia 配置](configuration/bukkit.md)
 * [Velocity 配置](configuration/velocity.md)
 * [BungeeCord 配置](configuration/bungeecord.md)
 * [Fabric 配置](configuration/fabric.md)
+* [数据库配置](configuration/database.md)
 * [Java 验证与登录策略](configuration/java.md)
 * [Bedrock 策略](configuration/bedrock.md)
 * [反机器人与 Mojang 网络请求](configuration/network.md)
@@ -61,5 +63,7 @@
 
 * [构建, 测试与贡献](development/build.md)
 * [架构与模块边界](development/architecture.md)
+* [CraftAPI 内置基线](CRAFTAPI-BASELINE.md)
 * [登录流程与身份信任](LOGIN-FLOW.md)
+* [ProtocolLib 异步监听器设计](PROTOCOLLIB-ASYNC-DESIGN.md)
 * [事件与扩展边界](development/extensions.md)
