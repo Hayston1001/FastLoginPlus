@@ -7,10 +7,36 @@ package com.github.hayston1001.fastloginplus.shared.update;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VersionComparatorTest {
+
+    @Test
+    void ordersCandidatesNumericallyBeforeFinalIncludingBuildHashes() {
+        assertTrue(VersionComparator.isNewer("v1.6.0-rc10", "1.6.0-rc2-abcdef1"));
+        assertFalse(VersionComparator.isNewer("v1.6.0-rc2", "1.6.0-rc10"));
+        assertTrue(VersionComparator.isNewer("v1.6.0", "1.6.0-rc10"));
+        assertFalse(VersionComparator.isNewer("v1.6.0-rc10", "1.6.0-abcdef1"));
+        assertFalse(VersionComparator.isCandidate("1.6.0-rc.1"));
+    }
+
+    @Test
+    void followsOnlyMatchingCandidatesAndPrefersFinalRegardlessOfOrder() {
+        String local = "1.6.0-rc1-abcdef1";
+        assertNull(VersionComparator.selectUpdate("1.5.1", null, "v1.6.0-rc2", true));
+        assertNull(VersionComparator.selectUpdate(local, null, "v1.7.0-rc1", true));
+        assertNull(VersionComparator.selectUpdate(local, null, "v1.6.0-beta", true));
+        assertNull(VersionComparator.selectUpdate(local, null, "v1.6.0-rc2", false));
+        assertNull(VersionComparator.selectUpdate(local, null, "v1.6.0-rc1", true));
+        String best = VersionComparator.selectUpdate(local, null, "v1.6.0-rc2", true);
+        assertEquals("v1.6.0-rc2", best);
+        best = VersionComparator.selectUpdate(local, best, "v1.6.0", false);
+        assertEquals("v1.6.0", best);
+        assertEquals(best, VersionComparator.selectUpdate(local, best, "v1.6.0-rc10", true));
+    }
 
     @Test
     void comparesNumericComponentsAndOptionalPrefix() {

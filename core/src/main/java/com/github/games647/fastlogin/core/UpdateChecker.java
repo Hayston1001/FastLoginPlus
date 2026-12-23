@@ -13,6 +13,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 import com.github.hayston1001.fastloginplus.shared.update.VersionComparator;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -24,7 +25,7 @@ import org.slf4j.Logger;
 public class UpdateChecker {
 
     private static final String API_URL =
-            "https://api.github.com/repos/Hayston1001/FastLoginPlus/releases/latest";
+            "https://api.github.com/repos/Hayston1001/FastLoginPlus/releases";
 
     private final Logger logger;
     private final String currentVersion;
@@ -71,7 +72,8 @@ public class UpdateChecker {
     }
 
     private String fetchLatestTag() throws Exception {
-        URL url = new URL(API_URL);
+        boolean candidate = VersionComparator.isCandidate(currentVersion);
+        URL url = new URL(API_URL + (candidate ? "?per_page=100" : "/latest"));
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(5000);
@@ -86,8 +88,19 @@ public class UpdateChecker {
 
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                return json.get("tag_name").getAsString();
+                JsonElement json = JsonParser.parseReader(reader);
+                if (!candidate) {
+                    return json.getAsJsonObject().get("tag_name").getAsString();
+                }
+                String best = null;
+                for (JsonElement element : json.getAsJsonArray()) {
+                    JsonObject release = element.getAsJsonObject();
+                    if (!release.get("draft").getAsBoolean()) {
+                        best = VersionComparator.selectUpdate(currentVersion, best,
+                                release.get("tag_name").getAsString(), release.get("prerelease").getAsBoolean());
+                    }
+                }
+                return best;
             }
         } finally {
             conn.disconnect();

@@ -786,6 +786,7 @@ async function loadStatus() {
         const tag = status.updateVersion || '';
         if (releaseTag.textContent !== tag) {
             releaseTag.textContent = tag;
+            releaseNotice.href = `https://github.com/Hayston1001/FastLoginPlus/releases/tag/${encodeURIComponent(tag)}`;
         }
         releaseNotice.hidden = !tag;
         if (statusDb) {

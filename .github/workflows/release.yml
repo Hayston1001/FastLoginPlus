@@ -34,7 +34,7 @@ jobs:
           ROOT = Path.cwd()
 
           def release_notes(changelog, tag, repository):
-              if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
+              if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc[1-9][0-9]*)?", tag):
                   raise ValueError(f"Invalid release tag: {tag}")
               sections = list(re.finditer(r"^## ([^\n]+)$", changelog, re.MULTILINE))
               matches = [i for i, section in enumerate(sections) if section[1].split()[0] == tag]
@@ -50,6 +50,9 @@ jobs:
               body = re.sub(r"\]\((docs/[^)]+)\)", lambda match: f"]({base}/{match[1]})", body)
               links = (f"Changelog: [English]({base}/CHANGELOG.md) | "
                        f"[简体中文]({base}/CHANGELOG_zh.md)")
+              if "-rc" in tag:
+                  warning = "> **Release candidate:** Back up your server data before testing."
+                  return f"{warning}\n\n{links}\n\n{body}\n"
               badge = ("[![modrinth](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/"
                        "assets/cozy/available/modrinth_vector.svg)]"
                        "(https://modrinth.com/plugin/fastloginplus/versions)")
@@ -102,7 +105,7 @@ jobs:
     # Require reviewers and restrict deployments to release tags in GitHub settings.
     # Store MODRINTH_RELEASE_TOKEN only here, separate from description sync.
     environment: modrinth
-    if: github.repository == 'Hayston1001/FastLoginPlus' && vars.MODRINTH_PUBLISH_ENABLED == 'true'
+    if: github.repository == 'Hayston1001/FastLoginPlus' && !contains(github.ref_name, '-') && vars.MODRINTH_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

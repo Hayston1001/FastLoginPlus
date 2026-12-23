@@ -5,10 +5,17 @@
  */
 package com.github.hayston1001.fastloginplus.shared.update;
 
+import java.math.BigInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
  * Compares release tags without depending on a platform or JSON library.
  */
 public final class VersionComparator {
+
+    private static final Pattern VERSION = Pattern.compile("v?(\\d+\\.\\d+\\.\\d+)(?:-rc([1-9]\\d*))?");
+    private static final Pattern BUILD_HASH = Pattern.compile("-[0-9a-f]{7,40}$");
 
     private VersionComparator() {
         // utility class
@@ -37,7 +44,45 @@ public final class VersionComparator {
                 return false;
             }
         }
-        return false;
+        BigInteger localRc = rcNumber(local);
+        if (localRc == null) {
+            return false;
+        }
+        BigInteger remoteRc = rcNumber(remote);
+        return remoteRc == null ? VERSION.matcher(remote).matches() : remoteRc.compareTo(localRc) > 0;
+    }
+
+    private static BigInteger rcNumber(String version) {
+        Matcher match = VERSION.matcher(BUILD_HASH.matcher(version).replaceFirst(""));
+        return match.matches() && match.group(2) != null ? new BigInteger(match.group(2)) : null;
+    }
+
+    public static boolean isCandidate(String version) {
+        return rcNumber(version) != null;
+    }
+
+    /**
+     * Follow RCs only until their target ships. Ignore unrelated preview builds.
+     *
+     * @param local installed version including optional build hash
+     * @param best newest eligible tag seen so far, or null
+     * @param tag published GitHub tag
+     * @param prerelease GitHub prerelease flag
+     * @return newest eligible update tag, or null if none
+     */
+    public static String selectUpdate(String local, String best, String tag, boolean prerelease) {
+        Matcher match = VERSION.matcher(tag);
+        if (!match.matches() || prerelease != (match.group(2) != null)) {
+            return best;
+        }
+        if (prerelease && (!isCandidate(local) || !localMatchesTarget(local, match.group(1)))) {
+            return best;
+        }
+        return isNewer(tag, best == null ? local : best) ? tag : best;
+    }
+
+    private static boolean localMatchesTarget(String local, String target) {
+        return local.startsWith(target + "-rc") || local.startsWith("v" + target + "-rc");
     }
 
     private static int[] parseVersion(String version) {
