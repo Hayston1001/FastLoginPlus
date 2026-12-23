@@ -3,10 +3,10 @@
 FastLoginPlus (FLP) can reuse your FastLogin player lists. Some options and defaults have changed, so check your existing settings against the new `config.yml`.
 
 {% hint style="warning" %}
-Stop the server, including any proxies and backends. [Back up](../operations/upgrading.md) the FastLogin folder and database, your authentication plugin's configuration and account database, and your worlds and player data.
+Stop the server, including any proxies and backends. [Back up](operations/upgrading.md) the FastLogin folder and database, your authentication plugin's configuration and account database, and your worlds and player data.
 {% endhint %}
 
-Keep the old plugin folder and replace the FastLogin JAR with the [FLP build for your platform](requirements.md). On a proxy network, replace the JAR on the proxy and each authentication backend. Keep the server closed to players, start it once to create the FLP folder, then stop it.
+Keep the old plugin folder and replace the FastLogin JAR with the [FLP build for your platform](overview/requirements.md). On a proxy network, replace the JAR on the proxy and each authentication backend. Keep the server closed to players, start it once to create the FLP folder, then stop it.
 
 ## 1. Database: reuse your player lists
 
@@ -25,9 +25,9 @@ If you customized many settings, you can also copy each server's old `config.yml
 
 Before reopening the server, check the following:
 
-- **Login and registration**: Review [`autoLogin`, `autoRegister` and `auto-register-unknown`](../configuration/java.md) to confirm who can log in without a password or register automatically.
-- **Player data**: Keep your previous `premiumUuid` value. FLP enables it by default. A UUID change can make players appear to have lost their [inventory and permissions](../accounts/uuid.md).
-- **Access and rate limits**: If you used `switchMode` to block new offline players, set `offline-whitelist: true` manually. FLP no longer supports `anti-bot.action: ignore` and rejects connections that exceed [connection limits](../configuration/network.md).
-- **Proxy networks only**: On [Velocity](../installation/velocity.md), copy the original `proxyId.txt` into the FLP folder too. On [BungeeCord](../installation/bungeecord.md), keep the original `stats` value. Check that each backend's `allowed-proxies.txt` contains the proxy's UUID.
+- **Login and registration**: Review [`autoLogin`, `autoRegister` and `auto-register-unknown`](configuration/java.md) to confirm who can log in without a password or register automatically.
+- **Player data**: Keep your previous `premiumUuid` value. FLP enables it by default. A UUID change can make players appear to have lost their [inventory and permissions](accounts/uuid.md).
+- **Access and rate limits**: If you used `switchMode` to block new offline players, set `offline-whitelist: true` manually. FLP no longer supports `anti-bot.action: ignore` and rejects connections that exceed [connection limits](configuration/network.md).
+- **Proxy networks only**: On [Velocity](installation/velocity.md), copy the original `proxyId.txt` into the FLP folder too. On [BungeeCord](installation/bungeecord.md), keep the original `stats` value. Check that each backend's `allowed-proxies.txt` contains the proxy's UUID.
 
 Restart and test with an existing premium account and an existing password account. Check that login methods, inventories and permissions match what you had before reopening the server.

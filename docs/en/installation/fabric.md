@@ -1,10 +1,13 @@
-# Velocity and Fabric/EasyAuth
+# Velocity with Fabric+EasyAuth
 
 Install FLP on Velocity and the Fabric server. Java clients do not need the mod. The backend requires EasyAuth and Velocity modern forwarding through FabricProxy-Lite. Standalone Fabric and BungeeCord forwarding are unsupported.
 
-## Prerequisites
+## Before installing
 
-Use Java 25 and a compatible Fabric API. Choose **one FLP JAR** by the backend's Minecraft version. When upgrading, remove the old FLP JAR and check the dependencies in the same row.
+- Use Java 25 and a compatible Fabric API on the Fabric backend. See [Java and dependency requirements](../overview/requirements.md).
+- Choose the FLP and [EasyAuth](../integrations/auth-plugins.md) versions listed for your backend below. Install only one FLP JAR per backend.
+- Use a firewall to restrict backend ports to trusted Velocity proxies.
+- Back up the world, player data, auth database and any existing FLP data. Decide whether players should keep their existing UUIDs before first login.
 
 | Minecraft | FLP file suffix | Minimum Fabric Loader | FabricProxy-Lite | EasyAuth |
 | --- | --- | --- | --- | --- |
@@ -12,10 +15,9 @@ Use Java 25 and a compatible Fabric API. Choose **one FLP JAR** by the backend's
 | 26.3 (FLP beta) | `-fabric-26.3.jar` | 0.20.1 | >=2.12.0 | 3.5.3 |
 | 26.4 (FLP beta) | `-fabric-26.4.jar` | 0.20.1 | >=2.13.0 | 3.5.3 |
 
-- Local SQLite for the supported proxy/EasyAuth storage combination. Other EasyAuth stores emit a warning and are unverified, especially their distinction between a missing account and a failed read.
-- Backups of EasyAuth, FLP records and world/player data. Read [UUID implications](../accounts/uuid.md) before enabling bindings.
-
 ## Installation
+
+Paths are relative to the proxy or backend root directory. On a new network, start Velocity and Fabric once to generate their configuration files, then stop them. Keep the network closed to players during setup.
 
 {% stepper %}
 {% step %}
@@ -23,31 +25,47 @@ Use Java 25 and a compatible Fabric API. Choose **one FLP JAR** by the backend's
 
 Stop the proxy and backend, then install:
 
-| Location | Files |
+| Plugin | Location |
 | --- | --- |
-| Velocity `plugins/` | FLP **Velocity** edition |
-| Fabric `mods/` | Matching FLP Fabric JAR, Fabric API, FabricProxy-Lite and EasyAuth |
+| FLP **Velocity** edition | Velocity proxy's `plugins/` |
+| FLP **Fabric** edition | Fabric backend's `mods/` |
+| Fabric API, FabricProxy-Lite and EasyAuth | Fabric backend's `mods/` |
 
-Do not install FLP's Bukkit/Folia edition on Fabric or install the conflicting FabricProxy mod alongside FabricProxy-Lite.
-
+{% hint style="warning" %}
+Do not install FabricProxy and FabricProxy-Lite together.
+{% endhint %}
 {% endstep %}
 {% step %}
-### Configure forwarding
+### Configure Velocity
 
-In the proxy's `velocity.toml`, set:
+Open `velocity.toml` in the proxy root directory and set these top-level options:
 
 ```toml
 online-mode = false
 player-info-forwarding-mode = "modern"
 ```
 
-Set `online-mode=false` in the Fabric backend's `server.properties`. Start the proxy and backend once to generate configuration files, then stop both. In the backend's `config/FabricProxy-Lite.toml`, set `secret` to the contents of the proxy's `forwarding.secret` file. Keep this secret private.
+Under `[servers]`, check the Fabric backend's address and port. Make sure the names in the `try` list match the server names defined in that section.
 
+Start Velocity once so FLP can generate its configuration files, then stop the proxy. Open the file specified by `forwarding-secret-file` (default: `forwarding.secret`). You'll need its contents in the next step.
+{% endstep %}
+{% step %}
+### Configure the Fabric backend
+
+In the backend's `server.properties`, set:
+
+```properties
+online-mode=false
+```
+
+Start the backend once to let the mods generate their configuration files, then stop it. Open `config/FabricProxy-Lite.toml` and set `secret` to the contents of the proxy's forwarding secret file. Keep the double quotes.
 {% endstep %}
 {% step %}
 ### Configure EasyAuth
 
-In the backend's `config/EasyAuth/main.conf`, set:
+On a new server, use `database-type=sqlite` in the backend's `config/EasyAuth/storage.conf`. Other EasyAuth storage types are unverified. If you have existing accounts, back up and migrate the data before switching storage types.
+
+In `config/EasyAuth/main.conf`, set:
 
 | Option | Required value |
 | --- | --- |
@@ -63,38 +81,34 @@ In `config/EasyAuth/extended.conf`, set:
 | --- | --- |
 | `skip-all-auth-checks` | `false` |
 | `allow-all-packets` | `false` |
-
-Edit EasyAuth's generated files; do not add these options to FLP's YAML file.
-
 {% endstep %}
 {% step %}
-### Configure FLP
+### Add the Velocity proxy ID to the backend's allowlist
 
-1. Copy the UUID from the Velocity proxy's `plugins/fastloginplus/proxyId.txt`.
-2. Set `allowed-proxy-ids` in the backend's `config/fastloginplus-fabric.yml` to that UUID. You can also set `language: en` or `language: zh`.
-3. Configure Java/Bedrock login policies in the proxy's `plugins/fastloginplus/config.yml`. Do not add proxy policies to the Fabric configuration.
+1. Copy the UUID from the proxy's `plugins/fastloginplus/proxyId.txt`.
+2. Set `allowed-proxy-ids` in the backend's `config/fastloginplus-fabric.yml` to that UUID. Separate multiple UUIDs with commas.
 
 {% hint style="warning" %}
-The proxy ID and forwarding secret are different values and cannot be exchanged. Restart after changing configuration.
+Keep the proxy ID and forwarding secret private. They are not interchangeable.
 {% endhint %}
-
 {% endstep %}
 {% step %}
-### Start and check
+### Configure FLP on the proxy and start the network
 
-Use a firewall to prevent public access to the backend. Start the proxy and backend, check the startup logs, and try premium and password login with test accounts.
-
+1. Open `plugins/fastloginplus/config.yml` on the proxy and keep `verify-backend-messages: true`.
+2. Review `premiumUuid`. The default is `true`; an existing offline server may need `false` to preserve its connection UUIDs. Read [UUIDs and player data](../accounts/uuid.md) before changing it.
+3. Adjust `autoRegister`, `autoLogin`, `offline-whitelist` and `language` as needed. See [Velocity configuration](../configuration/velocity.md) for all options.
+4. Start the Fabric backend. Once EasyAuth and FLP have loaded, start Velocity.
 {% endstep %}
 {% endstepper %}
 
-## Expected behavior
+{% hint style="info" %}
+Restart the backend after changing the [Fabric backend configuration](../configuration/fabric.md). `/flp reload` is unsupported.
+{% endhint %}
 
-A verified premium player can log in without a password when proxy policy and the EasyAuth account allow it. An unbound password account still requires its password. Its owner can log in, use `/flp premium`, follow the confirmation prompts and reconnect manually. The original password is retained after conversion.
+## Verify
 
-`premiumUuid: false` can keep an offline connection UUID while the verified Mojang UUID still identifies the EasyAuth premium owner. This does not migrate player data. A successful name-follow operation must match the verified account identity and cannot overwrite another name's account.
+1. Check the proxy and backend startup logs. If the backend reports `EasyAuth is unavailable`, use the log details to check the EasyAuth settings and database. Restart the backend after correcting the problem.
+2. Connect through Velocity and test both premium login and password login with an existing account. Password accounts still require a password until the owner [binds a premium identity](../accounts/binding.md). Confirm that players cannot connect directly to the backend port from the public internet.
 
-Bedrock support is deliberately narrower: an unlinked signed Floodgate connection may auto-login to an **existing completed** EasyAuth account with the same identity and a stored credential. New Bedrock account creation, linked login and premium conversion are not supported by this path. See [Bedrock integration](../integrations/bedrock.md).
-
-Changing backend FLP settings requires a restart. `/flp reload` and hot reload are unsupported. Console commands that must be forwarded to the proxy require an online player on the backend; they fail if the server is empty.
-
-Platform setup references: [Velocity forwarding](https://docs.papermc.io/velocity/player-information-forwarding/), [FabricProxy-Lite](https://github.com/OKTW-Network/FabricProxy-Lite) and [EasyAuth 3.4.4 configuration source](https://github.com/NikitaCartes/EasyAuth/tree/3.4.4/src/main/java/xyz/nikitacartes/easyauth/config). Do not substitute EasyAuth 4.x instructions for this version's policy/API checks.
+See [Velocity forwarding](https://docs.papermc.io/velocity/player-information-forwarding/), [FabricProxy-Lite](https://github.com/OKTW-Network/FabricProxy-Lite), [Bedrock integration](../integrations/bedrock.md) and [FLP troubleshooting](../operations/troubleshooting.md).

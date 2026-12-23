@@ -1,47 +1,61 @@
 # Standalone Folia
 
-Folia uses region-based threading. A plugin being compatible with Paper does not make it Folia-compatible.
+Use this guide only when players connect directly to this server. Behind a proxy, use the [Velocity](velocity.md) or [BungeeCord](bungeecord.md) guide instead.
 
-## Install
+## Before installing
+
+- Check [Java and dependency requirements](../overview/requirements.md).
+- Choose one [supported authentication plugin](../integrations/auth-plugins.md). Check that both the plugin and ProtocolLib support your Folia version.
+- Back up the world, player data, auth database and any existing FLP data. Decide whether players should keep their existing UUIDs before first login.
+
+## Installation
+
+On a new server, start it once to generate the server configuration files, then stop it. Keep the server closed to players during setup.
 
 {% stepper %}
 {% step %}
-### Back up and check requirements
-
-Back up the server and authentication data. Check the [runtime requirements](../overview/requirements.md).
-{% endstep %}
-
-{% step %}
 ### Install the plugins
 
-Stop the server. Install the **Folia** FLP artifact in `plugins/`, not the Bukkit artifact. Install Folia-compatible builds of your auth plugin and packet library as well.
-{% endstep %}
+With the server stopped, install these plugins:
 
+| Plugin | Location |
+| --- | --- |
+| FLP **Folia** edition | Folia `plugins/` |
+| ProtocolLib | Folia `plugins/` |
+| Authentication plugin | Follow the plugin's installation instructions |
+{% endstep %}
 {% step %}
 ### Configure the server
 
-Set `online-mode=false` in `server.properties`. For a direct server, disable BungeeCord and Velocity forwarding.
+In `server.properties`, set:
+
+```properties
+online-mode=false
+```
+
+Disable BungeeCord forwarding in `spigot.yml`:
+
+```yaml
+settings:
+  bungeecord: false
+```
+
+In `config/paper-global.yml`, set `proxies.velocity.enabled` to `false` to disable Velocity forwarding.
 {% endstep %}
-
 {% step %}
-### Configure FLP
+### Configure FLP and start the server
 
-Start once, confirm that all dependencies enabled successfully, then stop. Edit `plugins/fastloginplus/config.yml` using the [standalone setup choices](standalone.md), including the UUID decision.
-{% endstep %}
-
-{% step %}
-### Restart and check
-
-Restart the server, check that the plugins load, and try premium and password login with test accounts.
+1. Start the server once to let the plugins generate their configuration files, then stop it. Open `plugins/FastLoginPlus/config.yml`.
+2. Review `premiumUuid`. The default is `true`; an existing offline server may need `false` to preserve its connection UUIDs. Read [UUIDs and player data](../accounts/uuid.md) before changing it.
+3. Adjust `autoRegister`, `autoLogin`, `offline-whitelist` and `language` as needed. See [Bukkit and Folia configuration](../configuration/bukkit.md) for all options.
+4. Follow the authentication plugin's setup instructions, then start the server.
 {% endstep %}
 {% endstepper %}
 
+{% hint style="warning" %}
 Folia permissions use `fastloginplus.folia.command.*`, not `fastloginplus.bukkit.command.*`.
+{% endhint %}
 
-## Behind a proxy
+## Verify
 
-Use the [Velocity](velocity.md) or [BungeeCord](bungeecord.md) guide, installing the Folia edition on the backend. FLP does not need backend ProtocolLib in this setup, but other plugins must still support Folia.
-
-Restart fully after installation or configuration changes; do not use plugin hot-loaders or generic reload commands.
-
-See [Folia's official documentation](https://docs.papermc.io/folia/) for its plugin compatibility and scheduling model.
+Check the startup log for plugin loading errors. Test both premium login and password login with an existing account. See [troubleshooting](../operations/troubleshooting.md).

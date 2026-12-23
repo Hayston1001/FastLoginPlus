@@ -3,10 +3,10 @@
 FastLoginPlus (FLP) 可以沿用 FastLogin 的玩家名单. 部分配置项和默认值有变化, 迁移时请对照新版 `config.yml` 检查原来的设置.
 
 {% hint style="warning" %}
-先停服, 包括代理和后端. [备份](../operations/upgrading.md) FastLogin 的插件目录和数据库, 认证插件的配置和账号库, 以及世界和玩家数据.
+先停服, 包括代理和后端. [备份](operations/upgrading.md) FastLogin 的插件目录和数据库, 认证插件的配置和账号库, 以及世界和玩家数据.
 {% endhint %}
 
-保留旧插件目录, 将 FastLogin 的 JAR 换成[对应平台的 FLP](requirements.md). 代理服需要同时更换代理和各认证后端的 JAR. 暂不开放玩家连接, 启动一次生成 FLP 目录后停服.
+保留旧插件目录, 将 FastLogin 的 JAR 换成[对应平台的 FLP](overview/requirements.md). 代理服需要同时更换代理和各认证后端的 JAR. 暂不开放玩家连接, 启动一次生成 FLP 目录后停服.
 
 ## 1. 数据库: 沿用玩家名单
 
@@ -25,9 +25,9 @@ AuthMe 等认证插件单独保存账号和密码. 保留原认证插件和账�
 
 开放服务器前, 重点检查:
 
-- **登录与注册**: 核对 [`autoLogin`, `autoRegister` 和 `auto-register-unknown`](../configuration/java.md), 确认哪些玩家可以免密登录或自动注册.
-- **玩家数据**: 保持 `premiumUuid` 的原值. FLP 默认开启此项, 改变 UUID 可能导致玩家看不到原来的[背包和权限](../accounts/uuid.md).
-- **准入与限流**: 如果原来用 `switchMode` 限制新离线玩家加入, 请手动设置 `offline-whitelist: true`. 旧的 `anti-bot.action: ignore` 已移除, 触发[连接限额](../configuration/network.md)时 FLP 会拒绝连接.
-- **仅代理服**: [Velocity](../installation/velocity.md) 可将原来的 `proxyId.txt` 一并复制到 FLP 目录. [BungeeCord](../installation/bungeecord.md) 保留原来的 `stats` 值. 确认各后端的 `allowed-proxies.txt` 包含该代理的 UUID.
+- **登录与注册**: 核对 [`autoLogin`, `autoRegister` 和 `auto-register-unknown`](configuration/java.md), 确认哪些玩家可以免密登录或自动注册.
+- **玩家数据**: 保持 `premiumUuid` 的原值. FLP 默认开启此项, 改变 UUID 可能导致玩家看不到原来的[背包和权限](accounts/uuid.md).
+- **准入与限流**: 如果原来用 `switchMode` 限制新离线玩家加入, 请手动设置 `offline-whitelist: true`. 旧的 `anti-bot.action: ignore` 已移除, 触发[连接限额](configuration/network.md)时 FLP 会拒绝连接.
+- **仅代理服**: [Velocity](installation/velocity.md) 可将原来的 `proxyId.txt` 一并复制到 FLP 目录. [BungeeCord](installation/bungeecord.md) 保留原来的 `stats` 值. 确认各后端的 `allowed-proxies.txt` 包含该代理的 UUID.
 
 重启后, 分别用已有的正版账号和密码账号登录. 确认登录方式, 背包和权限与迁移前一致, 再开放服务器.

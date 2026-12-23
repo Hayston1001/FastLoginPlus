@@ -2,10 +2,16 @@
 
 FastLoginPlus (FLP) identifies **premium** players on **offline-mode** servers using authentication plugins and enables Mojang verification for **passwordless** login. It also offers anti-bot protection, premium skins and UUIDs, and an offline whitelist, with support for SkinsRestorer and Geyser/Floodgate.
 
-## An example
+## Quick start
 
-Imagine your server uses an authentication plugin that asks players for a password. A premium player first logs in to their existing account with its password, then agrees to bind their premium identity. On later joins, FLP verifies that identity and, when server policy and account state allow it, the authentication plugin can log the player in without a password. Other players can continue to use password login.
+Choose the installation guide for your server:
 
-Use the sidebar to explore supported platforms and authentication plugins, choose an installation guide for your server, and learn about account binding and configuration.
+- [Standalone Spigot/Paper](installation/standalone.md)
+- [Standalone Folia](installation/folia.md)
+- [Velocity with Spigot/Paper/Folia](installation/velocity.md)
+- [BungeeCord with Spigot/Paper/Folia](installation/bungeecord.md)
+- [Velocity with Fabric+EasyAuth](installation/fabric.md)
 
-[Downloads and releases](https://github.com/Hayston1001/FastLoginPlus/releases) | [Changelog](https://github.com/Hayston1001/FastLoginPlus/blob/main/CHANGELOG.md) | [Issues](https://github.com/Hayston1001/FastLoginPlus/issues) | [Source](https://github.com/Hayston1001/FastLoginPlus)
+If you're upgrading from FastLogin, follow the [migration guide](migration.md).
+
+[Changelog](https://github.com/Hayston1001/FastLoginPlus/blob/main/CHANGELOG.md) | [Issues](https://github.com/Hayston1001/FastLoginPlus/issues)

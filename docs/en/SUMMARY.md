@@ -1,7 +1,7 @@
 # Summary
 
 * [Welcome](README.md)
-* [Migrate from FastLogin](overview/migration.md)
+* [Migrate from FastLogin](migration.md)
 
 ## Understand FLP
 
@@ -23,7 +23,7 @@
 * [Standalone Folia](installation/folia.md)
 * [Velocity with Spigot/Paper/Folia](installation/velocity.md)
 * [BungeeCord with Spigot/Paper/Folia](installation/bungeecord.md)
-* [Velocity and Fabric/EasyAuth](installation/fabric.md)
+* [Velocity with Fabric+EasyAuth](installation/fabric.md)
 
 ## Login and account management
 

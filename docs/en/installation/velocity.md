@@ -2,39 +2,48 @@
 
 This guide covers Velocity with Spigot, Paper or Folia servers. For a Fabric backend, use the [Fabric guide](fabric.md).
 
-## Before you begin
+## Before installing
 
-- Check the [requirements](../overview/requirements.md) and choose a compatible [authentication plugin](../integrations/auth-plugins.md).
-- Back up proxy and backend data, including the FLP and authentication databases. Stop all affected servers before installation.
-- Modern forwarding is recommended for Paper and Folia. Spigot does not support it; use the legacy instructions below.
+- Check [Java and dependency requirements](../overview/requirements.md).
+- Choose one [supported authentication plugin](../integrations/auth-plugins.md).
+- Each Velocity proxy uses one forwarding mode for all backends. Prefer `modern` for Paper/Folia. If any backend runs plain Spigot, use `legacy`.
+- Use a firewall to restrict backend ports to trusted Velocity proxies.
+- Back up the world, player data, auth database and any existing FLP data. Decide whether players should keep their existing UUIDs before first login.
 
-## Paper and Folia: modern forwarding
+## Installation
+
+Paths are relative to the proxy or backend root directory. On a new network, start Velocity and each backend once to generate their configuration files, then stop them. Keep the network closed to players during setup.
 
 {% stepper %}
 {% step %}
 ### Install the plugins
 
-| Location | Plugins to put in `plugins/` |
+Stop the proxy and backends and put these plugins in their respective `plugins/` folders:
+
+| Plugin | Location |
 | --- | --- |
-| Velocity proxy | FLP **Velocity** edition |
-| Each Paper backend | FLP **Bukkit** edition and an authentication plugin |
-| Each Folia backend | FLP **Folia** edition and a Folia-compatible authentication plugin |
+| FLP **Velocity** edition | Velocity proxy |
+| FLP **Bukkit** edition | Spigot/Paper authentication backends |
+| FLP **Folia** edition | Folia authentication backends |
+| Authentication plugin | Follow the plugin's installation instructions |
 
-FLP does not need ProtocolLib in this setup. Do not use `-plain.jar`.
-
+FLP does not need ProtocolLib in this setup.
 {% endstep %}
 {% step %}
 ### Configure Velocity
 
-Edit the proxy's `velocity.toml`:
+Open `velocity.toml` in the proxy root directory and edit the top-level options. This example uses `modern`:
 
 ```toml
 online-mode = false
 player-info-forwarding-mode = "modern"
 ```
 
-FLP verifies premium players when needed; the entire proxy does not need to be in online mode.
+For `legacy` forwarding, change `player-info-forwarding-mode` to `"legacy"` and keep `online-mode = false`.
 
+Under `[servers]`, check each backend's address and port. Make sure the names in the `try` list match the server names defined in that section.
+
+Start Velocity once so FLP can generate its configuration files, then stop the proxy. For `modern` forwarding, open the file specified by `forwarding-secret-file` (default: `forwarding.secret`). You'll need its contents in the next step.
 {% endstep %}
 {% step %}
 ### Configure each backend
@@ -45,64 +54,60 @@ In `server.properties`, set:
 online-mode=false
 ```
 
-In `spigot.yml`, set:
+In `spigot.yml`, set `settings.bungeecord` to `false` for `modern` forwarding or `true` for `legacy` forwarding.
+{% endstep %}
+{% step %}
+### Paper/Folia only: Configure forwarding
 
-```yaml
-settings:
-  bungeecord: false
-```
+Skip this step on Spigot. Follow the instructions for the proxy's forwarding mode.
 
-Find `proxies.velocity` in `config/paper-global.yml` and set the following values. Replace `secret` with the contents of the proxy's `forwarding.secret` file:
+**For `modern` forwarding**, find `proxies.velocity` in `config/paper-global.yml`. Set `secret` to the contents of the proxy's forwarding secret file:
 
 ```yaml
 proxies:
   velocity:
     enabled: true
     online-mode: false
-    secret: "contents of forwarding.secret"
+    secret: "paste the forwarding secret here"
 ```
 
-Edit existing fields rather than adding a second `proxies` section. Older Paper versions may use `paper.yml`; consult the documentation for your version.
+On older Paper versions that use `paper.yml` (such as 1.18.2), edit the same three options under `settings.velocity-support`.
 
+**For `legacy` forwarding**, set both options in the row for your server's file to `false`:
+
+| File | Disable Velocity forwarding | Set the proxy's online mode |
+| --- | --- | --- |
+| `config/paper-global.yml` | `proxies.velocity.enabled` | `proxies.bungee-cord.online-mode` |
+| Older `paper.yml` | `settings.velocity-support.enabled` | `settings.bungee-online-mode` |
 {% endstep %}
 {% step %}
-### Allow the backend to trust the proxy
+### Add the Velocity proxy ID to each authentication backend's allowlist
 
-1. Start the proxy and backends once to generate FLP files, then stop them.
+1. Start each backend once so FLP can generate its configuration files, then stop it. On first startup, the backend may report that `allowed-proxies.txt` contains no valid proxy IDs.
 2. Copy the UUID from the proxy's `plugins/fastloginplus/proxyId.txt`.
-3. Add that UUID to each backend's `plugins/fastloginplus/allowed-proxies.txt`, one UUID per line.
+3. Add the UUID to `plugins/FastLoginPlus/allowed-proxies.txt` on each authentication backend, one UUID per line. Restart the backend after changing the allowlist.
 
 {% hint style="warning" %}
-The proxy ID and forwarding secret are different values and cannot be exchanged. Keep both private.
+Keep the proxy ID and forwarding secret private. They are not interchangeable.
 {% endhint %}
-
 {% endstep %}
 {% step %}
-### Configure policies and start
+### Configure FLP on the proxy and start the network
 
-1. Set Java/Bedrock login policies and the FLP database in the proxy's `plugins/fastloginplus/config.yml`.
-2. Configure the authentication plugin and backend language on each backend. Backend copies of proxy-owned settings do not override the proxy's policy.
-3. Firewall the backend ports so only trusted proxies can connect.
-4. Start the proxy and backends, check that plugins load, and try premium and password login with test accounts.
-
+1. Open `plugins/fastloginplus/config.yml` on the proxy and keep `verify-backend-messages: true`.
+2. Review `premiumUuid`. The default is `true`; an existing offline server may need `false` to preserve its connection UUIDs. Read [UUIDs and player data](../accounts/uuid.md) before changing it.
+3. Adjust `autoRegister`, `autoLogin`, `offline-whitelist` and `language` as needed. See [Velocity configuration](../configuration/velocity.md) for all options.
+4. Start the backends. Once the authentication plugin and FLP have loaded, start Velocity.
 {% endstep %}
 {% endstepper %}
 
 {% hint style="info" %}
-An existing password account may still require its password until its owner agrees to bind it. That does not necessarily indicate an installation problem. Run account commands on the backend, not the Velocity console.
+Run [account commands](../accounts/commands.md) in game on a backend or from its console. The Velocity console does not support them.
 {% endhint %}
 
-## Spigot: legacy forwarding
+## Verify
 
-Spigot does not support modern forwarding. Install the plugins and configure the proxy allowlist as above, but use these forwarding settings:
+1. Check the proxy and backend startup logs for plugin loading errors. On each authentication backend, look for `proxy IDs from allowed-proxies.txt`. Check that the number of loaded IDs matches the expected count and is greater than zero.
+2. Connect through Velocity and test both premium login and password login with an existing account. Confirm that players cannot connect directly to the backend ports from the public internet.
 
-1. In the proxy's `velocity.toml`, set `online-mode = false` and `player-info-forwarding-mode = "legacy"`.
-2. On each backend, set `online-mode=false` in `server.properties` and `settings.bungeecord: true` in `spigot.yml`.
-3. If using legacy mode with Paper, disable Paper's Velocity modern forwarding. Do not enable both forwarding modes.
-4. Restrict backend ports to trusted proxies, then restart and check login.
-
-{% hint style="warning" %}
-Legacy forwarding does not authenticate its source, so backend isolation is essential. Prefer modern forwarding with Paper/Folia where possible.
-{% endhint %}
-
-See the [Velocity forwarding](https://docs.papermc.io/velocity/player-information-forwarding/) and [security](https://docs.papermc.io/velocity/security/) guides.
+See [Velocity forwarding](https://docs.papermc.io/velocity/player-information-forwarding/), [network security](https://docs.papermc.io/velocity/security/) and [FLP troubleshooting](../operations/troubleshooting.md).

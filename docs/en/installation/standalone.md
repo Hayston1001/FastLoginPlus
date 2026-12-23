@@ -6,46 +6,53 @@ Use this guide only when players connect directly to this server. Behind a proxy
 
 - Check [Java and dependency requirements](../overview/requirements.md).
 - Choose one [supported authentication plugin](../integrations/auth-plugins.md).
-- Get a compatible ProtocolLib build. If you already use ProtocolSupport on Spigot/Paper 1.18.2, see [ProtocolSupport compatibility](../integrations/protocol-libraries.md).
+- Get a compatible build of ProtocolLib. If you already use [ProtocolSupport](../integrations/protocol-libraries.md) on Spigot/Paper 1.18.2, FLP does not require a separate ProtocolLib installation.
 - Back up the world, player data, auth database and any existing FLP data. Decide whether players should keep their existing UUIDs before first login.
 
-## Install
+## Installation
+
+On a new server, start it once to generate the server configuration files, then stop it. Keep the server closed to players during setup.
 
 {% stepper %}
 {% step %}
 ### Install the plugins
 
-Stop the server and put these plugins in `plugins/`:
+With the server stopped, install these plugins:
 
-| Plugin | Choose |
+| Plugin | Location |
 | --- | --- |
-| FastLoginPlus | The **Bukkit** edition, not `-plain.jar` |
-| Authentication plugin | A version compatible with your server, such as AuthMe |
-| ProtocolLib | A build compatible with your Minecraft and server version |
-
+| FLP **Bukkit** edition | Spigot/Paper `plugins/` |
+| ProtocolLib | Spigot/Paper `plugins/` |
+| Authentication plugin | Follow the plugin's installation instructions |
 {% endstep %}
 {% step %}
 ### Configure the server
 
-Set `online-mode=false` in `server.properties`. This allows different login methods, but unverified players must still authenticate through the authentication plugin.
+In `server.properties`, set:
 
-Once you have confirmed that players connect directly to this server, set `settings.bungeecord: false` in `spigot.yml`. On Paper, disable Velocity forwarding in Paper's configuration as well.
+```properties
+online-mode=false
+```
 
+Disable BungeeCord forwarding in `spigot.yml`:
+
+```yaml
+settings:
+  bungeecord: false
+```
+
+On Paper, also set `proxies.velocity.enabled` to `false` in `config/paper-global.yml`. On older Paper versions that use `paper.yml` (such as 1.18.2), set `settings.velocity-support.enabled` to `false` in that file.
 {% endstep %}
 {% step %}
-### Configure FLP
+### Configure FLP and start the server
 
-1. Start the server once, check that the plugins load, then stop it.
-2. Open the generated `plugins/fastloginplus/config.yml`. Use the folder name actually generated on your server.
-3. Review `premiumUuid`. The default is `true`; an existing offline server may need `false` to preserve its connection UUIDs. Read [UUIDs and player data](../accounts/uuid.md) before changing it.
-4. Adjust `autoRegister`, `autoLogin`, `auto-register-unknown` and `offline-whitelist` if needed. See [Bukkit and Folia configuration](../configuration/bukkit.md) for their purposes.
-5. Set `language` to `en` or `zh`, then restart the server.
-
+1. Start the server once to let the plugins generate their configuration files, then stop it. Open `plugins/FastLoginPlus/config.yml`.
+2. Review `premiumUuid`. The default is `true`; an existing offline server may need `false` to preserve its connection UUIDs. Read [UUIDs and player data](../accounts/uuid.md) before changing it.
+3. Adjust `autoRegister`, `autoLogin`, `offline-whitelist` and `language` as needed. See [Bukkit and Folia configuration](../configuration/bukkit.md) for all options.
+4. Follow the authentication plugin's setup instructions, then start the server.
 {% endstep %}
 {% endstepper %}
 
 ## Verify
 
-Check the startup log for plugin loading errors, then use test accounts to check premium login and an existing password account. An existing password account still requires its password until its owner agrees to bind it. For login dialog problems, see [troubleshooting](../operations/troubleshooting.md).
-
-Before admitting public players, keep a password recovery method and an operator account available.
+Check the startup log for plugin loading errors. Test both premium login and password login with an existing account. See [troubleshooting](../operations/troubleshooting.md).

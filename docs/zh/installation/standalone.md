@@ -6,46 +6,53 @@
 
 - 检查 [Java 与依赖要求](../overview/requirements.md).
 - 选择一个[支持的认证插件](../integrations/auth-plugins.md).
-- 获取与服务端兼容的 ProtocolLib 构建. 已在 Spigot/Paper 1.18.2 使用 ProtocolSupport 的服主请参阅[适用范围](../integrations/protocol-libraries.md).
+- 获取与服务端兼容的 ProtocolLib 构建. Spigot/Paper 1.18.2 已使用 [ProtocolSupport](../integrations/protocol-libraries.md) 时, 无需为 FLP 另装 ProtocolLib.
 - 备份世界, 玩家数据, 认证数据库和已有 FLP 数据. 首次登录前确定是否保留现有 UUID.
 
 ## 安装步骤
+
+新服先启动一次生成服务端配置文件, 再停服. 安装期间暂不开放玩家连接.
 
 {% stepper %}
 {% step %}
 ### 安装插件
 
-停止服务器, 将以下插件放入 `plugins/`:
+停服后安装以下插件:
 
-| 插件 | 选择 |
+| 插件 | 位置 |
 | --- | --- |
-| FastLoginPlus | **Bukkit** 版本, 不使用 `-plain.jar` |
-| 认证插件 | 与服务端兼容的版本, 例如 AuthMe |
-| ProtocolLib | 与 Minecraft 和服务端版本兼容的构建 |
-
+| FLP 的 **Bukkit** 版本 | Spigot/Paper 的 `plugins/` |
+| ProtocolLib | Spigot/Paper 的 `plugins/` |
+| 认证插件 | 参照插件要求 |
 {% endstep %}
 {% step %}
 ### 配置服务器
 
-在 `server.properties` 中设置 `online-mode=false`. 这允许玩家使用不同的登录方式, 但未验证玩家仍需通过认证插件登录.
+在 `server.properties` 中设置:
 
-确认玩家直接连接此服务器后, 在 `spigot.yml` 中设置 `settings.bungeecord: false`. 如果使用 Paper, 也要在 Paper 配置中关闭 Velocity 转发.
+```properties
+online-mode=false
+```
 
+在 `spigot.yml` 中关闭 BungeeCord 转发:
+
+```yaml
+settings:
+  bungeecord: false
+```
+
+Paper 还需在 `config/paper-global.yml` 中将 `proxies.velocity.enabled` 设为 `false`. 使用 `paper.yml` 的旧版 Paper (如 1.18.2) 将 `settings.velocity-support.enabled` 设为 `false`.
 {% endstep %}
 {% step %}
-### 配置 FLP
+### 配置 FLP 并启动
 
-1. 启动服务器一次, 检查插件是否正常加载, 然后停止服务器.
-2. 打开生成的 `plugins/fastloginplus/config.yml`. 文件夹名称以实际生成为准.
-3. 检查 `premiumUuid`. 默认值为 `true`; 已有离线服可能需要 `false` 来保留现有连接 UUID. 修改前先阅读 [UUID 与玩家数据](../accounts/uuid.md).
-4. 根据需要调整 `autoRegister`, `autoLogin`, `auto-register-unknown` 和 `offline-whitelist`. 各选项的用途见 [Bukkit 和 Folia 配置](../configuration/bukkit.md).
-5. 将 `language` 设置为 `zh` 或 `en`, 然后重启服务器.
-
+1. 启动服务器一次, 等待插件生成配置文件后停服. 打开 `plugins/FastLoginPlus/config.yml`.
+2. 检查 `premiumUuid`. 默认值为 `true`; 已有离线服可能需要 `false` 来保留现有连接 UUID. 修改前先阅读 [UUID 与玩家数据](../accounts/uuid.md).
+3. 根据需要调整 `autoRegister`, `autoLogin`, `offline-whitelist` 和 `language`. 完整配置项说明见 [Bukkit 和 Folia 配置](../configuration/bukkit.md).
+4. 按认证插件的要求完成配置, 再启动服务器.
 {% endstep %}
 {% endstepper %}
 
 ## 验证
 
-确认启动日志没有插件加载错误, 再用测试账号检查正版登录和已有密码账号登录. 已有密码账号未同意绑定时仍需输入密码. 如果出现登录对话框问题, 参阅[故障排查](../operations/troubleshooting.md).
-
-开放公网之前, 保留密码恢复途径和管理员账号.
+确认启动日志没有插件加载错误, 再用测试账号检查正版登录和已有密码账号登录. 参阅[故障排查](../operations/troubleshooting.md).

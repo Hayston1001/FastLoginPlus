@@ -1,7 +1,7 @@
 # 目录
 
 * [首页](README.md)
-* [从 FastLogin 迁移](overview/migration.md)
+* [从 FastLogin 迁移](migration.md)
 
 ## 认识 FLP
 
@@ -23,7 +23,7 @@
 * [Folia 独立服](installation/folia.md)
 * [Velocity 与 Spigot/Paper/Folia](installation/velocity.md)
 * [BungeeCord 与 Spigot/Paper/Folia](installation/bungeecord.md)
-* [Velocity 与 Fabric/EasyAuth](installation/fabric.md)
+* [Velocity 与 Fabric+EasyAuth](installation/fabric.md)
 
 ## 登录与账号管理
 
