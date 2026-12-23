@@ -1,33 +1,34 @@
-# 其他认证插件
-
-你的插件不在这个列表里? 可以自己接, 见 [接入自己的认证插件](custom-auth-plugin.md)。
-
-## 可用集成
+# 支持的认证插件
 
 | 平台 | 认证插件 |
 | --- | --- |
-| Bukkit/Folia | AuthMe, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin |
+| Bukkit / Spigot / Paper / Folia | AuthMeReloaded (AuthMe), CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin |
+| Fabric (搭配 Velocity) | EasyAuth |
 | BungeeCord | BungeeAuth |
-| Velocity | 在参与认证的后端安装认证插件 |
-| Fabric | EasyAuth, 详见 [Fabric 安装指南](../installation/fabric.md) |
+| Velocity | 在需要认证的后端安装对应的认证插件 |
 
-此列表不保证所有插件版本都兼容当前服务端. 请检查各插件的版本要求和启动日志, 并在开放服务器前用测试账号确认登录.
+Folia 需要认证插件本身支持 Folia. 各插件支持的自动注册, 登录和账号切换功能不同. 如果列表中没有你的插件, 可以[接入自己的认证插件](custom-auth-plugin.md).
 
-FLP 在启动时只选择一个已启用的后端认证插件, 优先级依次为 AuthMe, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin. 其他已启用的插件会列在启动日志中并被忽略. 选中的插件初始化失败时, 登录会保持关闭, 不会改用另一个账号库; 本次启动内也不会重新选择.
+## AuthMeReloaded
 
-## 适配前提
+- **5.x 和 6.x** 都支持密码注册和登录, FLP 可为符合条件的玩家自动登录. 组网时, 在每个需要认证的后端安装 AuthMe 和 FLP.
+- **6.x** 支持在兼容的 Paper/Folia 版本上显示进服前对话框. FLP 管理 AuthMe 的正版账号功能, 请勿同时启用其他正版验证或自动登录方案. 6.0.1 提供 [Bedrock 自动注册和登录](bedrock.md)所需的接口, 5.x 不保证支持提前登录.
+- 要遵守 AuthMe 的单 IP 注册上限, 请在后端 FLP 配置中启用 `respectIpLimit`.
 
-- **UserLogin 2.13.1** 要求使用默认 YAML 存储和离线 UUID, 并关闭其自带的自动登录.
-- **MyLogin 1.3.0** 要求设置 `ip-remember: false`; 否则 FLP 无法区分自己的动作和插件原生自动登录.
-- **CrazyLogin** 不再需要 ProtocolLib, 仅安装 ProtocolSupport 也能使用 FLP 挂钩.
-- **LogIt 和 xAuth** 属于遗留宿主. 如果它们无法在当前服务端启动, FLP 会报告失败, 不会修改宿主插件.
+切换前请备份认证数据库. `/flp cracked` 会删除标记为正版或没有密码的 AuthMe 账号记录, 玩家需要重新注册. 详见[绑定与切换](../accounts/binding.md).
 
-## 能力不能互换
+## EasyAuth
 
-不同认证插件支持的自动注册, 登录和账号切换功能不同, 不能假设它们具有与 AuthMe 相同的行为. 如果插件为玩家生成过密码, 切回密码登录时可能需要使用该插件的恢复流程.
+Minecraft 26.2 使用 EasyAuth 3.4.x (参考版本 3.4.4), 26.3 和 26.4 使用 3.5.3. 请下载与 Minecraft 版本匹配的构建, 使用本地 SQLite 存储. 其他存储方式尚未验证.
 
-Folia 要求认证插件本身支持 Folia. 把 Bukkit FLP 换成 Folia FLP, 不会自动适配其他插件的调度器调用.
+按 [Fabric 安装指南](../installation/fabric.md)在 Velocity 配置登录策略, 在 Fabric 后端安装 EasyAuth. 已有密码账号绑定正版后保留原密码, 解绑后可恢复使用.
 
-BungeeAuth 钩子与后端 AuthMe 不同, 也不创建代理原生 `/flp` 管理命令. 没有明确所有权和身份模型时, 不要组合多套独立自动登录系统.
+## 其他插件的使用条件
 
-遇到不兼容或启动错误时, 请保留日志并[报告问题](../operations/reporting.md), 不要通过移除安全检查强行运行.
+Bukkit/Folia 启动时, FLP 按表中顺序选择第一个已启用的认证插件. 如果初始化失败, FLP 会拒绝登录, 直到修复问题并重启服务器.
+
+- **UserLogin 2.13.1**: 使用默认 YAML 存储和离线 UUID, 关闭自带的自动登录.
+- **MyLogin 1.3.0**: 设置 `ip-remember: false`.
+- **CrazyLogin**: FLP 接入 CrazyLogin 本身不依赖 ProtocolLib. 独立服仍需[兼容的数据包库](protocol-libraries.md).
+- **LogIt 和 xAuth**: 请先确认插件能在当前服务端正常启动.
+- **BungeeAuth**: 在 BungeeCord 上运行, 不提供代理端 `/flp` 管理命令.

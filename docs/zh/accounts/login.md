@@ -17,7 +17,7 @@ FLP 可以让通过验证的正版玩家免输密码登录. 但正版用户名�
 | 未验证或冲突连接访问正版归属账号 | 拒绝, 而不是解锁 |
 | 无法读取账号状态 | 保持认证锁或拒绝, 不能把错误当成创建/打开账号的许可 |
 
-[AuthMe](../integrations/authme.md), [EasyAuth](../integrations/easyauth.md) 和[其他钩子](../integrations/auth-plugins.md)的账号能力不同. `autoLogin: false` 时, 即使身份验证成功, FLP 也不提供免密访问. 已转换且没有可用密码的账号可能需要管理员恢复, 不能承诺所有账号都能靠密码对话框自助恢复.
+不同[认证插件](../integrations/auth-plugins.md)支持的账号操作不同. `autoLogin: false` 时, 即使身份验证成功, FLP 也不提供免密访问. 已转换且没有可用密码的账号可能需要管理员恢复.
 
 ## 几个注册控制项并不相同
 

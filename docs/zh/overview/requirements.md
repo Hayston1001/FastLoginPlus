@@ -26,9 +26,9 @@
 
 ## 依赖与支持范围
 
-- Bukkit/Folia 独立服需要兼容的数据包库和认证插件. FLP 针对 ProtocolLib 5.3.0 编译, 实际应选择兼容目标服务端的构建, 不能仅凭版本号大于 5.3.0 判断可用. ProtocolSupport 是另一条兼容路径, 不是代理后端的必装依赖.
+- Bukkit/Folia 独立服需要兼容的数据包库和认证插件. 新版服务端和 Folia 请使用 ProtocolLib. 旧版 Spigot/Paper 1.18.2 的例外见 [ProtocolLib 与 ProtocolSupport](../integrations/protocol-libraries.md).
 - 代理后端不使用 FLP 的 ProtocolLib 拦截, 在线握手由代理负责. 其他插件仍可能单独需要 ProtocolLib.
-- AuthMe 5.x 和 6.x 的支持范围不同, 详见 [AuthMe 版本对比](../integrations/authme.md). 其他认证插件不一定提供相同的账号管理功能.
+- AuthMe 5.x 和 6.x 的支持范围不同, 详见 [AuthMe 版本说明](../integrations/auth-plugins.md#authmereloaded).
 - Fabric 26.2 允许加载 EasyAuth 3.4.x (参考版本: 3.4.4). 26.3 和 26.4 的 FLP 测试版要求 EasyAuth 3.5.3. 请使用本地 SQLite, 其他 EasyAuth 存储尚未验证.
 - Geyser/Floodgate 和各认证插件还有独立的服务端与 Java 要求, 应查阅各自文档.
 

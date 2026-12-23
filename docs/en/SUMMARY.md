@@ -8,6 +8,15 @@
 * [Features and boundaries](overview/introduction.md)
 * [Requirements and deployment choices](overview/requirements.md)
 
+## Compatibility and integrations
+
+* [Supported authentication plugins](integrations/auth-plugins.md)
+* [ProtocolLib and ProtocolSupport](integrations/protocol-libraries.md)
+* [Attaching your own auth plugin](integrations/custom-auth-plugin.md)
+* [Geyser and Floodgate](integrations/bedrock.md)
+* [Skins and SkinsRestorer](integrations/skins.md)
+* [PlaceholderAPI](integrations/placeholderapi.md)
+
 ## Install and deploy
 
 * [Standalone Spigot/Paper](installation/standalone.md)
@@ -23,16 +32,6 @@
 * [Binding and switching](accounts/binding.md)
 * [UUIDs, name changes and player data](accounts/uuid.md)
 * [Commands and permissions](accounts/commands.md)
-
-## Compatibility and integrations
-
-* [AuthMeReloaded](integrations/authme.md)
-* [EasyAuth](integrations/easyauth.md)
-* [Other authentication plugins](integrations/auth-plugins.md)
-* [Attaching your own auth plugin](integrations/custom-auth-plugin.md)
-* [Geyser and Floodgate](integrations/bedrock.md)
-* [Skins and SkinsRestorer](integrations/skins.md)
-* [PlaceholderAPI](integrations/placeholderapi.md)
 
 ## Web management panel
 

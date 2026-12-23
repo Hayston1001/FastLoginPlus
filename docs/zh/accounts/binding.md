@@ -37,10 +37,6 @@
 
 ## Bukkit/Paper/Folia: 切回密码登录
 
-{% hint style="warning" %}
-**操作前先备份认证数据库.** AuthMe 只在记录已标记正版或没有密码时删除该记录; 从未标记正版的密码账号会保留原密码. 正版账号仍可能需要重新注册.
-{% endhint %}
-
 {% stepper %}
 {% step %}
 ### 登录并检查权限

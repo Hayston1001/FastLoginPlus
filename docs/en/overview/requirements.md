@@ -26,9 +26,9 @@ Run the highest Java version required by the whole installation. A bytecode mini
 
 ## Dependencies and support limits
 
-- Standalone Bukkit/Folia needs a compatible packet library and authentication plugin. FLP compiles against ProtocolLib 5.3.0; use a ProtocolLib build compatible with your exact server, not merely a version numerically above 5.3.0. ProtocolSupport is an alternate compatibility path, not a dependency of proxy backends.
+- Standalone Bukkit/Folia needs a compatible packet library and authentication plugin. Use ProtocolLib on modern servers and Folia. For the Spigot/Paper 1.18.2 exception, see [ProtocolLib and ProtocolSupport](../integrations/protocol-libraries.md).
 - Proxy backends do not use FLP's ProtocolLib interception. The proxy handles the online-mode handshake. Other plugins may still need ProtocolLib themselves.
-- AuthMe 5.x and 6.x differ; see the [AuthMe version comparison](../integrations/authme.md). Other authentication plugins may not provide the same account-management features.
+- See [AuthMe version differences](../integrations/auth-plugins.md#authmereloaded) for features available in 5.x and 6.x.
 - Fabric 26.2 accepts EasyAuth 3.4.x (reference: 3.4.4). The FLP beta builds for 26.3 and 26.4 require EasyAuth 3.5.3. Use local SQLite; other EasyAuth stores are unverified.
 - Geyser/Floodgate and every auth plugin have independent server and Java requirements. Check their own documentation.
 

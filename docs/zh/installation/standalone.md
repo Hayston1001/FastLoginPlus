@@ -5,8 +5,8 @@
 ## 安装前
 
 - 检查 [Java 与依赖要求](../overview/requirements.md).
-- 选择一个[受支持的认证插件](../integrations/auth-plugins.md). AuthMe 另有[集成指南](../integrations/authme.md).
-- 获取兼容目标 Minecraft/服务端版本的 ProtocolLib. ProtocolSupport 是另一条旧版兼容路径, 不代表覆盖所有新版.
+- 选择一个[支持的认证插件](../integrations/auth-plugins.md).
+- 获取与服务端兼容的 ProtocolLib 构建. 已在 Spigot/Paper 1.18.2 使用 ProtocolSupport 的服主请参阅[适用范围](../integrations/protocol-libraries.md).
 - 备份世界, 玩家数据, 认证数据库和已有 FLP 数据. 首次登录前确定是否保留现有 UUID.
 
 ## 安装步骤
@@ -21,7 +21,7 @@
 | --- | --- |
 | FastLoginPlus | **Bukkit** 版本, 不使用 `-plain.jar` |
 | 认证插件 | 与服务端兼容的版本, 例如 AuthMe |
-| ProtocolLib | 与 Minecraft 和服务端版本兼容的版本 |
+| ProtocolLib | 与 Minecraft 和服务端版本兼容的构建 |
 
 {% endstep %}
 {% step %}

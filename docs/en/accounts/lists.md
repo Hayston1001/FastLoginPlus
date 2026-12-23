@@ -2,10 +2,6 @@
 
 ## Enable the offline whitelist
 
-{% hint style="warning" %}
-**Back up the authentication database first.** `/flp cracked` can change existing accounts. With AuthMe it removes a record that is marked as premium or has no password; an account that was never premium keeps its password.
-{% endhint %}
-
 1. Stop the server. In a proxy deployment, stop the proxy and edit its FLP configuration; on a standalone server, edit the local FLP configuration.
 2. Set `offline-whitelist` to `true`, then start the server.
 3. On a backend, run `/flp cracked <player>` as an authorized administrator to add each offline player who needs access.

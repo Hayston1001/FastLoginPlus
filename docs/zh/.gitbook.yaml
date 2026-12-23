@@ -3,4 +3,6 @@ structure:
   readme: README.md
   summary: SUMMARY.md
 redirects:
+  integrations/authme: integrations/auth-plugins.md
+  integrations/easyauth: integrations/auth-plugins.md
   configuration/folia: configuration/bukkit.md

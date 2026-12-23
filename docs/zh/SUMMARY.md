@@ -8,6 +8,15 @@
 * [功能与边界](overview/introduction.md)
 * [运行要求与部署选择](overview/requirements.md)
 
+## 兼容与集成
+
+* [支持的认证插件](integrations/auth-plugins.md)
+* [ProtocolLib 与 ProtocolSupport](integrations/protocol-libraries.md)
+* [接入自己的认证插件](integrations/custom-auth-plugin.md)
+* [Geyser 与 Floodgate](integrations/bedrock.md)
+* [皮肤与 SkinsRestorer](integrations/skins.md)
+* [PlaceholderAPI](integrations/placeholderapi.md)
+
 ## 安装与部署
 
 * [Spigot/Paper 独立服](installation/standalone.md)
@@ -23,16 +32,6 @@
 * [绑定与切换](accounts/binding.md)
 * [UUID, 改名与玩家数据](accounts/uuid.md)
 * [命令与权限](accounts/commands.md)
-
-## 兼容与集成
-
-* [AuthMeReloaded](integrations/authme.md)
-* [EasyAuth](integrations/easyauth.md)
-* [其他认证插件](integrations/auth-plugins.md)
-* [接入自己的认证插件](integrations/custom-auth-plugin.md)
-* [Geyser 与 Floodgate](integrations/bedrock.md)
-* [皮肤与 SkinsRestorer](integrations/skins.md)
-* [PlaceholderAPI](integrations/placeholderapi.md)
 
 ## Web 管理面板
 

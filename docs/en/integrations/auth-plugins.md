@@ -1,33 +1,34 @@
-# Other authentication plugins
-
-Missing your plugin? You can attach it yourself: see [Attaching your own auth plugin](custom-auth-plugin.md).
-
-## Available integrations
+# Supported authentication plugins
 
 | Platform | Authentication plugins |
 | --- | --- |
-| Bukkit/Folia | AuthMe, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin |
+| Bukkit / Spigot / Paper / Folia | AuthMeReloaded (AuthMe), CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin |
+| Fabric with Velocity | EasyAuth |
 | BungeeCord | BungeeAuth |
-| Velocity | Install an authentication plugin on participating backends |
-| Fabric | EasyAuth; see the [Fabric installation guide](../installation/fabric.md) |
+| Velocity | Install the appropriate authentication plugin on each backend that requires authentication |
 
-This list does not guarantee every plugin version is compatible with your server. Check each plugin's requirements and startup log, then check login with test accounts before opening the server.
+On Folia, the authentication plugin itself must support Folia. Automatic registration, login and account switching vary by plugin. If your plugin is missing, you can [attach your own auth plugin](custom-auth-plugin.md).
 
-FLP selects exactly one enabled backend provider at startup, in this order: AuthMe, CrazyLogin, LogIt, LoginSecurity, UltraAuth, xAuth, Passky, UserLogin, MyLogin. Other enabled providers are listed in the startup log and ignored. If the selected provider fails to initialize, logins stay closed instead of falling back to another account store, and the choice is not repeated until the server restarts.
+## AuthMeReloaded
 
-## Adapter requirements
+- **5.x and 6.x** support password registration and login. FLP can log eligible players in automatically. On a proxy network, install AuthMe and FLP on each backend that requires authentication.
+- **6.x** supports pre-join dialogs on compatible Paper/Folia versions. FLP manages AuthMe's premium accounts. Disable competing premium verification and automatic login systems. Version 6.0.1 provides the APIs for [automatic Bedrock registration and login](bedrock.md). Early login is not guaranteed on 5.x.
+- To honor AuthMe's per-IP registration limit, enable `respectIpLimit` in the backend FLP configuration.
 
-- **UserLogin 2.13.1** requires its default YAML storage, offline UUIDs and its own automatic login disabled.
-- **MyLogin 1.3.0** requires `ip-remember: false`; otherwise FLP cannot tell its own action from a native one.
-- **CrazyLogin** no longer needs ProtocolLib; ProtocolSupport alone is enough for the FLP hook.
-- **LogIt and xAuth** are legacy hosts. If they cannot start on your server, FLP reports the failure; it does not patch the host.
+Back up the authentication database before switching. `/flp cracked` deletes AuthMe records marked as premium or without a password. Affected players must register again. See [Binding and switching](../accounts/binding.md).
 
-## Capabilities are not interchangeable
+## EasyAuth
 
-Automatic registration, login and account switching vary by authentication plugin; do not assume they behave like AuthMe. If a plugin generated a player's password, switching back to password login may require that plugin's own recovery procedure.
+Use EasyAuth 3.4.x (reference version 3.4.4) for Minecraft 26.2 and 3.5.3 for 26.3 and 26.4. Download the build for your Minecraft version and use local SQLite storage. Other storage types are unverified.
 
-Folia requires the auth plugin itself to support Folia. Moving from Bukkit FLP to Folia FLP does not adapt another plugin's scheduler calls.
+Follow the [Fabric installation guide](../installation/fabric.md) to configure login policies on Velocity and install EasyAuth on the Fabric backend. Binding an existing password account preserves its password for use after unbinding.
 
-The BungeeAuth hook is separate from backend AuthMe and does not create a native proxy `/flp` management command. Do not combine multiple independent auto-login systems without a clear ownership and identity model.
+## Requirements for other plugins
 
-If a plugin is incompatible or fails to start, keep the logs and [report the problem](../operations/reporting.md) rather than removing safety checks.
+On Bukkit/Folia, FLP selects the first enabled authentication plugin in the order listed in the table at startup. If initialization fails, FLP refuses logins until you fix the problem and restart the server.
+
+- **UserLogin 2.13.1**: Use the default YAML storage and offline UUIDs. Disable UserLogin's automatic login.
+- **MyLogin 1.3.0**: Set `ip-remember: false`.
+- **CrazyLogin**: The CrazyLogin integration itself does not require ProtocolLib. Standalone servers still need a [compatible packet library](protocol-libraries.md).
+- **LogIt and xAuth**: Check that the plugin starts on your server version.
+- **BungeeAuth**: Runs on BungeeCord and does not provide a proxy-side `/flp` management command.

@@ -5,8 +5,8 @@ Use this guide only when players connect directly to this server. Behind a proxy
 ## Before installing
 
 - Check [Java and dependency requirements](../overview/requirements.md).
-- Choose one [supported auth plugin](../integrations/auth-plugins.md). AuthMe has a [dedicated integration guide](../integrations/authme.md).
-- Obtain a ProtocolLib build compatible with the exact Minecraft/server version. ProtocolSupport is an alternative legacy integration; do not assume it covers every modern release.
+- Choose one [supported authentication plugin](../integrations/auth-plugins.md).
+- Get a compatible ProtocolLib build. If you already use ProtocolSupport on Spigot/Paper 1.18.2, see [ProtocolSupport compatibility](../integrations/protocol-libraries.md).
 - Back up the world, player data, auth database and any existing FLP data. Decide whether players should keep their existing UUIDs before first login.
 
 ## Install
@@ -21,7 +21,7 @@ Stop the server and put these plugins in `plugins/`:
 | --- | --- |
 | FastLoginPlus | The **Bukkit** edition, not `-plain.jar` |
 | Authentication plugin | A version compatible with your server, such as AuthMe |
-| ProtocolLib | A version compatible with your Minecraft and server version |
+| ProtocolLib | A build compatible with your Minecraft and server version |
 
 {% endstep %}
 {% step %}

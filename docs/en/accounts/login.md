@@ -17,7 +17,7 @@ In a proxy network, manage login policies and the FLP list on the proxy. The aut
 | Unverified/conflicting connection to a premium-owned account | Reject rather than unlock |
 | Account state cannot be read | Keep authentication locked or reject; never interpret the error as permission to create/open an account |
 
-The exact account capabilities differ between [AuthMe](../integrations/authme.md), [EasyAuth](../integrations/easyauth.md) and [other hooks](../integrations/auth-plugins.md). With `autoLogin: false`, FLP does not grant passwordless access, including to a verified owner; a converted account without a usable password may require operator recovery. Do not promise a password dialog can recover every account.
+Account features vary by [authentication plugin](../integrations/auth-plugins.md). With `autoLogin: false`, FLP does not grant passwordless access, even to a verified owner. A converted account without a usable password may require operator recovery.
 
 ## Registration controls are different
 
