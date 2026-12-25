@@ -32,43 +32,30 @@ jobs:
             if (!section) return;
 
             const platforms = [
-              { pattern: /\b(?:craft)?bukkit(?=$|[^a-z_])/i, name: 'Bukkit', description: 'Bukkit server platform' },
-              { pattern: /\bspigot(?:mc)?(?=$|[^a-z_])/i, name: 'Spigot', description: 'Spigot server platform' },
-              { pattern: /\bpaper(?:mc)?(?=$|[^a-z_])/i, name: 'Paper', description: 'Paper server platform' },
-              { pattern: /\bpurpur(?:mc)?(?=$|[^a-z_])/i, name: 'Purpur', description: 'Purpur server platform' },
-              { pattern: /\bpufferfish(?=$|[^a-z_])/i, name: 'Pufferfish',
-                description: 'Pufferfish server platform' },
-              { pattern: /\bgale(?:mc)?(?=$|[^a-z_])/i, name: 'Gale', description: 'Gale server platform' },
-              { pattern: /\bleaf(?:mc)?(?=$|[^a-z_])/i, name: 'Leaf', description: 'Leaf server platform' },
-              { pattern: /\bleaves(?:mc)?(?=$|[^a-z_])/i, name: 'Leaves', description: 'Leaves server platform' },
-              { pattern: /\bfolia(?=$|[^a-z_])/i, name: 'Folia', description: 'Folia server platform' },
-              { pattern: /\bcanvas(?:mc)?(?=$|[^a-z_])/i, name: 'Canvas', description: 'Canvas server platform' },
-              { pattern: /\blophine(?=$|[^a-z_])/i, name: 'Lophine', description: 'Lophine server platform' },
-              { pattern: /\barclight(?=$|[^a-z_])/i, name: 'Arclight', description: 'Arclight hybrid server platform' },
-              { pattern: /\byouer(?=$|[^a-z_])/i, name: 'Youer', description: 'Youer hybrid server platform' },
-              { pattern: /\b(?:bungeecord|bungee)(?=$|[^a-z_])/i, name: 'BungeeCord',
-                description: 'BungeeCord proxy platform' },
-              { pattern: /\bvelocity(?=$|[^a-z_])/i, name: 'Velocity', description: 'Velocity proxy platform' },
-              { pattern: /\bwaterfall(?=$|[^a-z_])/i, name: 'Waterfall', description: 'Waterfall proxy platform' },
-              { pattern: /\bflamecord(?=$|[^a-z_])/i, name: 'FlameCord', description: 'FlameCord proxy platform' },
-              { pattern: /\bveloflame(?=$|[^a-z_])/i, name: 'VeloFlame', description: 'VeloFlame proxy platform' },
-              { pattern: /\bfabric(?=$|[^a-z_])/i, name: 'Fabric', description: 'Fabric server platform' },
+              { pattern: /\b(?:craft)?bukkit(?=$|[^a-z_])/i, name: 'Bukkit' },
+              { pattern: /\bspigot(?:mc)?(?=$|[^a-z_])/i, name: 'Spigot' },
+              { pattern: /\bpaper(?:mc)?(?=$|[^a-z_])/i, name: 'Paper' },
+              { pattern: /\bpurpur(?:mc)?(?=$|[^a-z_])/i, name: 'Purpur' },
+              { pattern: /\bpufferfish(?=$|[^a-z_])/i, name: 'Pufferfish' },
+              { pattern: /\bgale(?:mc)?(?=$|[^a-z_])/i, name: 'Gale' },
+              { pattern: /\bleaf(?:mc)?(?=$|[^a-z_])/i, name: 'Leaf' },
+              { pattern: /\bleaves(?:mc)?(?=$|[^a-z_])/i, name: 'Leaves' },
+              { pattern: /\bfolia(?=$|[^a-z_])/i, name: 'Folia' },
+              { pattern: /\bcanvas(?:mc)?(?=$|[^a-z_])/i, name: 'Canvas' },
+              { pattern: /\blophine(?=$|[^a-z_])/i, name: 'Lophine' },
+              { pattern: /\barclight(?=$|[^a-z_])/i, name: 'Arclight' },
+              { pattern: /\byouer(?=$|[^a-z_])/i, name: 'Youer' },
+              { pattern: /\b(?:bungeecord|bungee)(?=$|[^a-z_])/i, name: 'BungeeCord' },
+              { pattern: /\bvelocity(?=$|[^a-z_])/i, name: 'Velocity' },
+              { pattern: /\bwaterfall(?=$|[^a-z_])/i, name: 'Waterfall' },
+              { pattern: /\bflamecord(?=$|[^a-z_])/i, name: 'FlameCord' },
+              { pattern: /\bveloflame(?=$|[^a-z_])/i, name: 'VeloFlame' },
+              { pattern: /\bfabric(?=$|[^a-z_])/i, name: 'Fabric' },
             ];
             const { owner, repo } = context.repo;
-            const labels = [];
-            for (const platform of platforms) {
-              if (!platform.pattern.test(section[1])) continue;
-              try {
-                await github.rest.issues.getLabel({ owner, repo, name: platform.name });
-              } catch (error) {
-                if (error.status !== 404) throw error;
-                await github.rest.issues.createLabel({
-                  owner, repo, name: platform.name, color: '1d76db',
-                  description: platform.description
-                });
-              }
-              labels.push(platform.name);
-            }
+            const labels = platforms
+              .filter((platform) => platform.pattern.test(section[1]))
+              .map((platform) => platform.name);
             if (labels.length) {
               await github.rest.issues.addLabels({
                 owner, repo, issue_number: context.issue.number, labels
