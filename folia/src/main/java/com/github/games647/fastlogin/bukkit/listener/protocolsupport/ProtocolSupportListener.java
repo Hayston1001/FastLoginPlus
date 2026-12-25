@@ -56,7 +56,8 @@ public class ProtocolSupportListener extends JoinManagement<Player, CommandSende
         String username = loginStartEvent.getConnection().getProfile().getName();
         InetSocketAddress address = loginStartEvent.getConnection().getRawAddress();
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Incoming login request for {} from {}", username, address);
+            plugin.getLog().info("Incoming login request for {} from {}", username,
+                    plugin.getCore().getAddressLog().format(address));
         }
 
         Action action = antiBotService.onIncomingConnection(address, username);

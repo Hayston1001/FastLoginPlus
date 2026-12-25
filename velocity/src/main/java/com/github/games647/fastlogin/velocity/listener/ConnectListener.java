@@ -74,7 +74,8 @@ public class ConnectListener {
         String username = preLoginEvent.getUsername();
         InetSocketAddress address = connection.getRemoteAddress();
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Incoming login request for {} from {}", username, address);
+            plugin.getLog().info("Incoming login request for {} from {}", username,
+                    plugin.getCore().getAddressLog().format(address));
         }
 
         // FloodgateVelocity only sets the correct username in GetProfileRequestEvent, but we need it here too.
@@ -253,8 +254,9 @@ public class ConnectListener {
                 }
                 event.setGameProfile(event.getGameProfile().withId(offlineUUID));
                 if (plugin.getCore().isDebug()) {
-                    plugin.getLog().info("Overridden UUID from {} to {} (based of {}) on {}",
-                            verifiedUUID, offlineUUID, verifiedUsername, event.getConnection());
+                    plugin.getLog().info("Overridden UUID from {} to {} for {} on {}",
+                            verifiedUUID, offlineUUID, verifiedUsername,
+                            plugin.getCore().getAddressLog().format(event.getConnection().getRemoteAddress()));
                 }
             }
 
@@ -489,7 +491,7 @@ public class ConnectListener {
         VelocityLoginSession session = plugin.getSession().get(player.getRemoteAddress());
         if (session == null) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("No active login session found on server connect for {}", player);
+                plugin.getLog().info("No active login session found on server connect for {}", player.getUsername());
             }
             return;
         }

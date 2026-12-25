@@ -49,7 +49,8 @@ public class ForceLoginTask
     public void run() {
         if (session == null) {
             if (core.isDebug()) {
-                core.getPlugin().getLog().info("No active login session on force handling for {}", player);
+                core.getPlugin().getLog().info("No active login session on force handling for {}",
+                        player.getUsername());
             }
             return;
         }
@@ -68,7 +69,7 @@ public class ForceLoginTask
     public boolean forceLogin(Player player) {
         if (session.isAlreadyLogged()) {
             if (core.isDebug()) {
-                core.getPlugin().getLog().info("Ignoring second force login attempt for {}", player);
+                core.getPlugin().getLog().info("Ignoring second force login attempt for {}", player.getUsername());
             }
             return true;
         }

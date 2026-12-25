@@ -131,6 +131,9 @@ kick-toggle: true
 # Enable verbose logging for troubleshooting.
 debug: false
 
+# Include player IPs and ports in this proxy's logs, including debug messages.
+log-player-ip: false
+
 # Allow backends to automatically create a missing auth-plugin account for a
 # verified premium player. If false, they use normal registration. This policy
 # does not create accounts for unverified offline players.

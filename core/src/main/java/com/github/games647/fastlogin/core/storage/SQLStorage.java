@@ -611,7 +611,7 @@ public abstract class SQLStorage implements AuthStorage {
             }
             return true;
         } catch (SQLException ex) {
-            log.error("Failed to save playerProfile {}", playerProfile, ex);
+            log.error("Failed to save profile for {}", playerProfile.getName(), ex);
             return false;
         }
     }

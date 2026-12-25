@@ -120,7 +120,8 @@ public class ProtocolLibListener extends PacketAdapter {
         try {
             if (packetType == START) {
                 if (plugin.getCore().isDebug()) {
-                    plugin.getLog().info("Login request received from {}", sender.getAddress());
+                    plugin.getLog().info("Login request received from {}",
+                            plugin.getCore().getAddressLog().format(sender.getAddress()));
                 }
                 if (plugin.getFloodgateService() != null) {
                     boolean success = processFloodgateTasks(packetEvent);
@@ -238,16 +239,18 @@ public class ProtocolLibListener extends PacketAdapter {
 
         BukkitLoginSession session = plugin.getSession(sender.getAddress());
         if (session == null) {
-            plugin.getLog().warn("Profile {} tried to send encryption response at invalid state", sender.getAddress());
+            plugin.getLog().warn("Encryption response in invalid state from {}",
+                    plugin.getCore().getAddressLog().format(sender.getAddress()));
             refuseLogin(packetEvent, sender, plugin.getCore().getMessage("invalid-request"));
         } else {
             byte[] expectedVerifyToken = session.getVerifyToken();
-            if (verifyNonce(sender, packetEvent.getPacket(), session.getClientPublicKey(), expectedVerifyToken)) {
+            if (verifyNonce(session.getRequestUsername(), packetEvent.getPacket(),
+                    session.getClientPublicKey(), expectedVerifyToken)) {
                 // only one verification per session — duplicates are
                 // a replay/DoS attempt and get kicked
                 if (!session.startVerification()) {
                     plugin.getLog().warn("Duplicate encryption response from {} — ignoring",
-                            sender.getAddress());
+                            plugin.getCore().getAddressLog().format(sender.getAddress()));
                     refuseLogin(packetEvent, sender, plugin.getCore().getMessage("invalid-request"));
                     return;
                 }
@@ -264,7 +267,7 @@ public class ProtocolLibListener extends PacketAdapter {
         }
     }
 
-    private boolean verifyNonce(Player sender, PacketContainer packet,
+    private boolean verifyNonce(String username, PacketContainer packet,
                                 ClientPublicKey clientPublicKey, byte[] expectedToken) {
         try {
             if (new MinecraftVersion(1, 19, 0).atOrAbove()
@@ -273,7 +276,7 @@ public class ProtocolLibListener extends PacketAdapter {
                 if (clientPublicKey == null) {
                     Optional<byte[]> left = either.left();
                     if (!left.isPresent()) {
-                        plugin.getLog().error("No verify token sent if requested without player signed key {}", sender);
+                        plugin.getLog().error("Missing verify token from unsigned player {}", username);
                         return false;
                     }
 
@@ -281,7 +284,7 @@ public class ProtocolLibListener extends PacketAdapter {
                 } else {
                     Optional<?> optSignatureData = either.right();
                     if (!optSignatureData.isPresent()) {
-                        plugin.getLog().error("No signature given to sent player signing key {}", sender);
+                        plugin.getLog().error("Missing signature for player signing key of {}", username);
                         return false;
                     }
 
@@ -301,10 +304,10 @@ public class ProtocolLibListener extends PacketAdapter {
             // A forged or corrupt response is remotely triggerable; keep the stack
             // trace out of the error log unless debug output is enabled.
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().warn("Invalid signature from player {}", sender, signatureEx);
+                plugin.getLog().warn("Invalid signature from player {}", username, signatureEx);
             } else {
                 plugin.getLog().warn("Invalid signature from player {} ({})",
-                        sender, signatureEx.getClass().getSimpleName());
+                        username, signatureEx.getClass().getSimpleName());
             }
             return false;
         }
@@ -314,8 +317,6 @@ public class ProtocolLibListener extends PacketAdapter {
         if (OptionsLogin.MODERN) {
             OptionsLogin.begin(plugin, player);
         }
-        //this includes ip:port. Should be unique for an incoming login request with a timeout of 2 minutes
-        String sessionKey = player.getAddress().toString();
 
         //remove old data every time on a new login in order to keep the session only for one person
         plugin.removeSession(player.getAddress());
@@ -353,7 +354,8 @@ public class ProtocolLibListener extends PacketAdapter {
         }
 
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("GameProfile {} with {} connecting", sessionKey, username);
+            plugin.getLog().info("GameProfile {} connecting from {}", username,
+                    plugin.getCore().getAddressLog().format(player.getAddress()));
         }
 
         packetEvent.getAsyncMarker().incrementProcessingDelay();

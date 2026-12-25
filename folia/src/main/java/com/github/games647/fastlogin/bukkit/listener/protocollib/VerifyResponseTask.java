@@ -233,7 +233,7 @@ public class VerifyResponseTask implements Runnable {
                                 + "or disable the feature in the config). "
                                 + "2) Player is offline, but tried to bypass the authentication "
                                 + "3) Client uses an outdated username for connecting (Fix: Restart client)",
-                        requestedUsername, address
+                        requestedUsername, plugin.getCore().getAddressLog().format(address)
                 );
 
                 if (InetUtils.isLocalAddress(address)) {
@@ -243,7 +243,8 @@ public class VerifyResponseTask implements Runnable {
                     );
                 } else {
                     plugin.getLog().warn("If you think this is an error, please verify that the incoming "
-                            + "IP address {} is not associated with a server hosting company.", address);
+                            + "IP address {} is not associated with a server hosting company.",
+                            plugin.getCore().getAddressLog().format(address));
                 }
 
                 plugin.getLog().warn(ADDRESS_VERIFY_WARNING);
@@ -253,7 +254,7 @@ public class VerifyResponseTask implements Runnable {
                     return;
                 }
                 plugin.getLog().warn("Session server request failed for {} (attempt {}/{}): {}",
-                        requestedUsername, attempt, retryCount, ioEx.getMessage());
+                        requestedUsername, attempt, retryCount, plugin.getCore().getAddressLog().sessionError(ioEx));
 
                 if (attempt < retryCount) {
                     try {
@@ -391,7 +392,7 @@ public class VerifyResponseTask implements Runnable {
                 FieldAccessor accessor = Accessors.getFieldAccessorOrNull(managerClass, "spoofedUUID", UUID.class);
                 accessor.set(networkManager, premiumUUID);
             } catch (Exception exc) {
-                plugin.getLog().error("Error setting premium uuid of {}", player, exc);
+                plugin.getLog().error("Error setting premium uuid of {}", session.getRequestUsername(), exc);
             }
         }
     }
@@ -409,7 +410,8 @@ public class VerifyResponseTask implements Runnable {
 
     boolean enableEncryption(SecretKey loginKey) throws IllegalArgumentException {
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Enabling onlinemode encryption for {}", player.getAddress());
+            plugin.getLog().info("Enabling onlinemode encryption for {} from {}", session.getRequestUsername(),
+                    plugin.getCore().getAddressLog().format(player.getAddress()));
         }
         // Initialize method reflections
         EncryptionMethods methods = resolveEncryptionMethods();
@@ -502,7 +504,7 @@ public class VerifyResponseTask implements Runnable {
             // the NetworkManager of a player whose connection is closed — nothing left to kick.
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("Cannot kick {}: connection already closed ({})",
-                        player.getName(), ex.getClass().getSimpleName());
+                        session.getRequestUsername(), ex.getClass().getSimpleName());
             }
         }
     }

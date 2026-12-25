@@ -101,7 +101,7 @@ public class NameCheckTask extends JoinManagement<Player, CommandSender, Protoco
         try {
             source.enableOnlinemode();
         } catch (Exception ex) {
-            plugin.getLog().error("Cannot send encryption packet. Falling back to cracked login for: {}", profile, ex);
+            plugin.getLog().error("Cannot send encryption packet. Falling back to cracked login for: {}", username, ex);
             return;
         }
 

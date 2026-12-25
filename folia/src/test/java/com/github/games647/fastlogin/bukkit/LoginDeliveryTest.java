@@ -7,6 +7,7 @@ package com.github.games647.fastlogin.bukkit;
 
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.shared.PlayerAddressLog;
 import com.github.games647.fastlogin.core.shared.LoginMethodDecider;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
 import com.google.common.cache.Cache;
@@ -93,7 +94,10 @@ class LoginDeliveryTest {
         FastLoginCore core = mock(FastLoginCore.class);
         AuthPlugin hook = mock(AuthPlugin.class);
         set(plugin, "core", core);
-        set(plugin, "logger", mock(Logger.class));
+        Logger logger = mock(Logger.class);
+        set(plugin, "logger", logger);
+        when(core.isDebug()).thenReturn(true);
+        when(core.getAddressLog()).thenReturn(new PlayerAddressLog(false));
         set(plugin, "pendingKicks", CacheBuilder.newBuilder().build());
         set(plugin, "pendingKicksByName", CacheBuilder.newBuilder().build());
         Cache<InetSocketAddress, String> notices = CacheBuilder.newBuilder().build();
@@ -126,6 +130,8 @@ class LoginDeliveryTest {
         when(player.hasMetadata("flp-premium-policy-notice")).thenReturn(false, true, true);
         assertTrue(plugin.deliverPendingLogin(player));
         assertTrue(plugin.deliverPendingLogin(player));
+        verify(logger, times(2)).info(eq("Pending login notice for {} at {}: {}"),
+                eq("TestUser"), eq("<hidden>"), any());
         if (facts == null) {
             verify(core, never()).sendLocaleMessage(eq("premium-password-login"), any());
             verify(core, never()).sendLocaleMessage(eq("premium-policy-disabled"), any());
@@ -135,6 +141,7 @@ class LoginDeliveryTest {
             verify(core, never()).sendLocaleMessage(eq("premium-password-login"), any());
         } else {
             plugin.sendPasswordNotice(player);
+            verify(logger).info("Queued premium-password-login for {} (address={})", "TestUser", "<hidden>");
             verify(core).sendLocaleMessage("premium-password-login", player);
         }
         verify(player, never()).kickPlayer(any());

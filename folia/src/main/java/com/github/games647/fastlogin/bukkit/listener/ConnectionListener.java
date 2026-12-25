@@ -102,9 +102,9 @@ public class ConnectionListener implements Listener {
                 }
             }
 
-            String sessionId = plugin.getSessionId(player.spigot().getRawAddress());
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("No on-going login session for player: {} with ID {}. ", player, sessionId);
+                plugin.getLog().info("No active login session for {} from {}", player.getName(),
+                        plugin.getCore().getAddressLog().format(player.spigot().getRawAddress()));
                 plugin.getLog().info("Setups using Minecraft proxies will start delayed "
                     + "when the command from the proxy is received");
             }

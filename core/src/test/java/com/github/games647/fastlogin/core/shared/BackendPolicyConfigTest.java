@@ -20,6 +20,7 @@ class BackendPolicyConfigTest {
             try (InputStream input = getClass().getResourceAsStream(template)) {
                 Map<String, Object> settings = new Yaml().load(input);
                 assertEquals("en", settings.get("language"));
+                assertEquals(Boolean.FALSE, settings.get("log-player-ip"), template);
                 for (String key : new String[]{"autoRegister", "autoLogin", "premiumUuid", "nameChangeCheck",
                         "kick-toggle", "auto-register-unknown", "premium-warning"}) {
                     assertEquals(Boolean.TRUE, settings.get(key), template + ": " + key);

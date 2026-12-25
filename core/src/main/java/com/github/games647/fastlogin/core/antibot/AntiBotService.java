@@ -6,6 +6,7 @@
  */
 package com.github.games647.fastlogin.core.antibot;
 
+import com.github.games647.fastlogin.core.shared.PlayerAddressLog;
 import com.google.common.base.Ticker;
 import org.slf4j.Logger;
 
@@ -21,6 +22,7 @@ public class AntiBotService {
     private final AtomicLong lastWarningMs = new AtomicLong(Long.MIN_VALUE);
 
     private final Logger logger;
+    private final PlayerAddressLog addressLog;
 
     /** Uptime clock shared with the limiters — must not be mixed with epoch time. */
     private final Ticker ticker;
@@ -41,7 +43,15 @@ public class AntiBotService {
                          TrustedIpSet trustedIpSet,
                          IpBanManager ipBanManager, PerIpRateLimiter perIpLimiter,
                          long banDurationMs, Ticker ticker) {
+        this(logger, enabled, globalLimiter, trustedIpSet, ipBanManager, perIpLimiter,
+                banDurationMs, ticker, new PlayerAddressLog(false));
+    }
+
+    public AntiBotService(Logger logger, boolean enabled, RateLimiter globalLimiter,
+                         TrustedIpSet trustedIpSet, IpBanManager ipBanManager, PerIpRateLimiter perIpLimiter,
+                         long banDurationMs, Ticker ticker, PlayerAddressLog addressLog) {
         this.logger = logger;
+        this.addressLog = addressLog;
         this.enabled = enabled;
         this.globalLimiter = globalLimiter;
         this.trustedIpSet = trustedIpSet;
@@ -133,16 +143,17 @@ public class AntiBotService {
         return sanitized.isEmpty() ? "<empty>" : sanitized;
     }
 
-    private void logUsername(String format, String username, Object... extraArgs) {
+    private void logUsername(String format, String username, InetSocketAddress address, Object... extraArgs) {
         // Share a single budget across addresses and rejection reasons.
         long nowMs = ticker.read() / 1_000_000;
         long previous = lastWarningMs.get();
         if (nowMs < previous + WARNING_INTERVAL_MS || !lastWarningMs.compareAndSet(previous, nowMs)) {
             return;
         }
-        Object[] args = new Object[extraArgs.length + 1];
+        Object[] args = new Object[extraArgs.length + 2];
         args[0] = sanitizeUsername(username);
-        System.arraycopy(extraArgs, 0, args, 1, extraArgs.length);
+        args[1] = addressLog.format(address);
+        System.arraycopy(extraArgs, 0, args, 2, extraArgs.length);
         logger.warn(format, args);
     }
 

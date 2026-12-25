@@ -16,6 +16,7 @@ import com.github.games647.craftapi.resolver.MojangResolver;
 import com.github.games647.fastlogin.bukkit.BukkitLoginSession;
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.core.shared.FastLoginCore;
+import com.github.games647.fastlogin.core.shared.PlayerAddressLog;
 import io.netty.channel.Channel;
 import io.netty.channel.DefaultEventLoop;
 import net.md_5.bungee.config.Configuration;
@@ -72,6 +73,7 @@ class SessionEncryptionOrderTest {
         when(plugin.getLog()).thenReturn(logger);
         when(plugin.getConfig()).thenReturn(mock(FileConfiguration.class));
         when(core.getConfig()).thenReturn(config);
+        when(core.getAddressLog()).thenReturn(new PlayerAddressLog(false));
         when(core.getResolver()).thenReturn(resolver);
         when(core.getMessage(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(player.getAddress()).thenReturn(address);

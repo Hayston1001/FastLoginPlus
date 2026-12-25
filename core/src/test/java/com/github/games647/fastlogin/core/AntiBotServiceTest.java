@@ -12,16 +12,19 @@ import com.github.games647.fastlogin.core.antibot.IpBanManager;
 import com.github.games647.fastlogin.core.antibot.PerIpRateLimiter;
 import com.github.games647.fastlogin.core.antibot.TickingRateLimiter;
 import com.github.games647.fastlogin.core.antibot.TrustedIpSet;
+import com.github.games647.fastlogin.core.shared.PlayerAddressLog;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -52,6 +55,28 @@ class AntiBotServiceTest {
         ticker.add(Duration.ofSeconds(10));
         assertEquals(Action.Block, service.onIncomingConnection(addr("1.2.3.5"), "next"));
         assertEquals(2, mockingDetails(log).getInvocations().size());
+    }
+
+    @Test
+    void rejectionLogsRespectAddressSettingWithoutChangingBans() {
+        for (boolean enabled : new boolean[]{false, true}) {
+            FakeTicker ticker = new FakeTicker(0);
+            Logger log = mock(Logger.class);
+            IpBanManager bans = new IpBanManager(ticker);
+            PlayerAddressLog policy = new PlayerAddressLog(enabled);
+            AntiBotService service = new AntiBotService(log, true, () -> true,
+                    new TrustedIpSet(Collections.emptySet()), bans,
+                    new PerIpRateLimiter(ticker, 1, 1000, 1, 1000), 60_000, ticker, policy);
+            InetSocketAddress endpoint = addr("2001:db8::1");
+            assertEquals(Action.Continue, service.onIncomingConnection(endpoint, "first"));
+            assertEquals(Action.Block, service.onIncomingConnection(endpoint, "next"));
+            assertTrue(bans.isBanned(endpoint.getAddress()));
+            assertArrayEquals(new Object[]{"Anti-Bot: per-IP limit exceeded, banning {} ({}) for {}ms",
+                    "next", enabled ? endpoint.toString() : "<hidden>", 60_000L},
+                    mockingDetails(log).getInvocations().iterator().next().getArguments());
+            String message = "Request failed: ?ip=192.0.2.1";
+            assertEquals(enabled ? message : "IOException", policy.sessionError(new IOException(message)));
+        }
     }
 
     // --- enabled flag ---

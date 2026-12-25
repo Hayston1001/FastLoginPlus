@@ -44,7 +44,7 @@ final class ProtocolLibCompat {
                     TemporaryPlayerFactory.class, "getInjectorFromPlayer", Player.class
             );
             if (accessor == null) {
-                debugLog(log, debug, player,
+                debugLog(log, debug,
                         "ProtocolLib API drift — TemporaryPlayerFactory.getInjectorFromPlayer is "
                                 + "unavailable, treating connection as gone", null);
                 return null;
@@ -52,7 +52,7 @@ final class ProtocolLibCompat {
 
             return (NettyChannelInjector) accessor.invoke(null, player);
         } catch (Exception ex) {
-            debugLog(log, debug, player, "Failed to resolve ProtocolLib injector", ex);
+            debugLog(log, debug, "Failed to resolve ProtocolLib injector", ex);
             return null;
         }
     }
@@ -74,7 +74,7 @@ final class ProtocolLibCompat {
         try {
             return FuzzyReflection.getFieldValue(injector, Channel.class, true);
         } catch (Exception ex) {
-            debugLog(log, debug, player, "Failed to resolve Netty channel of ProtocolLib injector", ex);
+            debugLog(log, debug, "Failed to resolve Netty channel of ProtocolLib injector", ex);
             return null;
         }
     }
@@ -126,21 +126,21 @@ final class ProtocolLibCompat {
         } catch (Exception ex) {
             // Narrow race: the connection can drop between the isConnectionActive()
             // check and the send above.
-            debugLog(log, debug, player, "Failed to send the login-phase disconnect", ex);
+            debugLog(log, debug, "Failed to send the login-phase disconnect", ex);
         }
 
         try {
             //tell the server that we want to close the connection
             player.kickPlayer("Disconnect");
         } catch (RuntimeException ex) {
-            debugLog(log, debug, player, "Failed to close the refused login", ex);
+            debugLog(log, debug, "Failed to close the refused login", ex);
         }
         return sent;
     }
 
-    private static void debugLog(Logger log, boolean debug, Player player, String message, Exception ex) {
+    private static void debugLog(Logger log, boolean debug, String message, Exception ex) {
         if (debug) {
-            log.info("{} — player: {}, error: {}", message, player, ex == null ? "n/a" : ex.toString());
+            log.info("{} — error: {}", message, ex == null ? "n/a" : ex.getClass().getSimpleName());
         }
     }
 }

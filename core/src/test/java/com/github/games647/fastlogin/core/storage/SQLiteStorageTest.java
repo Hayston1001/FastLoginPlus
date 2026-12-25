@@ -22,6 +22,7 @@ import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -540,6 +542,18 @@ class SQLiteStorageTest {
         assertFalse(row.isFloodgateMigrated());
         assertTrue(storage.saveQuietly(row));
         assertFalse(storage.loadProfile("Steve").isFloodgateMigrated());
+    }
+
+    @Test
+    void failedSaveLogsOnlyTheNameInsteadOfTheProfileWithLastIp() throws Exception {
+        StoredProfile row = new StoredProfile(null, "Steve", false, FloodgateState.FALSE, "192.0.2.1");
+        try (Connection con = storage.dataSource.getConnection();
+             Statement stmt = con.createStatement()) {
+            stmt.executeUpdate("CREATE TRIGGER reject_save BEFORE INSERT ON premium "
+                    + "BEGIN SELECT RAISE(ABORT, 'write rejected'); END");
+        }
+        assertFalse(storage.saveQuietly(row));
+        verify(logger).error(eq("Failed to save profile for {}"), eq("Steve"), any(SQLException.class));
     }
 
     @Test

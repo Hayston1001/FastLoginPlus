@@ -102,7 +102,7 @@ final class FloodgateAccess {
             return false;
         }
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Running floodgate handling for {}", player);
+            plugin.getLog().info("Running floodgate handling for {}", player.getUsername());
         }
         plugin.getScheduler().runAsync(new FloodgateAuthTask(plugin.getCore(), player, bedrock, server));
         return true;

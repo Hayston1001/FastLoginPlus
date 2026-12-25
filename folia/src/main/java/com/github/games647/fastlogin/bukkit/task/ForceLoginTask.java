@@ -146,10 +146,10 @@ public class ForceLoginTask extends ForceLoginManagement<Player, CommandSender, 
             return false;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            plugin.getLog().error("Interrupted while checking online status for {}", player, ex);
+            plugin.getLog().error("Interrupted while checking online status for {}", player.getName(), ex);
             return false;
         } catch (ExecutionException | RuntimeException ex) {
-            plugin.getLog().error("Failed to perform thread-safe online check for {}", player, ex);
+            plugin.getLog().error("Failed to perform thread-safe online check for {}", player.getName(), ex);
             return false;
         } finally {
             check.cancel(false);

@@ -14,11 +14,9 @@ import org.slf4j.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class ProtocolLibCompatTest {
 
@@ -28,7 +26,7 @@ class ProtocolLibCompatTest {
 
         assertFalse(ProtocolLibCompat.isConnectionActive(log, false, mock(Player.class)));
         // a non-temporary player is the normal "no injector" case — nothing is logged
-        verify(log, never()).info(anyString(), any(), any(), any());
+        verifyNoInteractions(log);
     }
 
     @Test
@@ -37,7 +35,7 @@ class ProtocolLibCompatTest {
 
         assertFalse(ProtocolLibCompat.isConnectionActive(log, false,
                 TemporaryPlayerFactory.createTemporaryPlayer()));
-        verify(log, never()).info(anyString(), any(), any(), any());
+        verifyNoInteractions(log);
     }
 
     @Test
@@ -48,7 +46,7 @@ class ProtocolLibCompatTest {
 
         assertFalse(ProtocolLibCompat.isConnectionActive(log, true, ghost));
         // the cast failure must not vanish silently — it is reported in debug mode
-        verify(log).info(anyString(), any(), any(), any());
+        verify(log).info("{} — error: {}", "Failed to resolve ProtocolLib injector", "ClassCastException");
     }
 
     @Test

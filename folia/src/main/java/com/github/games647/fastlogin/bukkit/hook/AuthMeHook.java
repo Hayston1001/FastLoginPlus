@@ -94,7 +94,7 @@ public class AuthMeHook implements AuthPlugin<Player>, PreLoginAuthPlugin, Liste
     public boolean forceLogin(Player player) {
         if (!currentPlayer(player) || authmeAPI.isAuthenticated(player)) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().warn(ALREADY_AUTHENTICATED, player);
+                plugin.getLog().warn(ALREADY_AUTHENTICATED, player.getName());
             }
             return false;
         }

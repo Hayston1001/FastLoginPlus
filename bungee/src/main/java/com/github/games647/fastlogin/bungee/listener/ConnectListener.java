@@ -184,7 +184,8 @@ public class ConnectListener implements Listener {
         String username = connection.getName();
 
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Incoming login request for {} from {}", username, connection.getSocketAddress());
+            plugin.getLog().info("Incoming login request for {} from {}", username,
+                    plugin.getCore().getAddressLog().format(address));
         }
 
         Action action = antiBotService.onIncomingConnection(address, username);
@@ -573,8 +574,8 @@ public class ConnectListener implements Listener {
             }
 
             if (plugin.getCore().isDebug()) {
-                String format = "Overridden UUID from {} to {} (based of {}) on {}";
-                plugin.getLog().info(format, oldPremiumId, offlineUUID, username, connection);
+                plugin.getLog().info("Overridden UUID from {} to {} for {} on {}", oldPremiumId, offlineUUID,
+                        username, plugin.getCore().getAddressLog().format(connection.getSocketAddress()));
             }
         } catch (Exception ex) {
             plugin.getLog().error("Failed to set offline uuid of {}", username, ex);

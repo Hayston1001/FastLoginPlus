@@ -40,6 +40,29 @@ class AntiBotConfigMigrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"config.yml", "config-proxy.yml"})
+    void playerAddressVisibilityIsIndependentOfDebug(String template) throws Exception {
+        InetSocketAddress address = new InetSocketAddress("192.0.2.1", 25565);
+        for (boolean show : new boolean[]{false, true}) {
+            Path directory = Files.createDirectory(folder.resolve(Boolean.toString(show)));
+            Path file = directory.resolve("config.yml");
+            String settings = show ? "debug: false\nlog-player-ip: true\n" : "debug: true\n";
+            Files.write(file, settings.getBytes(StandardCharsets.UTF_8));
+            PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
+            when(plugin.getLog()).thenReturn(mock(Logger.class));
+            when(plugin.getPluginFolder()).thenReturn(directory);
+            FastLoginCore<Object, Object, PlatformPlugin<Object>> core = new FastLoginCore<>(plugin);
+            core.setConfigTemplate(template);
+            core.load();
+
+            assertEquals(!show, core.isDebug());
+            assertEquals(show, ConfigurationProvider.getProvider(YamlConfiguration.class)
+                    .load(file.toFile()).get("log-player-ip"));
+            assertEquals(show ? address.toString() : "<hidden>", core.getAddressLog().format(address));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config.yml", "config-proxy.yml"})
     void scalarAntiBotIsReplacedByTheTemplateSection(String template) throws Exception {
         Path file = folder.resolve("config.yml");
         Files.write(file, "anti-bot: false\n".getBytes(StandardCharsets.UTF_8));

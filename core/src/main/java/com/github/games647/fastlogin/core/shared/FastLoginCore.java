@@ -136,6 +136,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     /** Typed values read once at load; the config object is not reloaded at runtime. */
     private boolean debugEnabled;
+    private PlayerAddressLog addressLog = new PlayerAddressLog(false);
     private boolean secondAttemptCrackedEnabled;
 
     /**
@@ -250,6 +251,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         // Read these once: typed helpers warn on a wrong type, and isDebug() is
         // called on hot logging paths where a warning per call would flood the log.
         debugEnabled = readBoolean("debug");
+        addressLog = new PlayerAddressLog(readBoolean("log-player-ip"));
         secondAttemptCrackedEnabled = readBoolean("secondAttemptCracked");
 
         // 2. Determine language file based on config
@@ -562,7 +564,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         IpBanManager ipBanManager = new IpBanManager(ticker);
 
         return new AntiBotService(plugin.getLog(), enabled, globalLimiter,
-                trustedIpSet, ipBanManager, perIpLimiter, banDurationMs, ticker);
+                trustedIpSet, ipBanManager, perIpLimiter, banDurationMs, ticker, addressLog);
     }
 
     private Configuration loadFile(String fileName) throws IOException {
@@ -820,6 +822,10 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     public boolean isDebug() {
         return config != null && debugEnabled;
+    }
+
+    public PlayerAddressLog getAddressLog() {
+        return addressLog;
     }
 
     public PasswordGenerator<P> getPasswordGenerator() {

@@ -32,14 +32,14 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
         premiumHandlingAllowed = false;
         if (!isOnline(player)) {
             if (core.isDebug()) {
-                core.getPlugin().getLog().info("Player {} disconnected", player);
+                core.getPlugin().getLog().info("Player {} disconnected", getName(player));
             }
             return;
         }
 
         if (session == null) {
             if (core.isDebug()) {
-                core.getPlugin().getLog().info("No valid session found for {}", player);
+                core.getPlugin().getLog().info("No valid session found for {}", getName(player));
             }
             return;
         }

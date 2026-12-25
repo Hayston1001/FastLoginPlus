@@ -1172,7 +1172,10 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     && account == com.github.games647.fastlogin.core.shared.LoginMethodDecider
                             .AccountState.PASSWORD_ACCOUNT) {
                 queuePasswordNotice(address, playerName, "premium-password-login");
-                debugLog("Queued premium-password-login for {} (address={})", playerName, address);
+                if (core.isDebug()) {
+                    logger.info("Queued premium-password-login for {} (address={})", playerName,
+                            core.getAddressLog().format(address));
+                }
             } else if (outcome == com.github.games647.fastlogin.core.shared.LoginMethodDecider.Outcome.PASSWORD
                     && verified && !autoLogin
                     && account == com.github.games647.fastlogin.core.shared.LoginMethodDecider
@@ -1306,7 +1309,10 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             return false;
         }
         String notice = takePasswordNotice(player);
-        debugLog("Pending login notice for {} at {}: {}", player.getName(), player.getAddress(), notice);
+        if (core.isDebug()) {
+            logger.info("Pending login notice for {} at {}: {}", player.getName(),
+                    core.getAddressLog().format(address), notice);
+        }
         if ("premium-policy-disabled".equals(notice)) {
             sendPremiumPolicyNotice(player);
         } else if (notice != null) {

@@ -105,7 +105,7 @@ public class BungeeListener implements PluginMessageListener {
         if (targetPlayer.hasMetadata(plugin.getName())) {
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("Ignoring duplicate proxy action {} for already authenticated {}",
-                        loginMessage, targetPlayer);
+                        loginMessage.getType(), targetPlayer.getName());
             }
         } else {
             readMessage(targetPlayer, loginMessage);
@@ -183,7 +183,7 @@ public class BungeeListener implements PluginMessageListener {
                     startLoginTaskIfReady(player, playerSession);
                 }
             } catch (Exception ex) {
-                plugin.getLog().error("Failed to query isRegistered for player: {}", player, ex);
+                plugin.getLog().error("Failed to query isRegistered for player: {}", playerName, ex);
             }
         });
     }
