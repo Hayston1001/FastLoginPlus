@@ -19,7 +19,6 @@ import com.github.games647.fastlogin.bungee.event.BungeeFastLoginAntiBotEvent;
 import com.github.games647.fastlogin.core.hooks.bedrock.FloodgateService;
 import com.github.games647.fastlogin.core.shared.ForwardingAttributes;
 import com.github.games647.fastlogin.core.shared.LoginProfilePersistence;
-import com.github.games647.fastlogin.core.shared.LoginSession;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 import com.github.games647.fastlogin.protocol.CrackedNoticeClaim;
 import com.github.games647.fastlogin.protocol.IdentityClaim;
@@ -34,6 +33,7 @@ import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.LoginEvent;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PreLoginEvent;
+import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.event.ServerConnectedEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
@@ -221,7 +221,7 @@ public class ConnectListener implements Listener {
         //with the offline uuid this makes it possible to set the skin then
         PendingConnection connection = loginEvent.getConnection();
         if (connection.isOnlineMode()) {
-            LoginSession session = plugin.getSession().get(connection);
+            BungeeLoginSession session = plugin.getSession().get(connection);
             // no FLP session exists for unknown players when the
             // proxy itself runs in online mode (or a third-party plugin enabled
             // it) — skip instead of NPE-ing on the event thread
@@ -272,21 +272,19 @@ public class ConnectListener implements Listener {
                 // The early channel also carries the identity facts (both proxy
                 // kinds ride the forwarded profile attributes), so a
                 // Paper/Folia backend can decide before AuthMe's dialog opens.
-                attachIdentityFacts(connection, verifiedUsername, verifiedUUID, session);
+                if (!isBedrock(connection, session)) {
+                    IdentityClaim claim = captureIdentity(connection, verifiedUsername, verifiedUUID, session);
+                    attachIdentityFacts(connection, claim);
+                }
             } else {
                 plugin.getLog().warn("Unexpected connection type {} — cannot update the login"
                         + " profile for {}", connection.getClass().getName(), verifiedUsername);
             }
         } else {
-            LoginSession session = plugin.getSession().get(connection);
-            boolean bedrock = plugin.getFloodgateService() != null
-                    && plugin.getFloodgateService().isBedrockPlayer(connection.getUniqueId());
-            if (!bedrock && session != null
+            BungeeLoginSession session = plugin.getSession().get(connection);
+            if (session != null && !isBedrock(connection, session)
                     && session.getIdentityDecision() == IdentityClaim.Decision.OFFLINE) {
-                session.computeFacts(plugin.getCore());
-                IdentityClaim claim = new IdentityClaim(IdentityClaim.Decision.OFFLINE, connection.getName(),
-                        connection.getUniqueId(), null, session.getFacts(), null,
-                        System.currentTimeMillis(), UUID.randomUUID());
+                IdentityClaim claim = captureIdentity(connection, connection.getName(), null, session);
                 // Try early, warn once on failure, keep admission and the
                 // onServerConnected late sender intact. Never reject all offline players.
                 earlyDeclarations.attach(connection, claim, ProxyServer.getInstance().getConfig().getUuid());
@@ -363,7 +361,54 @@ public class ConnectListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void refreshBedrockClaim(net.md_5.bungee.api.event.ServerConnectEvent event) {
+    public void refreshIdentityClaim(ServerConnectEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
+        PendingConnection connection = event.getPlayer().getPendingConnection();
+        BungeeLoginSession session = plugin.getSession().get(connection);
+        IdentityClaim saved = session == null ? null : session.getForwardingIdentity();
+        if (saved == null || !saved.getPlayerName().equals(connection.getName())
+                || !saved.getForwardedUuid().equals(connection.getUniqueId())
+                || (saved.getDecision() == IdentityClaim.Decision.PREMIUM_VERIFIED) != connection.isOnlineMode()) {
+            return;
+        }
+        try {
+            if (!isBedrock(connection, session)) {
+                reissueIdentity(connection, saved);
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            plugin.getLog().warn("Could not refresh identity for {} (errorType={})",
+                    saved.getPlayerName(), failure.getClass().getSimpleName());
+        }
+    }
+
+    private void reissueIdentity(PendingConnection connection, IdentityClaim saved) {
+        // Skin plugins can replace the whole property array after LoginEvent.
+        IdentityClaim fresh = new IdentityClaim(saved.getDecision(), saved.getPlayerName(), saved.getForwardedUuid(),
+                saved.getVerifiedMojangUuid(), saved.getFacts(), null, System.currentTimeMillis(), UUID.randomUUID());
+        if (fresh.getDecision() == IdentityClaim.Decision.OFFLINE) {
+            earlyDeclarations.attach(connection, fresh, ProxyServer.getInstance().getConfig().getUuid());
+        } else {
+            attachIdentityFacts(connection, fresh);
+        }
+        UUID verified = fresh.getVerifiedMojangUuid();
+        if (verified != null && !verified.equals(fresh.getForwardedUuid())) {
+            attachPremiumAttestation(connection, fresh.getPlayerName(), verified);
+        } else {
+            LoginProfileProperties.remove(loginProfile(connection), ForwardingAttributes.PREMIUM_UUID_LEGACY,
+                    error -> plugin.getLog().warn("Could not clear stale premium UUID for {}", fresh.getPlayerName()));
+        }
+    }
+
+    private boolean isBedrock(PendingConnection connection, BungeeLoginSession session) {
+        FloodgateService floodgate = plugin.getFloodgateService();
+        return session.isBedrockVerified()
+                || (floodgate != null && floodgate.isBedrockPlayer(connection.getUniqueId()));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void refreshBedrockClaim(ServerConnectEvent event) {
         if (!event.isCancelled() && plugin.getFloodgateService() != null) {
             attachBedrockClaim(event.getPlayer().getPendingConnection());
         }
@@ -479,23 +524,27 @@ public class ConnectListener implements Listener {
     }
 
     /**
-     * Hands the backend the identity facts for this verified login as a login
-     * profile property (the early channel is the forwarded attributes on both
-     * proxy kinds), with an HMAC keyed by the existing proxy UUID. The key itself
-     * is not included in the forwarded claim.
+     * Saves the login facts before attempting to write the mutable profile.
      *
      * @param connection   the login connection being established
      * @param username     the player name
-     * @param verifiedUUID the Mojang UUID verified for this connection
+     * @param verifiedUUID the verified Mojang UUID, or null for offline Java
      * @param session      the login session holding the facts
+     * @return the initial declaration
      */
-    private void attachIdentityFacts(PendingConnection connection, String username,
-                                     UUID verifiedUUID, LoginSession session) {
+    private IdentityClaim captureIdentity(PendingConnection connection, String username,
+                                          UUID verifiedUUID, BungeeLoginSession session) {
         session.computeFacts(plugin.getCore());
         IdentityClaim claim = new IdentityClaim(verifiedUUID == null ? IdentityClaim.Decision.OFFLINE
                 : IdentityClaim.Decision.PREMIUM_VERIFIED,
                 username, connection.getUniqueId(), verifiedUUID, session.getFacts(), null,
                 System.currentTimeMillis(), UUID.randomUUID());
+        session.setForwardingIdentity(claim);
+        return claim;
+    }
+
+    private void attachIdentityFacts(PendingConnection connection, IdentityClaim claim) {
+        String username = claim.getPlayerName();
         boolean attached = LoginProfileProperties.attachIdentity(loginProfile(connection), claim,
                 ProxyServer.getInstance().getConfig().getUuid(),
                 failure -> plugin.getLog().warn("Could not attach the identity facts for {}"
