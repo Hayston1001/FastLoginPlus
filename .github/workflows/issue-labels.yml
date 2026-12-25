@@ -53,11 +53,20 @@ jobs:
               { pattern: /\bfabric(?=$|[^a-z_])/i, name: 'Fabric' },
             ];
             const { owner, repo } = context.repo;
-            const labels = platforms
-              .filter((platform) => platform.pattern.test(section[1]))
-              .map((platform) => platform.name);
-            if (labels.length) {
-              await github.rest.issues.addLabels({
-                owner, repo, issue_number: context.issue.number, labels
-              });
+            const issue_number = context.issue.number;
+            const managed = new Set(platforms.map((platform) => platform.name));
+            const desired = new Set(
+              platforms
+                .filter((platform) => platform.pattern.test(section[1]))
+                .map((platform) => platform.name)
+            );
+            const current = context.payload.issue.labels.map((label) => label.name);
+            const missing = [...desired].filter((label) => !current.includes(label));
+            const stale = current.filter((label) => managed.has(label) && !desired.has(label));
+
+            if (missing.length) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: missing });
+            }
+            for (const label of stale) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number, name: label });
             }
