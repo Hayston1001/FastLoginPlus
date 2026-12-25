@@ -58,9 +58,9 @@ final class FabricUpdateChecker {
             }
         } catch (Exception error) {
             String reason = error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName();
-            logger.warn("Update check failed, network unreachable: {}", reason);
+            logger.warn("Update check failed ({}); set check-update: false to disable", reason);
             if (debug) {
-                logger.info("Update check failed (full trace)", error);
+                logger.info("Update check failure details", error);
             }
         }
         return false;

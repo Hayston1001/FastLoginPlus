@@ -73,10 +73,11 @@ public class FloodgateService extends BedrockService<FloodgatePlayer> {
      * </ul>
      *
      * @param key the key of the entry in config.yml
-     * @return <b>true</b> if the entry's value is "true", "false", or "linked"
+     * @return <b>true</b> if the entry's value is "true", "false", "linked", or "no-conflict"
      */
     public boolean isValidFloodgateConfigString(String key) {
-        String value = core.getConfig().get(key).toString().toLowerCase(Locale.ENGLISH);
+        Object configured = core.getConfig().get(key);
+        String value = configured.toString().toLowerCase(Locale.ENGLISH);
         switch (value) {
             case "true":
             case "linked":
@@ -84,7 +85,12 @@ public class FloodgateService extends BedrockService<FloodgatePlayer> {
             case "no-conflict":
                 return true;
             default:
-                core.getPlugin().getLog().error("Invalid value detected for {} in FastLogin/config.yml.", key);
+                String expected = "allowFloodgateNameConflict".equals(key)
+                        ? "true or false"
+                        : "true, false, linked or no-conflict";
+                core.getPlugin().getLog().error(
+                        "Invalid config.yml value '{}' for {}: expected {}",
+                        configured, key, expected);
                 return false;
         }
     }

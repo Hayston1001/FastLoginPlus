@@ -32,12 +32,14 @@ import com.github.games647.fastlogin.bukkit.BukkitLoginSession;
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.bukkit.InetUtils;
 import com.github.games647.fastlogin.bukkit.listener.protocollib.packet.ClientPublicKey;
+import com.github.games647.fastlogin.core.shared.PlayerAddressLog;
 import org.bukkit.entity.Player;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.GeneralSecurityException;
@@ -54,13 +56,6 @@ import static com.comphenix.protocol.PacketType.Login.Server.DISCONNECT;
 public class VerifyResponseTask implements Runnable {
 
     private static final String ENCRYPTION_CLASS_NAME = "MinecraftEncryption";
-    private static final String ADDRESS_VERIFY_WARNING = "This indicates the use of reverse-proxy like HAProxy, "
-            + "TCPShield, BungeeCord, Velocity, etc. "
-            + "By default (configurable in the config) this plugin requests Mojang to verify the connecting IP "
-            + "to this server with the one used to log into Minecraft to prevent MITM attacks. In "
-            + "order to work this security feature, the actual client IP needs to be forwarding "
-            + "(keyword IP forwarding). This process will also be useful for other server "
-            + "features like IP banning, so that it doesn't ban the proxy IP.";
 
     private final FastLoginBukkit plugin;
     private final PacketEvent packetEvent;
@@ -225,29 +220,9 @@ public class VerifyResponseTask implements Runnable {
                 // the definitive "not premium" verdict: the only thing
                 // that counts towards the same-name cracked observation
                 plugin.getCore().recordDefiniteFailure(requestedUsername);
-                disconnect(
-                        "invalid-session",
-                        "Session server rejected incoming connection for GameProfile {} ({}). Possible reasons are "
-                                + "1) Client IP address contacting Mojang and server during server join were different "
-                                + "(Do you use a reverse proxy? -> Enable IP forwarding, "
-                                + "or disable the feature in the config). "
-                                + "2) Player is offline, but tried to bypass the authentication "
-                                + "3) Client uses an outdated username for connecting (Fix: Restart client)",
-                        requestedUsername, plugin.getCore().getAddressLog().format(address)
-                );
-
-                if (InetUtils.isLocalAddress(address)) {
-                    plugin.getLog().warn(
-                            "The incoming request for player {} uses a local IP address",
-                            requestedUsername
-                    );
-                } else {
-                    plugin.getLog().warn("If you think this is an error, please verify that the incoming "
-                            + "IP address {} is not associated with a server hosting company.",
-                            plugin.getCore().getAddressLog().format(address));
-                }
-
-                plugin.getLog().warn(ADDRESS_VERIFY_WARNING);
+                disconnect("invalid-session", "{}", sessionRejectionDiagnostic(
+                        requestedUsername, address, plugin.getCore().getAddressLog(),
+                        plugin.getCore().getConfig().getBoolean("useProxyAgnosticResolver", true)));
                 return;
             } catch (IOException ioEx) {
                 if (!active()) {
@@ -471,6 +446,24 @@ public class VerifyResponseTask implements Runnable {
         resolved = new EncryptionMethods(keyMethod, encryptionMethod, cipherMethod);
         encryptionMethods = resolved;
         return resolved;
+    }
+
+    static String sessionRejectionDiagnostic(String username, InetAddress address,
+                                             PlayerAddressLog addressLog, boolean useProxyAgnosticResolver) {
+        String diagnostic = "Mojang rejected the session for " + username
+                + " (address=" + addressLog.format(address) + "). "
+                + "Possible reasons: the player is offline, or the client uses an outdated username "
+                + "(restart the client).";
+        // MojangResolver omits the IP parameter for IPv6 and when proxy-agnostic verification is on.
+        boolean ipChecked = !useProxyAgnosticResolver
+                && address != null && !(address instanceof Inet6Address);
+        if (ipChecked) {
+            diagnostic += InetUtils.isLocalAddress(address)
+                    ? " The server sees a local client address; check IP forwarding."
+                    : " An IP mismatch is also possible; check IP forwarding "
+                            + "if clients connect through a proxy.";
+        }
+        return diagnostic;
     }
 
     private void disconnect(String reasonKey, String logMessage, Object... arguments) {

@@ -78,9 +78,8 @@ public abstract class FloodgateManagement<P extends C, C, L extends LoginSession
             if (profile.isFloodgateMigrated()) {
                 if (profile.getFloodgate() == FloodgateState.TRUE && isLinked) {
                     if (core.isDebug()) {
-                        core.getPlugin().getLog()
-                                .info("Player {} is already stored by FastLogin as a non-linked Bedrock Edition player",
-                                        username);
+                        core.getPlugin().getLog().info(
+                                "Keeping non-linked Bedrock record for {} on a linked connection", username);
                     }
                     return;
                 } else if (profile.getFloodgate() == FloodgateState.FALSE && isLinked) {
@@ -131,7 +130,7 @@ public abstract class FloodgateManagement<P extends C, C, L extends LoginSession
             }
         } catch (Exception ex) {
             core.getPlugin().getLog().error(
-                    "An error has occurred while checking if player {} is registered",
+                    "Could not check whether Bedrock player {} is registered; keeping the existing login flow",
                     username, ex);
             return;
         }
@@ -143,9 +142,10 @@ public abstract class FloodgateManagement<P extends C, C, L extends LoginSession
             try {
                 premiumUUID = core.getResolver().findProfile(username);
             } catch (IOException | RateLimitException e) {
-                core.getPlugin().getLog().error(
-                        "Could not check whether Floodgate Player {}'s name conflicts a premium Java account's name.",
-                        username, e);
+                core.getPlugin().getLog().warn(
+                        "Could not check whether Bedrock player {}'s name conflicts a premium Java account ({}); "
+                                + "keeping the existing login flow",
+                        username, ErrorSummary.describe(e));
                 return;
             }
 

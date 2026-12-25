@@ -125,10 +125,6 @@ public class ProtocolLibListener extends PacketAdapter {
 
         try {
             if (packetType == START) {
-                if (plugin.getCore().isDebug()) {
-                    plugin.getLog().info("Login request received from {}",
-                            plugin.getCore().getAddressLog().format(sender.getAddress()));
-                }
                 if (plugin.getFloodgateService() != null) {
                     boolean success = processFloodgateTasks(packetEvent);
                     if (!success) {
@@ -198,16 +194,16 @@ public class ProtocolLibListener extends PacketAdapter {
     private @NotNull PacketType getOverriddenType(PacketType packetType) {
         if (packetType.isDynamic()) {
             String vanillaName = packetType.getPacketClass().getName();
-            if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("Overriding packet type for unregistered packet type to fix ProtocolLib bug");
-            }
+            PacketType mapped = null;
             if (vanillaName.endsWith("ServerboundHelloPacket")) {
-                return START;
+                mapped = START;
+            } else if (vanillaName.endsWith("ServerboundKeyPacket")) {
+                mapped = ENCRYPTION_BEGIN;
             }
-
-            if (vanillaName.endsWith("ServerboundKeyPacket")) {
-                return ENCRYPTION_BEGIN;
+            if (mapped != null && plugin.getCore().isDebug()) {
+                plugin.getLog().info("Mapped dynamic packet {} to {}", vanillaName, mapped);
             }
+            return mapped != null ? mapped : packetType;
         }
 
         return packetType;

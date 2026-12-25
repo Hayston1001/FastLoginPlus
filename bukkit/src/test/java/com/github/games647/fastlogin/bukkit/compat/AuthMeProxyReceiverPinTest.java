@@ -158,11 +158,11 @@ class AuthMeProxyReceiverPinTest {
     }
 
     @Test
-    void absentPluginIsAnInfoSkip() throws Exception {
+    void absentPluginIsSilentlySkipped() throws Exception {
         AuthMePremiumIntegrator result = integrator();
         when(detector.isAuthMePresent()).thenReturn(false);
         assertTrue(result.pinProxyAutoLoginOff());
-        verify(logger).info(contains("absent"));
+        verifyNoInteractions(logger);
         assertEquals(0, injector.settings.saves);
     }
 

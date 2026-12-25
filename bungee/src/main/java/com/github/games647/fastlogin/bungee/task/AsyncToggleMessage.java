@@ -206,10 +206,6 @@ public class AsyncToggleMessage implements Runnable {
                         "Mojang UUID unresolved for {} during premium toggle (uuid-unresolved)",
                         targetPlayer);
             }
-            if (core.isDebug()) {
-                core.getPlugin().getLog().info("Mojang UUID resolution for {}: {}", targetPlayer,
-                        playerProfile.getId());
-            }
         } catch (Exception e) {
             core.getPlugin().getLog().warn(
                 "Failed to resolve Mojang UUID for {} during premium toggle (uuid-unresolved)",

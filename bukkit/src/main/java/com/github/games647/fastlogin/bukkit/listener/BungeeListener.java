@@ -130,9 +130,6 @@ public class BungeeListener implements PluginMessageListener {
         String playerName = message.getPlayerName();
         Type type = message.getType();
 
-        if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Player info {} command for {} from proxy", type, playerName);
-        }
         if (type != Type.CRACKED && message.getFacts().policyDeclared() && !message.isAutoLogin()) {
             // REGISTER must also reach the policy decision for existing password accounts.
             onLoginMessage(player, playerName, message);
@@ -209,7 +206,7 @@ public class BungeeListener implements PluginMessageListener {
             result = plugin.getBungeeManager().didJoinEventFired(player);
         }
         if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("Delaying force login until join event fired?: {}", result);
+            plugin.getLog().info("Force login task for {}: joinEventFired={}", player.getName(), result);
         }
         if (result) {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);

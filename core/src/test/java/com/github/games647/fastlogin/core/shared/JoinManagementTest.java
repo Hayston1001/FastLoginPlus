@@ -17,6 +17,7 @@ import com.github.games647.fastlogin.core.storage.StoredProfile;
 import net.md_5.bungee.config.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
 import java.sql.SQLException;
@@ -32,7 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -51,6 +54,7 @@ class JoinManagementTest {
     private FastLoginCore<Object, Object, PlatformPlugin<Object>> core;
     private Configuration config;
     private SQLStorage storage;
+    private Logger log;
 
     @BeforeEach
     void setUp() {
@@ -58,7 +62,9 @@ class JoinManagementTest {
         config = mock(Configuration.class);
         storage = mock(SQLStorage.class);
         PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
-        when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
+        log = mock(Logger.class);
+        when(plugin.getLog()).thenReturn(log);
+        when(core.getAddressLog()).thenReturn(new PlayerAddressLog(false));
 
         when(core.getConfig()).thenReturn(config);
         when(core.getStorage()).thenReturn(storage);
@@ -636,6 +642,71 @@ class JoinManagementTest {
         assertEquals(0, mgmt.eventCalls);
         assertEquals(0, mgmt.premiumRequests);
         assertEquals(0, mgmt.crackedSessions);
+    }
+
+    @Test
+    void lookupRetriesAndExhaustionKeepFailureDetails() throws Exception {
+        configureLookupFailure(2, new java.io.IOException("connect timed out"));
+
+        TestSource source = new TestSource();
+        createManagement().onLogin("TestUser", source);
+
+        assertEquals("auth-server-unreachable", source.kicked);
+        verify(log).warn(eq("Mojang profile lookup failed for {} (attempt {}/{}): {}"),
+                eq("TestUser"), eq(1), eq(2), eq("IOException: connect timed out"));
+        verify(log).error(eq("Mojang profile lookup exhausted all {} retries for {}: {}"),
+                eq(2), eq("TestUser"), eq("IOException: connect timed out"));
+    }
+
+    @Test
+    void singleAttemptExhaustionKeepsFailureDetail() throws Exception {
+        configureLookupFailure(1, new java.io.IOException("connect timed out"));
+
+        TestSource source = new TestSource();
+        createManagement().onLogin("TestUser", source);
+
+        assertEquals("auth-server-unreachable", source.kicked);
+        verify(log, never()).warn(eq("Mojang profile lookup failed for {} (attempt {}/{}): {}"),
+                anyString(), anyInt(), anyInt(), any());
+        verify(log).error(eq("Mojang profile lookup exhausted all {} retries for {}: {}"),
+                eq(1), eq("TestUser"), eq("IOException: connect timed out"));
+    }
+
+    @Test
+    void lookupFailureWithoutMessageFallsBackToType() throws Exception {
+        configureLookupFailure(1, new java.io.IOException());
+
+        TestSource source = new TestSource();
+        createManagement().onLogin("TestUser", source);
+
+        verify(log).error(eq("Mojang profile lookup exhausted all {} retries for {}: {}"),
+                eq(1), eq("TestUser"), eq("IOException"));
+    }
+
+    @Test
+    void unexpectedLookupFailureKeepsFailureDetail() throws Exception {
+        configureLookupFailure(2, new IllegalStateException("unexpected state"));
+
+        TestSource source = new TestSource();
+        createManagement().onLogin("TestUser", source);
+
+        assertEquals("auth-server-unreachable", source.kicked);
+        verify(log).error(eq("Unexpected error during Mojang profile lookup for {}: {}"),
+                eq("TestUser"), eq("IllegalStateException: unexpected state"));
+    }
+
+    private void configureLookupFailure(int retryCount, Exception failure) throws Exception {
+        when(storage.loadProfile("TestUser")).thenReturn(newRow());
+        when(config.get("secondAttemptCracked")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(true);
+        when(config.get("autoRegister")).thenReturn(false);
+        when(config.get("offline-whitelist")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(retryCount);
+        when(config.get("mojang-retry-delay")).thenReturn(0L);
+        when(core.getMessage("auth-server-unreachable")).thenReturn("auth-server-unreachable");
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser")).thenThrow(failure);
     }
 
     private StoredProfile existingRow(UUID uuid, boolean consented, boolean observed) {

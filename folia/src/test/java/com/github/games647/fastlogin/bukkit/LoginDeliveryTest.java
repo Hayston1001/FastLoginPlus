@@ -128,10 +128,24 @@ class LoginDeliveryTest {
         when(player.getName()).thenReturn("TestUser");
         when(player.hasMetadata("flp-password-notice")).thenReturn(false, true, true);
         when(player.hasMetadata("flp-premium-policy-notice")).thenReturn(false, true, true);
+        String expectedNotice = null;
+        if (facts != null) {
+            if (policyDisabled) {
+                expectedNotice = "premium-policy-disabled";
+            } else if (consent != IdentityClaim.Consent.YES) {
+                expectedNotice = "premium-password-login";
+            }
+        }
         assertTrue(plugin.deliverPendingLogin(player));
         assertTrue(plugin.deliverPendingLogin(player));
-        verify(logger, times(2)).info(eq("Pending login notice for {} at {}: {}"),
-                eq("TestUser"), eq("<hidden>"), any());
+        // the notice is consumed on the first delivery; the second call has nothing to log
+        if (expectedNotice == null) {
+            verify(logger, never()).info(eq("Pending login notice for {} at {}: {}"),
+                    any(), any(), any());
+        } else {
+            verify(logger, times(1)).info(eq("Pending login notice for {} at {}: {}"),
+                    eq("TestUser"), eq("<hidden>"), eq(expectedNotice));
+        }
         if (facts == null) {
             verify(core, never()).sendLocaleMessage(eq("premium-password-login"), any());
             verify(core, never()).sendLocaleMessage(eq("premium-policy-disabled"), any());

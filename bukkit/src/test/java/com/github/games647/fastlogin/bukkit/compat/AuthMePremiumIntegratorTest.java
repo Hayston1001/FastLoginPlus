@@ -89,6 +89,15 @@ class AuthMePremiumIntegratorTest {
     }
 
     @Test
+    void describeErrorKeepsWrappedCauseTypeWithoutMessage() {
+        InvocationTargetException wrapped = new InvocationTargetException(
+                new IllegalStateException("jdbc:secret"));
+        assertEquals("InvocationTargetException(cause=IllegalStateException)",
+                AuthMePremiumIntegrator.describeError(wrapped));
+        assertEquals("IllegalStateException", AuthMePremiumIntegrator.describeError(wrapped.getCause()));
+    }
+
+    @Test
     void plainPasswordAccountSurvivesRoutineCrackedAdmission() {
         // /flp cracked is also how offline players are admitted; never wipe their password.
         assertFalse(AuthMePremiumIntegrator.shouldRemoveAuthMeRecord(false, true));

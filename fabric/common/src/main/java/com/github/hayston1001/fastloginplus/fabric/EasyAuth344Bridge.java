@@ -663,6 +663,7 @@ final class EasyAuth344Bridge {
     private void requestCracked(ServerPlayer carrier, String name, String actor,
                                 boolean sourceInvoker, Consumer<Component> feedback) {
         AccountState state = null;
+        boolean release = false;
         boolean unbound = false;
         boolean sent = false;
         try {
@@ -680,7 +681,6 @@ final class EasyAuth344Bridge {
                 return;
             }
             Runnable unbind = null;
-            boolean release = false;
             if (state == AccountState.BOUND) {
                 release = ((String) field(entryType, entry, "password")).isEmpty();
                 Object cached = invoke(playersCache, null, "get", String.class, name);
@@ -710,13 +710,12 @@ final class EasyAuth344Bridge {
                 String message = release ? "cracked-release-requested" : "cracked-requested";
                 feedback.accept(FabricMessages.text(message, "{player}", name));
             }
-            LOGGER.info("Cracked request forwarded: actor={} target={} release={}", actor, name, release);
         } catch (RuntimeException failure) {
             LOGGER.error("Cracked request failed: actor={} target={} proxyRequestSent={}", actor, name, sent, failure);
             feedback.accept(FabricMessages.reason(failure, "auth-unavailable"));
         } finally {
-            LOGGER.info("Cracked request: actor={} target={} state={} localUnbound={} proxyRequestSent={}",
-                    actor, name, state, unbound, sent);
+            LOGGER.info("Cracked request: actor={} target={} state={} release={} localUnbound={} proxyRequestSent={}",
+                    actor, name, state, release, unbound, sent);
         }
     }
 
@@ -742,7 +741,6 @@ final class EasyAuth344Bridge {
             // only the request hand-off.
             DeleteConsentWriter.send(carrier, targetName, false, commandProxyIds(carrier));
             sent = true;
-            LOGGER.info("Profile deletion request forwarded: actor={} target={}", actor, targetName);
         } catch (RuntimeException failure) {
             LOGGER.error("Profile deletion request failed: actor={} target={}", actor, targetName, failure);
             feedback.accept(FabricMessages.reason(failure, "auth-unavailable"));

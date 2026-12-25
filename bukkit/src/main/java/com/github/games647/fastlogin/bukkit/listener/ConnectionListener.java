@@ -127,10 +127,10 @@ public class ConnectionListener implements Listener {
             }
 
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("No active login session for {} from {}", player.getName(),
+                plugin.getLog().info("No active login session for {} (address={}); "
+                        + "proxy-driven logins wait for the proxy's force message",
+                        player.getName(),
                         plugin.getCore().getAddressLog().format(player.spigot().getRawAddress()));
-                plugin.getLog().info("Setups using Minecraft proxies will start delayed "
-                    + "when the command from the proxy is received");
             }
         } else {
             Runnable forceLoginTask = new ForceLoginTask(plugin.getCore(), player, session);

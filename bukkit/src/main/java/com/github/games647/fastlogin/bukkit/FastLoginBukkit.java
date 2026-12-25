@@ -180,7 +180,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     public void relayToggleToProxy(String target, boolean activate) {
         Optional<? extends Player> optPlayer = getServer().getOnlinePlayers().stream().findFirst();
         if (!optPlayer.isPresent()) {
-            logger.info("No player online to relay message - queuing pending toggle for {}", target);
+            debugLog("No player online to relay toggle for {}; queued for later delivery", target);
             if (pendingRelayStore.queueToggle(target, activate)) {
                 scheduleToggleRelay(target);
             }
@@ -286,7 +286,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         // in async pre-login and retains pending login/kick delivery at join time.
         if (isPaper()) {
             org.bukkit.event.player.PlayerLoginEvent.getHandlerList().unregister(connectionListener);
-            logger.info("Unregistered PlayerLoginEvent listener to avoid HorriblePlayerLoginEventHack");
+            debugLog("Unregistered PlayerLoginEvent listener (Paper configure event is used instead)");
         }
 
         // Register for Paper's AsyncPlayerConnectionConfigureEvent via reflection
@@ -333,7 +333,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             FlpCommand flpCommand = new FlpCommand(this);
             c.setExecutor(flpCommand);
             c.setTabCompleter(flpCommand);
-            logger.info("Registered /flp command (FlpCommand executor)");
+            debugLog("Registered /flp command");
         });
         if (getCommand("flp") == null) {
             logger.warn("Command /flp is not registered — plugin.yml 'commands: flp' missing "
@@ -874,7 +874,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
      * class won't be found and this silently does nothing.
      */
     private void registerPaperConfigureListener() {
-        logger.info("Attempting to register Paper configure listener...");
         try {
             Class<?> rawClass = Class.forName(
                 "io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent");
@@ -888,9 +887,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 (listener, event) -> onPlayerConfigure(event),
                 this
             );
-            logger.info("Registered Paper configure-phase listener for autoRegister");
+            debugLog("Registered Paper configure-phase listener");
         } catch (ClassNotFoundException e) {
-            logger.info("Paper configure event not available — skipping");
+            debugLog("Paper configure event is not available on this server version");
         } catch (Exception e) {
             logger.warn("Failed to register Paper configure listener", e);
         }
@@ -1677,7 +1676,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             return false;
         }
         String notice = takePasswordNotice(player);
-        if (core.isDebug()) {
+        if (notice != null && core.isDebug()) {
             logger.info("Pending login notice for {} at {}: {}", player.getName(),
                     core.getAddressLog().format(address), notice);
         }
@@ -1860,7 +1859,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 if (pendingRelayStore.clearDelete(targetName)) {
                     try {
                         bungeeManager.sendPluginMessage(sender, new DeletePremiumMessage(targetName, false));
-                        logger.info("Relayed pending delete for {}", targetName);
+                        debugLog("Relayed pending delete for {}", targetName);
                         Bukkit.getScheduler().cancelTask(taskIdHolder[0]);
                     } catch (Exception ex) {
                         // send failed after removal — put the entry back and let

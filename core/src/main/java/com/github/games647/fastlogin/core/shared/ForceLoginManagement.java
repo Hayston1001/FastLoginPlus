@@ -126,7 +126,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                 notifySameNameCracked(persisted);
             }
         } catch (Exception ex) {
-            core.getPlugin().getLog().warn("ERROR ON FORCE LOGIN of {}", getName(player), ex);
+            core.getPlugin().getLog().warn("Force login failed for {}", getName(player), ex);
         }
     }
 
@@ -197,7 +197,9 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                     // turn into one
                     if (core.isDebug()) {
                         core.getPlugin().getLog().info(
-                                "Keeping the auth plugin's own login flow for {}", playerName);
+                                "Keeping the auth plugin's own login flow for {} "
+                                        + "(outcome={}, account={}, autoLogin={})",
+                                playerName, outcome, account, autoLogin);
                     }
                     if (account == LoginMethodDecider.AccountState.READ_FAILURE) {
                         core.getPlugin().sendMessage(player,
@@ -322,10 +324,6 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
     }
 
     public boolean forceRegister(P player) {
-        if (core.isDebug()) {
-            core.getPlugin().getLog().info("Register player {}", getName(player));
-        }
-
         String generatedPassword = core.getPasswordGenerator().getRandomPassword(player);
         AuthPlugin<P> authPlugin = core.getAuthPluginHook();
         boolean success = authPlugin.forceRegister(player, generatedPassword);
@@ -343,10 +341,6 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
     }
 
     public boolean forceLogin(P player) {
-        if (core.isDebug()) {
-            core.getPlugin().getLog().info("Logging player {} in", getName(player));
-        }
-
         boolean success = core.getAuthPluginHook().forceLogin(player);
         if (success) {
             core.sendLocaleMessage("auto-login", player);

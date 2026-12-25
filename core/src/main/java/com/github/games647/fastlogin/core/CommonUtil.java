@@ -53,14 +53,13 @@ public final class CommonUtil {
         Thread.currentThread().setContextClassLoader(pluginLoader);
 
         // Trigger provider search
-        LoggerFactory.getLogger(parent.getName()).info("Initialize logging service");
+        LoggerFactory.getLogger(parent.getName());
         try {
             parent.setLevel(Level.ALL);
             return createJDKLogger(parent);
         } catch (IllegalAccessException | InstantiationException | InvocationTargetException
                  | NoSuchMethodException reflectEx) {
-            parent.log(Level.WARNING, "Cannot create slf4j logging adapter", reflectEx);
-            parent.log(Level.WARNING, "Creating logger instance manually...");
+            parent.log(Level.WARNING, "Cannot create the SLF4J logging adapter; using the default logger", reflectEx);
             return LoggerFactory.getLogger(parent.getName());
         } finally {
             // restore previous class loader

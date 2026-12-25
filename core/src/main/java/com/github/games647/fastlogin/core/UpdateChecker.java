@@ -63,9 +63,9 @@ public class UpdateChecker {
             }
         } catch (Exception e) {
             String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            logger.warn("Update check failed, network unreachable: {}", reason);
+            logger.warn("Update check failed ({}); set check-update: false to disable", reason);
             if (debug) {
-                logger.info("Update check failed (full trace)", e);
+                logger.info("Update check failure details", e);
             }
         }
         return false;

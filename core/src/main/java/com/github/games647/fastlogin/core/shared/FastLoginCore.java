@@ -329,7 +329,8 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             try {
                 addresses.add(InetAddress.getByName(localAddress.replace('-', '.')));
             } catch (UnknownHostException ex) {
-                plugin.getLog().error("IP-Address is unknown to us", ex);
+                plugin.getLog().warn("Invalid ip-addresses entry '{}' — ignoring ({})",
+                        localAddress, ex.getMessage());
             }
         }
 
@@ -1393,7 +1394,6 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     public void close() {
         FastLoginProviderRegistry.detach(this);
         settling = false;
-        plugin.getLog().info("Safely shutting down scheduler. This could take up to one minute.");
 
         if (storage != null) {
             storage.close();

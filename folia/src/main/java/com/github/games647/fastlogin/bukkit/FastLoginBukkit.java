@@ -233,7 +233,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         // through HorriblePlayerLoginEventHack. Folia is Paper-based, even without a proxy.
         // Startup is checked in async pre-login; pending login/kick delivery remains at join time.
         org.bukkit.event.player.PlayerLoginEvent.getHandlerList().unregister(connectionListener);
-        logger.info("Unregistered PlayerLoginEvent listener to avoid HorriblePlayerLoginEventHack");
+        debugLog("Unregistered PlayerLoginEvent listener (Paper configure event is used instead)");
 
         registerPaperConfigureListener();
 
@@ -278,7 +278,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             FlpCommand flpCommand = new FlpCommand(this);
             c.setExecutor(flpCommand);
             c.setTabCompleter(flpCommand);
-            logger.info("Registered /flp command (FlpCommand executor)");
+            debugLog("Registered /flp command");
         });
         if (getCommand("flp") == null) {
             logger.warn("Command /flp is not registered — plugin.yml 'commands: flp' missing "
@@ -599,7 +599,6 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     }
 
     private void registerPaperConfigureListener() {
-        logger.info("Attempting to register Paper configure listener...");
         try {
             Class<?> rawClass = Class.forName(
                 "io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent");
@@ -613,9 +612,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 (listener, event) -> onPlayerConfigure(event),
                 this
             );
-            logger.info("Registered Paper configure-phase listener for autoRegister");
+            debugLog("Registered Paper configure-phase listener");
         } catch (ClassNotFoundException e) {
-            logger.info("Paper configure event not available — skipping");
+            debugLog("Paper configure event is not available on this server version");
         } catch (Exception e) {
             logger.warn("Failed to register Paper configure listener", e);
         }
@@ -1309,7 +1308,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             return false;
         }
         String notice = takePasswordNotice(player);
-        if (core.isDebug()) {
+        if (notice != null && core.isDebug()) {
             logger.info("Pending login notice for {} at {}: {}", player.getName(),
                     core.getAddressLog().format(address), notice);
         }
@@ -1463,7 +1462,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             }
             if (attempt + 1 >= MAX_RELAY_ATTEMPTS) {
                 pendingRelayStore.pauseToggle(target);
-                logger.warn("Paused relay for {} after {} attempts", target, attempt + 1);
+                logger.warn("Paused relay for {} after {} attempts"
+                        + " — the entry stays queued and is retried after a restart", target, attempt + 1);
                 return;
             }
             Player sender = getServer().getOnlinePlayers().stream().findFirst().orElse(null);
@@ -1532,7 +1532,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     try {
                         bungeeManager.sendPluginMessage(sender,
                                 new DeletePremiumMessage(targetName, false));
-                        logger.info("Relayed pending delete for {}", targetName);
+                        debugLog("Relayed pending delete for {}", targetName);
                     } catch (Exception ex) {
                         // send failed after removal — put the entry back and retry
                         pendingRelayStore.queueDelete(targetName);

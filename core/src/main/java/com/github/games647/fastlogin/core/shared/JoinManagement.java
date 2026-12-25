@@ -74,8 +74,7 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
                 profile.setFloodgate(FloodgateState.FALSE);
                 if (core.isDebug()) {
                     core.getPlugin().getLog().info(
-                            "Player {} will be migrated to the v2 database schema as a JAVA user", username
-                    );
+                            "Migrating {} to the v2 database schema as a Java player", username);
                 }
             }
 
@@ -103,8 +102,9 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
                 if (premiumName) {
                     if (!requiresVerification && shouldFallBackToCracked(username)) {
                         if (core.isDebug()) {
-                            core.getPlugin().getLog()
-                                    .info("Unverified premium attempt -> cracked {}", username);
+                            core.getPlugin().getLog().info(
+                                    "Falling back to cracked login for {} after a settled failed verification",
+                                    username);
                         }
                         confirmSameNameCracked(username, profile);
                         if (isValidUsername(source, profile)) {
@@ -114,8 +114,8 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
                     }
 
                     if (core.isDebug()) {
-                        core.getPlugin().getLog()
-                            .info("Requesting premium login for registered player: {}", username);
+                        core.getPlugin().getLog().info(
+                                "Requesting premium verification for existing player {}", username);
                     }
                     if (canUsePremiumAccount(username, profile.getId())) {
                         requestPremiumLogin(source, profile, username, true);
@@ -145,7 +145,8 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
         try {
             if (shouldFallBackToCracked(username)) {
                 if (core.isDebug()) {
-                    core.getPlugin().getLog().info("Unverified premium attempt -> cracked {}", username);
+                    core.getPlugin().getLog().info(
+                            "Falling back to cracked login for {} after a settled failed verification", username);
                 }
 
                 // the previous attempt never verified: record the persistent
@@ -169,17 +170,14 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
                         break;
                     } catch (RateLimitException rateLimitEx) {
                         core.getPlugin().getLog().error(
-                                "Mojang's rate limit reached for {}."
-                                        + " The public IPv4 address of this server issued"
-                                        + " more than 600 Name -> UUID requests within 10 minutes."
-                                        + " After those 10 minutes we can make requests again.",
-                                username);
+                                "Profile lookup rate limit reached for {}; wait about 10 minutes "
+                                        + "or configure HTTP proxies", username);
                         break;
                     } catch (IOException ioEx) {
                         if (attempt < retryCount) {
                             core.getPlugin().getLog().warn(
                                     "Mojang profile lookup failed for {} (attempt {}/{}): {}",
-                                    username, attempt, retryCount, ioEx.getMessage());
+                                    username, attempt, retryCount, ErrorSummary.describe(ioEx));
                             try {
                                 long backoff = Math.min(
                                         retryDelay * (1L << (attempt - 1)), 10_000L);
@@ -193,13 +191,13 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
                             }
                         } else {
                             core.getPlugin().getLog().error(
-                                    "Mojang profile lookup exhausted all {} retries for {}",
-                                    retryCount, username, ioEx);
+                                    "Mojang profile lookup exhausted all {} retries for {}: {}",
+                                    retryCount, username, ErrorSummary.describe(ioEx));
                         }
                     } catch (Exception ex) {
                         core.getPlugin().getLog().error(
-                                "Unexpected error during Mojang profile lookup for {}",
-                                username, ex);
+                                "Unexpected error during Mojang profile lookup for {}: {}",
+                                username, ErrorSummary.describe(ex));
                         break;
                     }
                 }
@@ -257,7 +255,8 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
     protected boolean isValidUsername(LoginSource source, StoredProfile profile) {
         if (bedrockService != null && bedrockService.isUsernameForbidden(profile)) {
             if (core.isDebug()) {
-                core.getPlugin().getLog().info("Floodgate Prefix detected on cracked player");
+                core.getPlugin().getLog().info(
+                        "Rejecting cracked login for {}: forbidden Floodgate prefix", profile.getName());
             }
             source.kick("Your username contains illegal characters");
             return false;
@@ -269,7 +268,7 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
     private boolean isUsernameAvailable(S source, String username, StoredProfile profile, Profile mojang)
             throws Exception {
         if (core.isDebug()) {
-            core.getPlugin().getLog().info("GameProfile {} uses a premium username", username);
+            core.getPlugin().getLog().info("Mojang profile found for {} (uuid={})", username, mojang.getId());
         }
         // Fabric can use this path only after its backend has confirmed account ownership.
         if (!canUsePremiumAccount(username, mojang.getId())) {
@@ -317,16 +316,17 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
             if (storedProfile != null) {
                 if (storedProfile.getFloodgate() == FloodgateState.TRUE) {
                     if (core.isDebug()) {
-                        core.getPlugin().getLog()
-                                .info("Player {} is already stored by FastLogin"
-                                        + " as a Bedrock Edition player.", username);
+                        core.getPlugin().getLog().info(
+                                "Player {} is already stored as a Bedrock Edition player", username);
                     }
                     return false;
                 }
 
                 //uuid exists in the database
                 if (core.isDebug()) {
-                    core.getPlugin().getLog().info("GameProfile {} changed it's username", profile);
+                    core.getPlugin().getLog().info(
+                            "Player renamed from {} to {} (uuid={})",
+                            storedProfile.getName(), profile.getName(), profile.getId());
                 }
 
                 if (canUsePremiumAccount(username, profile.getId())) {

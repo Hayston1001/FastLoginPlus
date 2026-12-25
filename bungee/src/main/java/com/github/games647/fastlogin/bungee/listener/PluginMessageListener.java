@@ -102,7 +102,7 @@ public class PluginMessageListener implements Listener {
             String playerName = changeMessage.getPlayerName();
             boolean isSourceInvoker = changeMessage.isSourceInvoker();
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("ChangePremiumMessage: target={} enable={} sourceInvoker={} carrier={}",
+                plugin.getLog().info("Premium toggle request: target={} enable={} sourceInvoker={} carrier={}",
                         playerName, changeMessage.shouldEnable(), isSourceInvoker, forPlayer.getName());
             }
             if (changeMessage.shouldEnable()) {
@@ -122,15 +122,9 @@ public class PluginMessageListener implements Listener {
                 }
 
                 core.getPendingConfirms().remove(forPlayer.getUniqueId());
-                if (plugin.getCore().isDebug()) {
-                    plugin.getLog().info("Dispatching premium toggle task for {} (enable=true)", playerName);
-                }
                 Runnable task = new AsyncToggleMessage(core, forPlayer, playerName, true, isSourceInvoker);
                 plugin.getScheduler().runAsync(task);
             } else {
-                if (plugin.getCore().isDebug()) {
-                    plugin.getLog().info("Dispatching premium toggle task for {} (enable=false)", playerName);
-                }
                 Runnable task = new AsyncToggleMessage(core, forPlayer, playerName, false, isSourceInvoker);
                 plugin.getScheduler().runAsync(task);
             }

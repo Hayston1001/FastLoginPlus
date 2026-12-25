@@ -49,6 +49,7 @@ class FloodgateServiceTest {
     private Configuration config;
     private PlatformPlugin<Object> plugin;
     private LoginSource source;
+    private Logger logger;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
@@ -59,7 +60,7 @@ class FloodgateServiceTest {
         config = mock(Configuration.class);
         plugin = mock(PlatformPlugin.class);
         source = mock(LoginSource.class);
-        Logger logger = mock(Logger.class);
+        logger = mock(Logger.class);
 
         when(core.getConfig()).thenReturn(config);
         doReturn(plugin).when(core).getPlugin();
@@ -102,6 +103,19 @@ class FloodgateServiceTest {
     void invalidConfigValueShouldReturnFalse() {
         when(config.get("autoLoginFloodgate")).thenReturn("maybe");
         assertFalse(service.isValidFloodgateConfigString("autoLoginFloodgate"));
+    }
+
+    @Test
+    void invalidConfigValueLogsKeySpecificError() {
+        when(config.get("autoLoginFloodgate")).thenReturn("Maybe");
+        assertFalse(service.isValidFloodgateConfigString("autoLoginFloodgate"));
+        verify(logger).error("Invalid config.yml value '{}' for {}: expected {}",
+                "Maybe", "autoLoginFloodgate", "true, false, linked or no-conflict");
+
+        when(config.get("allowFloodgateNameConflict")).thenReturn("sometimes");
+        assertFalse(service.isValidFloodgateConfigString("allowFloodgateNameConflict"));
+        verify(logger).error("Invalid config.yml value '{}' for {}: expected {}",
+                "sometimes", "allowFloodgateNameConflict", "true or false");
     }
 
     // --- isUsernameForbidden ---

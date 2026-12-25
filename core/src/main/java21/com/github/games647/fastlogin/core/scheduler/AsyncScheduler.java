@@ -28,7 +28,7 @@ public class AsyncScheduler extends AbstractAsyncScheduler {
         // pool with virtual threads (green threads).  The platform executor is
         // NOT used, so platform-side cancellation cannot reach these tasks —
         // shutdown() is the only cancellation path (called on plugin disable).
-        logger.info("Using optimized green threads with Java 21");
+        logger.info("Using Java 21 virtual threads for async tasks");
     }
 
     @Override

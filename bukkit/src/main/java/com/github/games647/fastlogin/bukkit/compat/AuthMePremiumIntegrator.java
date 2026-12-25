@@ -19,7 +19,9 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.UndeclaredThrowableException;
 import java.util.UUID;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -144,7 +146,8 @@ public final class AuthMePremiumIntegrator {
             return config.getBoolean("settings.enablePremium", false);
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("Could not read AuthMe enablePremium: {}", e);
+                plugin.getLog().info("Could not read AuthMe enablePremium (errorType={})",
+                        describeError(e));
             }
             return false;
         }
@@ -187,7 +190,8 @@ public final class AuthMePremiumIntegrator {
             }
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("PendingPremiumCache injection failed: {}", e);
+                plugin.getLog().info("Could not inject pending premium into AuthMe for {} (errorType={})",
+                        playerName, describeError(e));
             }
         }
     }
@@ -228,7 +232,8 @@ public final class AuthMePremiumIntegrator {
             }
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("PremiumLoginVerifier injection failed: {}", e);
+                plugin.getLog().info("Could not inject the verified UUID into AuthMe for {} (errorType={})",
+                        playerName, describeError(e));
             }
         }
     }
@@ -345,7 +350,8 @@ public final class AuthMePremiumIntegrator {
             return success ? StampResult.UPDATED : StampResult.FAILED;
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("markPlayerAsPremium failed: {}", e);
+                plugin.getLog().info("Could not stamp the premium UUID in AuthMe for {} (errorType={})",
+                        playerName, describeError(e));
             }
             return StampResult.FAILED;
         }
@@ -364,12 +370,8 @@ public final class AuthMePremiumIntegrator {
     }
 
     private void clearPlayerPremiumLocked(String playerName) {
-        if (plugin.getCore().isDebug()) {
-            plugin.getLog().info("clearPlayerPremium called for: {}", playerName);
-        }
-
         if (!versionDetector.isAuthMePresent()) {
-            plugin.getLog().warn("clearPlayerPremium: AuthMe not present, aborting");
+            plugin.getLog().warn("Cannot clear premium state for {}: AuthMe is not present", playerName);
             return;
         }
 
@@ -394,8 +396,8 @@ public final class AuthMePremiumIntegrator {
                     }
                 }
             } catch (Exception e) {
-                plugin.getLog().warn("Failed to clear AuthMe PendingPremiumCache for {}: {}",
-                    playerName, e);
+                plugin.getLog().warn("Failed to clear AuthMe PendingPremiumCache for {} (errorType={})",
+                    playerName, describeError(e));
             }
 
             // 2. Clear PremiumLoginVerifier verified session (60-second TTL).
@@ -408,8 +410,8 @@ public final class AuthMePremiumIntegrator {
                     }
                 }
             } catch (Exception e) {
-                plugin.getLog().warn("Failed to clear AuthMe PremiumLoginVerifier for {}: {}",
-                    playerName, e);
+                plugin.getLog().warn("Failed to clear AuthMe PremiumLoginVerifier for {} (errorType={})",
+                    playerName, describeError(e));
             }
 
             // 3. Remove a premium-flagged record; keep a password account that never
@@ -472,8 +474,8 @@ public final class AuthMePremiumIntegrator {
                     }
                 }
             } catch (Exception e) {
-                plugin.getLog().warn("Failed to clear AuthMe PlayerCache for {}: {}",
-                    playerName, e);
+                plugin.getLog().warn("Failed to clear AuthMe PlayerCache for {} (errorType={})",
+                    playerName, describeError(e));
             }
 
             // the proxy keeps its own premium cache — the DB writes above bypass it.
@@ -535,7 +537,7 @@ public final class AuthMePremiumIntegrator {
                 return ds == null ? null : AuthMeRegistrationCleanup.capture(ds, name);
             } catch (Exception | LinkageError error) {
                 plugin.getLog().error("AuthMe registration snapshot failed for {} (errorType={})",
-                        name, error.getClass().getSimpleName());
+                        name, describeError(error));
                 return null;
             }
         }
@@ -563,7 +565,7 @@ public final class AuthMePremiumIntegrator {
                         : AuthMeRegistrationCleanup.bind(source, registration, linkedUuid, passwordMatches);
             } catch (Exception | LinkageError error) {
                 plugin.getLog().error("AuthMe linked registration update failed for {} (errorType={})",
-                        name, error.getClass().getSimpleName());
+                        name, describeError(error));
                 return null;
             }
         }
@@ -591,7 +593,7 @@ public final class AuthMePremiumIntegrator {
                         && AuthMeRegistrationCleanup.delete(ds, registration, players, pending, verifier);
             } catch (Exception | LinkageError error) {
                 plugin.getLog().error("AuthMe registration cleanup failed for {} (errorType={})",
-                        name, error.getClass().getSimpleName());
+                        name, describeError(error));
                 return false;
             }
         }
@@ -669,7 +671,7 @@ public final class AuthMePremiumIntegrator {
                         ? ReleaseOutcome.UNSUPPORTED : ReleaseOutcome.FAILED;
                 // Exceptions from external code can contain credentials. Log only the type.
                 plugin.getLog().error("AuthMe placeholder release failed for {} (errorType={})",
-                        playerName, error.getClass().getSimpleName());
+                        playerName, describeError(error));
             }
             auditPlaceholderRelease(playerName, verifiedUuid, originalUuid, outcome.name());
             return outcome;
@@ -765,10 +767,30 @@ public final class AuthMePremiumIntegrator {
             clearPlayerPremiumLocked(playerName);
         } catch (Exception e) {
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info(
-                "ensureNotPremium check failed for {}: {}", playerName, e);
+                plugin.getLog().info("Stale-premium check failed for {} (errorType={})",
+                        playerName, describeError(e));
             }
         }
+    }
+
+    /**
+     * Formats an error type for logs without exposing external exception messages.
+     * Reflection wrappers add their cause type so AuthMe failures stay distinguishable.
+     *
+     * @param failure the caught failure
+     * @return the error type, including the reflected cause type when wrapped
+     */
+    static String describeError(Throwable failure) {
+        Throwable cause = failure;
+        while ((cause instanceof InvocationTargetException
+                || cause instanceof UndeclaredThrowableException)
+                && cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        String type = cause.getClass().getSimpleName();
+        return cause == failure
+                ? type
+                : failure.getClass().getSimpleName() + "(cause=" + type + ")";
     }
 
     /**
@@ -1047,7 +1069,7 @@ public final class AuthMePremiumIntegrator {
                     // to let an admin tell which one happened.
                     if (plugin.getCore().isDebug()) {
                         plugin.getLog().info(
-                            "AuthMe premium_uuid write for {} threw: {}", playerName, e);
+                            "AuthMe premium_uuid write for {} threw {}", playerName, describeError(e));
                     }
                     return false;
                 }
@@ -1402,7 +1424,9 @@ public final class AuthMePremiumIntegrator {
      */
     public synchronized boolean pinProxyAutoLoginOff() {
         if (!versionDetector.isAuthMePresent()) {
-            plugin.getLog().info("AuthMe 6 proxy receiver absent; skipping proxy auto-login pin");
+            if (plugin.getCore().isDebug()) {
+                plugin.getLog().info("AuthMe 6 proxy receiver absent; skipping proxy auto-login pin");
+            }
             return true;
         }
         try {
@@ -1425,7 +1449,7 @@ public final class AuthMePremiumIntegrator {
                 return false;
             }
             if (plugin.getCore().isDebug()) {
-                plugin.getLog().info("AuthMe proxy receiver shape: " + shape.getDescriptor());
+                plugin.getLog().info("AuthMe proxy receiver shape: {}", shape.getDescriptor());
             }
             boolean active = pinProxyReceiver(injector);
             if (active && !proxyReceiverPinLogged) {
@@ -1575,8 +1599,8 @@ public final class AuthMePremiumIntegrator {
         // this one must only warn on failure — see refreshCachedEnablePremium
         refreshCachedEnablePremium(BUNGEE_RECEIVER_CLASS, AUTHME_SETTINGS_CLASS, injector, settings,
             failure -> plugin.getLog().warn("Could not refresh AuthMe's BungeeReceiver after forcing"
-                + " enablePremium — the proxy's premium list may be wiped on the next"
-                + " proxy.started message: {}", failure));
+                + " enablePremium (errorType={}) — the proxy's premium list may be wiped on the next"
+                + " proxy.started message", describeError(failure)));
     }
 
     /**
@@ -1691,7 +1715,8 @@ public final class AuthMePremiumIntegrator {
 
             return true;
         } catch (Exception e) {
-            plugin.getLog().warn("Failed to unregister premium packet listener: {}", e);
+            plugin.getLog().warn("Failed to unregister AuthMe's premium packet listener (errorType={})",
+                    describeError(e));
             return false;
         }
     }
@@ -1780,7 +1805,8 @@ public final class AuthMePremiumIntegrator {
                 }
             }
         } catch (Exception e) {
-            plugin.getLog().warn("Failed to close AuthMe preJoin dialog: {}", e);
+            plugin.getLog().warn("Failed to close AuthMe preJoin dialog for {} (errorType={})",
+                    playerId, describeError(e));
         }
     }
 
@@ -1812,7 +1838,8 @@ public final class AuthMePremiumIntegrator {
                 }
             }
         } catch (Exception e) {
-            plugin.getLog().warn("Failed to close AuthMe preJoin dialog: {}", e);
+            plugin.getLog().warn("Failed to close AuthMe preJoin dialog for {} (errorType={})",
+                    playerId, describeError(e));
         }
     }
 
