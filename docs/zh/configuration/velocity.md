@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `language` | `en` | 代理消息语言, 内置 `en`/`zh`, 也支持自定义文件 |
 | `debug` | `false` | 输出排障日志 |
+| `log-player-ip` | `false` | 在本代理的 FLP 日志中显示玩家 IP 和端口, 包括排障日志. Bukkit 或 Folia 后端需单独设置. |
 | `check-update` | `true` | 检查新版本, 不自动安装 |
 | `update-check-interval` | `24` | 更新检查间隔, 小时 |
 | `autoRegister` | `true` | 为符合条件的新名字选择正版验证路径, 不是所有注册的总开关 |

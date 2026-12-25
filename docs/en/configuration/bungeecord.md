@@ -12,6 +12,7 @@ The default SQLite store is supported on BungeeCord. Before using MySQL/MariaDB,
 | --- | --- | --- |
 | `language` | `en` | Proxy message language; `en`, `zh` and custom files are supported |
 | `debug` | `false` | Enable diagnostic logs |
+| `log-player-ip` | `false` | Include player IPs and ports in this proxy's FLP logs, including diagnostics. Set separately on Bukkit or Folia. |
 | `check-update` | `true` | Check releases without installing them |
 | `update-check-interval` | `24` | Check interval in hours |
 | `autoRegister` | `true` | Select eligible new names for premium verification, not a master registration switch |

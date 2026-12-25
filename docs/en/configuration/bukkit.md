@@ -10,6 +10,7 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | --- | --- | --- |
 | `language` | `en` | Message language; `en` and `zh` are built in, custom files are supported |
 | `debug` | `false` | Enable diagnostic logs |
+| `log-player-ip` | `false` | Include player IPs and ports in this server's FLP logs, including diagnostics. Set separately on the proxy. |
 | `check-update` | `true` | Check for releases, without installing them |
 | `update-check-interval` | `24` | Update interval in hours |
 | `autoRegister` | `true` | Standalone: select eligible new names for premium verification, not a master registration switch |

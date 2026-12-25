@@ -10,6 +10,7 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 | --- | --- | --- |
 | `language` | `en` | 消息语言, 内置 `en`/`zh`, 也可使用自定义语言文件 |
 | `debug` | `false` | 输出排障日志 |
+| `log-player-ip` | `false` | 在本服的 FLP 日志中显示玩家 IP 和端口, 包括排障日志. 代理端需单独设置. |
 | `check-update` | `true` | 检查新版本, 不自动安装 |
 | `update-check-interval` | `24` | 更新检查间隔, 小时 |
 | `autoRegister` | `true` | 独立服: 为符合条件的新名字选择正版验证路径, 不是所有注册的总开关 |

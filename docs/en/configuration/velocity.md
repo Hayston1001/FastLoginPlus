@@ -8,6 +8,7 @@ File: `plugins/fastloginplus/config.yml` on the Velocity proxy. Stop the proxy t
 | --- | --- | --- |
 | `language` | `en` | Proxy message language; `en` and `zh` are built in, custom files are supported |
 | `debug` | `false` | Enable diagnostic logs |
+| `log-player-ip` | `false` | Include player IPs and ports in this proxy's FLP logs, including diagnostics. Set separately on Bukkit or Folia. |
 | `check-update` | `true` | Check for releases, without installing them |
 | `update-check-interval` | `24` | Update interval in hours |
 | `autoRegister` | `true` | Select eligible new names for premium verification, not a master registration switch |

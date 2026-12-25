@@ -12,6 +12,7 @@ FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍�
 | --- | --- | --- |
 | `language` | `en` | 代理消息语言, 支持 `en`, `zh` 及自定义文件 |
 | `debug` | `false` | 输出排障日志 |
+| `log-player-ip` | `false` | 在本代理的 FLP 日志中显示玩家 IP 和端口, 包括排障日志. Bukkit 或 Folia 后端需单独设置. |
 | `check-update` | `true` | 检查新版本, 不自动安装 |
 | `update-check-interval` | `24` | 检查间隔, 小时 |
 | `autoRegister` | `true` | 选择新名字的正版验证路径, 不是注册总开关 |
