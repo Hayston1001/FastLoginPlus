@@ -34,6 +34,7 @@ These settings configure FLP's list database, not the authentication plugin's ac
 | --- | --- | --- |
 | `driver` | `sqlite` | FLP store; use `mysql` for the MySQL/MariaDB configuration |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite path; for MySQL, database name instead |
+| `table-prefix` | `''` | Prefix for the FLP list table. Changing it selects another table without copying records. |
 | `host` | `127.0.0.1` | MySQL host |
 | `port` | `3306` | MySQL port |
 | `username` | `myUser` | Replace with a dedicated database user |
@@ -46,6 +47,39 @@ These settings configure FLP's list database, not the authentication plugin's ac
 | `ServerRSAPublicKeyFile` | Unset | Local RSA public-key file alternative, if required by the chosen driver/authentication |
 
 These FLP options do not configure EasyAuth's storage. Fabric's supported integration uses EasyAuth's local SQLite and separately reads its account state. Do not add `driver` to Fabric's backend-local YAML.
+
+## Separate lists in one database
+
+Prefer a separate database for each independent list. If your host provides only one database, set a different `table-prefix` on each standalone server or proxy. For example, `table-prefix: 'lobby_'` selects `lobby_premium` with index `idx_lobby_premium_uuid`. The default uses `premium` and `idx_premium_uuid`. This setting does not affect authentication plugin accounts or grant separate access permissions.
+
+Quote the value. Use up to 32 ASCII letters, digits or underscores. SQLite reserves names beginning with `sqlite_`. Invalid values stop database setup. Avoid prefixes that differ only in case: some databases treat them as identical.
+
+### Keep an existing list when changing the prefix
+
+{% hint style="warning" %}
+Stop all writers and back up the database and configuration first. Check that the destination table and index names are free. Changing only the configuration can open an empty list or another server's list.
+{% endhint %}
+
+1. To move from `''` to `'lobby_'`, run the commands for your database. Verify the old UUID index belongs to the source table. If it is absent, skip the `DROP INDEX` operation. FLP recreates the index on startup.
+
+   **MySQL/MariaDB**
+
+   ```sql
+   RENAME TABLE premium TO lobby_premium;
+   ALTER TABLE lobby_premium DROP INDEX idx_premium_uuid;
+   ```
+
+   **SQLite**
+
+   ```sql
+   BEGIN;
+   ALTER TABLE premium RENAME TO lobby_premium;
+   DROP INDEX idx_premium_uuid;
+   COMMIT;
+   ```
+
+2. Set `table-prefix: 'lobby_'` in `config.yml` and restart. Check startup logs, the row count and a few known players before allowing logins.
+3. To revert after a successful switch, stop all writers again. Swap the table names in the rename command, drop `idx_lobby_premium_uuid` from `premium`, restore `table-prefix: ''` and restart. If a step failed, inspect the actual names before continuing or restore the matching backups.
 
 ## MySQL/MariaDB setup precautions
 

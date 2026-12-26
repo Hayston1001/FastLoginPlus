@@ -66,6 +66,7 @@ FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍�
 | --- | --- | --- |
 | `driver` | `sqlite` | `sqlite` 或 `mysql` |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径或 MySQL 数据库名 |
+| `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
 | `port` | `3306` | MySQL 端口 |
 | `username` | `myUser` | MySQL 用户名, 使用前修改 |

@@ -34,6 +34,7 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 | --- | --- | --- |
 | `driver` | `sqlite` | FLP 存储, MySQL/MariaDB 使用 `mysql` 配置 |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 路径, MySQL 时改为数据库名 |
+| `table-prefix` | `''` | FLP 名单表前缀. 修改后使用另一张表, 不会复制原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
 | `port` | `3306` | MySQL 端口 |
 | `username` | `myUser` | 必须改为专用数据库用户 |
@@ -46,6 +47,39 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 | `ServerRSAPublicKeyFile` | 未设置 | 驱动/认证需要时指定本地 RSA 公钥文件 |
 
 这些 FLP 选项不配置 EasyAuth 存储. Fabric 支持的组合使用 EasyAuth 本地 SQLite 并另外读取账号状态. 不要向 Fabric 后端本地 YAML 添加 `driver`.
+
+## 在同一个数据库里分开保存名单
+
+独立的名单优先使用不同的数据库. 如果托管商只提供一个数据库, 可以在各独立服或代理上设置不同的 `table-prefix`. 例如 `table-prefix: 'lobby_'` 使用表 `lobby_premium` 和索引 `idx_lobby_premium_uuid`. 默认使用表 `premium` 和索引 `idx_premium_uuid`. 前缀不影响认证插件账号, 也不能隔离数据库访问权限.
+
+请用引号包住前缀. 最多 32 个字符, 只允许英文字母、数字和下划线. SQLite 保留以 `sqlite_` 开头的名称. 非法值会导致数据库初始化失败. 部分数据库不区分表名大小写, 请避免仅用大小写区分前缀.
+
+### 修改前缀时保留原名单
+
+{% hint style="warning" %}
+先停止所有会写入名单的服务, 备份数据库和配置, 确认目标表名和索引名未被占用. 只改配置可能会打开一份空名单或其他服务器的名单.
+{% endhint %}
+
+1. 以下以从 `''` 改为 `'lobby_'` 为例. 按数据库类型执行相应命令. 先确认旧 UUID 索引属于原表. 如果没有该索引, 跳过删除索引的语句. FLP 会在启动时重建索引.
+
+   **MySQL/MariaDB**
+
+   ```sql
+   RENAME TABLE premium TO lobby_premium;
+   ALTER TABLE lobby_premium DROP INDEX idx_premium_uuid;
+   ```
+
+   **SQLite**
+
+   ```sql
+   BEGIN;
+   ALTER TABLE premium RENAME TO lobby_premium;
+   DROP INDEX idx_premium_uuid;
+   COMMIT;
+   ```
+
+2. 在 `config.yml` 设置 `table-prefix: 'lobby_'` 并重启. 开放登录前检查启动日志、记录总数和几名已知玩家的名单状态.
+3. 切换成功后如需回退, 再次停服, 对调改名语句中的两个表名, 删除 `premium` 表上的 `idx_lobby_premium_uuid`, 恢复 `table-prefix: ''` 并重启. 如果中途出错, 先核对实际表名和索引名再继续, 或恢复配套备份.
 
 ## MySQL/MariaDB 注意事项
 
