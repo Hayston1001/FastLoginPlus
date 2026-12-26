@@ -179,7 +179,7 @@ autoRegisterFloodgate: false
 # ========================================
 # The proxy database is the single source of truth for premium status in
 # proxy deployments. Backends never use their own copy.
-# Database driver: 'sqlite' (default) or 'mysql'
+# Both proxies include all three drivers: 'sqlite' (default), 'mysql' and 'mariadb'.
 driver: 'sqlite'
 
 # Database name or file path

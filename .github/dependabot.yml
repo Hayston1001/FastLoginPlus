@@ -48,6 +48,7 @@ updates:
       - dependency-name: "com.google.guava:guava"
       - dependency-name: "org.xerial:sqlite-jdbc"
       - dependency-name: "org.mariadb.jdbc:mariadb-java-client"
+      - dependency-name: "com.mysql:mysql-connector-j"
 
       # Build tooling.
       - dependency-name: "com.gradleup.shadow"
@@ -96,6 +97,7 @@ updates:
           - "com.google.guava:guava"
           - "org.xerial:sqlite-jdbc"
           - "org.mariadb.jdbc:mariadb-java-client"
+          - "com.mysql:mysql-connector-j"
         update-types:
           - "minor"
           - "patch"

@@ -20,6 +20,7 @@ passky = "v3.0.0"
 xauth = "2.6"
 sqlite = "3.54.1.0"
 mariadb = "3.5.10"
+mysql = "26.10.0"
 gson = "2.15.0"
 guava = "33.7.2-jre"
 hikari = "4.0.3"
@@ -50,6 +51,7 @@ passky = { module = "com.github.zigazajc007:Passky", version.ref = "passky" }
 xauth = { module = "de.luricos.bukkit:xAuth", version.ref = "xauth" }
 sqlite-driver = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 mariadb = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
+mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }

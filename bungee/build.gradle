@@ -9,6 +9,7 @@ plugins { id 'com.gradleup.shadow' }
 // Lowest JRE that can load this artifact - keep in sync with the module table in CONTRIBUTING.md.
 ext.javaFloor = 17
 apply from: rootProject.file('gradle/bedrock.gradle')
+apply from: rootProject.file('gradle/proxy-jdbc.gradle')
 
 dependencies {
     implementation project(':shared')
@@ -33,7 +34,6 @@ dependencies {
     testImplementation libs.bungeecord.log
     testImplementation libs.snakeyaml
     testImplementation libs.netty.handler
-    implementation libs.sqlite.driver
 }
 configurations.testImplementation.extendsFrom(configurations.compileOnly)
 tasks.named('test') {
@@ -44,14 +44,9 @@ tasks.named('test') {
 apply from: rootProject.file('gradle/proxy-baseline.gradle')
 
 tasks.named('shadowJar') {
-    filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     relocate 'com.zaxxer.hikari', 'fastlogin.hikari'
     relocate 'org.slf4j', 'fastlogin.slf4j'
-    mergeServiceFiles()
     minimize {
-        // Bundled as-is, like the Maven build did: it exempted sqlite-jdbc from
-        // minimization with an <includes>**</includes> filter.
-        exclude(dependency('org.xerial:sqlite-jdbc:.*'))
         // The provider is named only in META-INF/services, so the minimizer cannot see
         // it - see platform-common.gradle for the same reasoning.
         exclude(dependency('org.slf4j:.*:.*'))

@@ -9,6 +9,7 @@ plugins { id 'com.gradleup.shadow' }
 // Lowest JRE that can load this artifact - keep in sync with the module table in CONTRIBUTING.md.
 ext.javaFloor = 17
 apply from: rootProject.file('gradle/bedrock.gradle')
+apply from: rootProject.file('gradle/proxy-jdbc.gradle')
 
 dependencies {
     implementation project(':shared')
@@ -24,10 +25,6 @@ dependencies {
         exclude group: 'com.moandjiezana.toml'
         exclude group: 'org.spongepowered'
     }
-    implementation(libs.mariadb) {
-        exclude group: 'com.github.waffle', module: 'waffle-jna'
-    }
-    implementation libs.sqlite.driver
 }
 configurations.testImplementation.extendsFrom(configurations.compileOnly)
 // Proxy-bundled baseline versions for the test classpath: see gradle/proxy-baseline.gradle.
@@ -52,17 +49,7 @@ sourceSets.main.java.srcDir(layout.buildDirectory.dir('generated/sources/buildIn
 tasks.named('compileJava') { dependsOn generateBuildInfo }
 
 tasks.named('shadowJar') {
-    filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     relocate 'com.zaxxer.hikari', 'fastlogin.hikari'
     relocate 'net.md_5.bungee.config', 'fastlogin.config'
-    relocate 'org.mariadb', 'fastlogin.mariadb'
     relocate 'org.yaml.snakeyaml', 'fastlogin.yaml'
-    mergeServiceFiles()
-    minimize {
-        // Both JDBC drivers are bundled as-is, like the Maven build did: it exempted them
-        // from minimization with <includes>**</includes> filters. Everything else (HikariCP,
-        // SnakeYAML, our own classes) is minimized as before.
-        exclude(dependency('org.xerial:sqlite-jdbc:.*'))
-        exclude(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
-    }
 }

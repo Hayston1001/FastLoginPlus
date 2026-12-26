@@ -189,7 +189,7 @@ autoRegisterFloodgate: false
 # ========================================
 # FLP list database. The backend auth plugin still maintains its own local
 # accounts.
-# Database driver: 'sqlite' (default) or 'mysql'
+# Database driver: 'sqlite' (default) or 'mysql' (server-provided MySQL Connector/J)
 driver: 'sqlite'
 
 # Database name or file path

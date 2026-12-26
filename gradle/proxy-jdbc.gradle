@@ -1,0 +1,29 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * Copyright (c) 2026 Hayston1001
+ */
+
+// Classic JDBC does not use MySQL X DevAPI or Windows SSO.
+dependencies {
+    implementation libs.sqlite.driver
+    implementation(libs.mariadb) {
+        exclude group: 'com.github.waffle', module: 'waffle-jna'
+    }
+    implementation(libs.mysql) {
+        exclude group: 'com.google.protobuf', module: 'protobuf-java'
+    }
+}
+
+tasks.named('shadowJar') {
+    filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+    mergeServiceFiles()
+    relocate 'org.mariadb', 'fastlogin.mariadb'
+    relocate 'com.mysql', 'fastlogin.mysql'
+    // JDBC drivers load authentication plugins and other providers by name.
+    minimize {
+        exclude(dependency('org.xerial:sqlite-jdbc:.*'))
+        exclude(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
+        exclude(dependency('com.mysql:mysql-connector-j:.*'))
+    }
+}
