@@ -187,6 +187,10 @@ driver: 'sqlite'
 # For MySQL: database name (e.g. database: 'fastloginplus')
 database: '{pluginDir}/FastLogin.db'
 
+# 'lobby_' selects lobby_premium. Changing tables does not move existing records.
+# Quote up to 32 ASCII letters, digits or underscores. SQLite reserves 'sqlite_'.
+table-prefix: ''
+
 # MySQL connection settings (only used when driver: 'mysql')
 host: '127.0.0.1'
 port: 3306

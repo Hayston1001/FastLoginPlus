@@ -5,6 +5,7 @@
  */
 package com.github.games647.fastlogin.core.shared;
 
+import com.github.games647.fastlogin.core.scheduler.AsyncScheduler;
 import net.md_5.bungee.config.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,9 +35,46 @@ class FastLoginCoreConfigReadTest {
     @TempDir
     Path folder;
 
+    @ParameterizedTest
+    @ValueSource(strings = {"'bad-prefix'", "' bad'", "'a`b'", "'名单'", "true", "123", "[abc]", "{x: y}",
+            "'012345678901234567890123456789012'", "'SQLITE_test'", "null"})
+    void invalidPrefixNeverOpensTheDefaultTable(String value) throws Exception {
+        Files.write(folder.resolve("config.yml"), ("table-prefix: " + value + "\n").getBytes(StandardCharsets.UTF_8));
+        Logger logger = mock(Logger.class);
+        FastLoginCore<?, ?, ?> core = loadCore(logger);
+        try {
+            assertFalse(core.setupDatabase());
+            assertNull(core.getStorage());
+            assertFalse(Files.exists(folder.resolve("FastLogin.db")));
+            verify(logger).error(contains("table-prefix"));
+        } finally {
+            core.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "A_012345678901234567890123456789", "123", "lobby_"})
+    void configuredPrefixSurvivesRefresh(String prefix) throws Exception {
+        Files.write(folder.resolve("config.yml"),
+                ("table-prefix: '" + prefix + "'\n").getBytes(StandardCharsets.UTF_8));
+        FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class));
+        try {
+            assertTrue(core.setupDatabase());
+            try (java.sql.Connection con = java.sql.DriverManager.getConnection(
+                    "jdbc:sqlite:" + folder.resolve("FastLogin.db"));
+                 java.sql.Statement stmt = con.createStatement()) {
+                stmt.executeQuery("SELECT * FROM `" + prefix + "premium`").close();
+            }
+        } finally {
+            core.close();
+        }
+    }
+
     private FastLoginCore<Object, Object, PlatformPlugin<Object>> loadCore(Logger logger) {
         PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
         when(plugin.getLog()).thenReturn(logger);
+        when(plugin.getName()).thenReturn("test");
+        when(plugin.getScheduler()).thenReturn(mock(AsyncScheduler.class));
         when(plugin.getPluginFolder()).thenReturn(folder);
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = new FastLoginCore<>(plugin);
         core.load();

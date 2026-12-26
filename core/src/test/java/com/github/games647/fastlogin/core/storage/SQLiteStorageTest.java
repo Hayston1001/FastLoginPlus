@@ -261,7 +261,7 @@ class SQLiteStorageTest {
         try (Connection con = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM `sqlite_master` "
-                     + "WHERE `type`='index' AND `name`='" + SQLStorage.UUID_INDEX_NAME + "'")) {
+                     + "WHERE `type`='index' AND `name`='idx_premium_uuid'")) {
             rs.next();
             return rs.getInt(1);
         }
@@ -283,6 +283,96 @@ class SQLiteStorageTest {
 
     private SQLiteStorage openStorage() {
         return new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig());
+    }
+
+    @Test
+    void manualRenameAndRollbackKeepTheListAndRecreateItsIndex() throws SQLException {
+        storage.save(new StoredProfile(null, "Alex", false, FloodgateState.FALSE, "127.0.0.1"));
+        storage.close();
+        for (String prefix : new String[]{"lobby_", ""}) {
+            String from = prefix.isEmpty() ? "lobby_premium" : "premium";
+            String to = prefix + "premium";
+            try (Connection con = DriverManager.getConnection("jdbc:sqlite:" + tempDir.resolve("FastLogin.db"));
+                 Statement stmt = con.createStatement()) {
+                stmt.execute("BEGIN");
+                stmt.execute("ALTER TABLE " + from + " RENAME TO " + to);
+                stmt.execute("DROP INDEX idx_" + from + "_uuid");
+                stmt.execute("COMMIT");
+            }
+            storage = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), prefix);
+            storage.createTables();
+            assertNotNull(storage.findProfileByName("Alex"));
+            try (Connection con = storage.dataSource.getConnection(); Statement stmt = con.createStatement()) {
+                stmt.executeQuery("SELECT * FROM " + to + " INDEXED BY idx_" + to + "_uuid").close();
+            }
+            storage.close();
+        }
+    }
+
+    @Test
+    void prefixesIsolateWritesAndPanelQueries() throws Exception {
+        SQLiteStorage first = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "a1");
+        SQLiteStorage second = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "a_");
+        try {
+            first.createTables();
+            second.createTables();
+            second.createTables();
+            assertIsolated(first, second);
+            assertEquals(0, storage.countProfiles(""));
+        } finally {
+            second.close();
+            first.close();
+        }
+    }
+
+    static void assertIsolated(SQLStorage first, SQLStorage second) {
+        UUID id = UUID.randomUUID();
+        assertTrue(first.saveQuietly(new StoredProfile(id, "Alex", true, FloodgateState.FALSE, "127.0.0.1")));
+        assertNull(second.loadProfile(id));
+        assertNull(second.findProfileByName("Alex"));
+        assertTrue(second.saveQuietly(new StoredProfile(null, "Alex", false, FloodgateState.FALSE, "127.0.0.2")));
+        assertTrue(second.saveQuietly(new StoredProfile(null, "Alex", false, FloodgateState.FALSE, "127.0.0.3")));
+        assertEquals(1, second.countProfiles(""));
+        StoredProfile row = second.findProfileByName("Alex");
+        assertEquals("127.0.0.3", row.getLastIp());
+        row.setSameNameCracked(true);
+        assertTrue(second.saveQuietly(row));
+        assertEquals(0, first.clearSameNameCrackedObservations());
+        assertEquals(1, second.clearSameNameCrackedObservations());
+        assertTrue(second.saveQuietly(new StoredProfile(null, "Alex2", false, FloodgateState.FALSE, "127.0.0.4")));
+        assertEquals(2, second.searchProfiles("alex", 1, 1).getTotal());
+        assertEquals("Alex", second.loadAllProfiles(1, 1).get(0).getName());
+        assertEquals(0, first.countProfiles("Alex2"));
+        assertTrue(second.deleteProfile("Alex"));
+        assertNull(second.findProfileByName("Alex"));
+        assertEquals(id, first.loadProfile("Alex").getId());
+    }
+
+    @Test
+    void prefixedRebuildRollsBackAndRetriesWithoutTouchingOtherTables() throws Exception {
+        SQLiteStorage target = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "game_");
+        try (Connection con = storage.dataSource.getConnection(); Statement stmt = con.createStatement()) {
+            stmt.execute("CREATE TABLE premium_old (saved INTEGER)");
+            stmt.execute("CREATE TABLE game_premium (UserID INTEGER PRIMARY KEY, UUID CHAR(36), "
+                    + "Name TEXT UNIQUE, Premium BOOLEAN, LastIp TEXT, LastLogin TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+            stmt.execute("INSERT INTO game_premium (Name, Premium, LastIp) VALUES "
+                    + "('Steve', 0, 'localhost'), ('steve', 1, 'localhost'), ('Alex', 0, NULL)");
+            assertThrows(SQLException.class, target::createTables);
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM game_premium")) {
+                assertTrue(rs.next());
+                assertEquals(3, rs.getInt(1));
+            }
+            stmt.execute("UPDATE game_premium SET LastIp='localhost' WHERE LastIp IS NULL");
+            target.createTables();
+            target.createTables();
+            assertEquals(2, target.countProfiles(""));
+            assertTrue(target.loadProfile("STEVE").isPremium());
+            assertEquals(1, target.countProfiles(target.loadProfile("Alex").getDisplayUuid()));
+            stmt.executeQuery("SELECT saved FROM premium_old").close();
+            stmt.executeQuery("SELECT * FROM game_premium INDEXED BY idx_game_premium_uuid").close();
+        } finally {
+            target.close();
+        }
     }
 
     @Test
@@ -349,8 +439,8 @@ class SQLiteStorageTest {
         assertTrue(loaded.isOnlinemodePreferred());
 
         // Migration must be logged: start (info) and completion (info)
-        verify(logger).info("Migrating premium table to case-insensitive Name collation (COLLATE NOCASE)");
-        verify(logger).info("Migrated premium table to case-insensitive Name collation (COLLATE NOCASE)");
+        verify(logger).info("Migrating {} to case-insensitive Name collation (COLLATE NOCASE)", "premium");
+        verify(logger).info("Migrated {} to case-insensitive Name collation (COLLATE NOCASE)", "premium");
 
         // the rebuild drops the old table with its indexes; the UUID index must be re-created
         assertEquals(1, countUuidIndexes(), "the rebuilt table must carry the UUID index");

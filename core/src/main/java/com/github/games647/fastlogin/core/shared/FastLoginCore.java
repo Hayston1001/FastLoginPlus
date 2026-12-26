@@ -220,6 +220,10 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     private void loadConfiguration() throws IOException {
         saveDefaultFile("config.yml", configTemplate);
         config = loadFile("config.yml");
+        // Refreshing a malformed section could replace it with the empty prefix on the next start.
+        if (!SQLStorage.isValidTablePrefix(config.get("table-prefix", null))) {
+            return;
+        }
         if (config.getSection("anti-bot").getKeys().contains("action")) {
             plugin.getLog().warn("anti-bot.action is no longer supported; anti-bot always blocks");
         }
@@ -582,7 +586,15 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
         Path file = plugin.getPluginFolder().resolve(fileName);
 
+        // The YAML loader merges explicit nulls with defaults and casts sections to the default type.
+        // Only a missing key may inherit the default table; preserve malformed values for validation.
+        String defaultPrefix = defaults.getString("table-prefix");
+        defaults.set("table-prefix", null);
         Configuration loaded = ConfigurationFiles.load(file, defaults, configurationLoader(configProvider));
+        defaults.set("table-prefix", defaultPrefix);
+        if (!loaded.getKeys().contains("table-prefix")) {
+            loaded.set("table-prefix", defaultPrefix);
+        }
         if (!(loaded.get("anti-bot") instanceof Configuration)) {
             plugin.getLog().warn("anti-bot must be a section; using the bundled defaults");
             loaded.set("anti-bot", defaults.getSection("anti-bot"));
@@ -622,6 +634,17 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             return false;
         }
         String type = config.getString("driver");
+        Object configuredPrefix = config.get("table-prefix", null);
+        if (!SQLStorage.isValidTablePrefix(configuredPrefix)) {
+            plugin.getLog().error("Invalid table-prefix in config.yml: quote up to 32 ASCII letters, digits "
+                    + "or underscores. Use '' for the default table.");
+            return false;
+        }
+        String prefix = (String) configuredPrefix;
+        if (type.contains("sqlite") && prefix.regionMatches(true, 0, "sqlite_", 0, 7)) {
+            plugin.getLog().error("Invalid table-prefix in config.yml: SQLite reserves names starting with sqlite_");
+            return false;
+        }
 
         HikariConfig databaseConfig = new HikariConfig();
         String database = config.getString("database");
@@ -642,7 +665,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         databaseConfig.setMaxLifetime(lifetimeMs);
 
         if (type.contains("sqlite")) {
-            storage = new SQLiteStorage(plugin, database, databaseConfig);
+            storage = new SQLiteStorage(plugin, database, databaseConfig, prefix);
         } else {
             String host = readString("host");
             int port = readInt("port");
@@ -660,7 +683,8 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
             databaseConfig.setUsername(readString("username"));
             databaseConfig.setPassword(config.getString("password"));
-            storage = new MySQLStorage(plugin, type, host, port, database, databaseConfig, useSSL);
+            MySQLStorage.configure(databaseConfig, type, host, port, database, useSSL);
+            storage = new MySQLStorage(plugin, databaseConfig, prefix);
         }
 
         try {

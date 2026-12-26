@@ -27,8 +27,8 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class SQLiteStorage extends SQLStorage {
 
-    protected static final String CREATE_TABLE_STMT = "CREATE TABLE IF NOT EXISTS `" + PREMIUM_TABLE + "` ("
-            + "`UserID` INTEGER PRIMARY KEY AUTO_INCREMENT, "
+    private final String createTable = "CREATE TABLE IF NOT EXISTS `" + statements.table + "` ("
+            + "`UserID` INTEGER PRIMARY KEY AUTOINCREMENT, "
             + "`UUID` CHAR(36), "
             // Minecraft usernames are case-insensitive: "Steve" and "steve" are the same account.
             // MySQL is case-insensitive by default (utf8mb4 collations), while SQLite's default
@@ -51,8 +51,12 @@ public class SQLiteStorage extends SQLStorage {
     private final HikariDataSource panel;
 
     public SQLiteStorage(PlatformPlugin<?> plugin, String databasePath, HikariConfig config) {
+        this(plugin, databasePath, config, "");
+    }
+
+    public SQLiteStorage(PlatformPlugin<?> plugin, String databasePath, HikariConfig config, String prefix) {
         super(plugin.getLog(), plugin.getName(), plugin.getThreadFactory(),
-                setParams(config, replacePathVariables(plugin.getPluginFolder(), databasePath)));
+                setParams(config, replacePathVariables(plugin.getPluginFolder(), databasePath)), prefix);
         // Substring searches can still scan the table. Keep the login connection free
         // and open at most one additional WAL reader on the first panel request.
         String url = config.getDataSourceProperties().getProperty("url");
@@ -177,7 +181,7 @@ public class SQLiteStorage extends SQLStorage {
 
     @Override
     protected String getCreateUuidIndexStmt() {
-        return "CREATE INDEX IF NOT EXISTS `" + UUID_INDEX_NAME + "` ON `" + PREMIUM_TABLE + "` (`UUID`)";
+        return "CREATE INDEX IF NOT EXISTS `" + statements.uuidIndex + "` ON `" + statements.table + "` (`UUID`)";
     }
 
     @Override
@@ -196,7 +200,7 @@ public class SQLiteStorage extends SQLStorage {
         try (Connection con = dataSource.getConnection();
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT `sql` FROM `sqlite_master` "
-                     + "WHERE `type`='table' AND `name`='" + PREMIUM_TABLE + "'")) {
+                     + "WHERE `type`='table' AND `name`='" + statements.table + "' COLLATE NOCASE")) {
 
             if (!rs.next()) {
                 // no existing table: it was just created with the new schema
@@ -205,36 +209,35 @@ public class SQLiteStorage extends SQLStorage {
 
             String createSql = rs.getString(1);
             if (createSql == null || !createSql.toUpperCase(Locale.ENGLISH).contains("COLLATE NOCASE")) {
-                log.info("Migrating premium table to case-insensitive Name collation (COLLATE NOCASE)");
+                String oldTable = statements.table + "_old";
+                log.info("Migrating {} to case-insensitive Name collation (COLLATE NOCASE)", statements.table);
                 stmt.execute("BEGIN");
                 try {
-                    // Best-effort cleanup in case a previous run died mid-migration outside the
-                    // transaction. The transaction below normally rolls the rename back.
-                    stmt.execute("DROP TABLE IF EXISTS `premium_old`");
-                    stmt.execute("ALTER TABLE `" + PREMIUM_TABLE + "` RENAME TO `premium_old`");
+                    // An existing backup may belong to the operator. Let the rename fail safely.
+                    stmt.execute("ALTER TABLE `" + statements.table + "` RENAME TO `" + oldTable + "`");
                     stmt.execute(getCreateTableStmt());
                     // A case-sensitive database can hold several rows that differ only by case
                     // (exactly the premium + cracked split we now forbid). Copying them all would
                     // violate the new UNIQUE(Name) NOCASE constraint, so keep one row per name
                     // variant: premium rows win, otherwise the oldest (lowest UserID).
-                    stmt.execute("INSERT INTO `" + PREMIUM_TABLE + "` "
+                    stmt.execute("INSERT INTO `" + statements.table + "` "
                             + "(`UserID`, `UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, "
                             + "`LastIp`, `LastLogin`) "
                             + "SELECT `UserID`, `UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, "
                             + "`LastIp`, `LastLogin` "
-                            + "FROM `premium_old` AS p "
+                            + "FROM `" + oldTable + "` AS p "
                             + "WHERE `UserID` = ("
-                            + "SELECT `UserID` FROM `premium_old` AS q "
+                            + "SELECT `UserID` FROM `" + oldTable + "` AS q "
                             + "WHERE lower(q.`Name`) = lower(p.`Name`) "
                             + "ORDER BY q.`Premium` DESC, q.`UserID` LIMIT 1)");
                     int totalRows;
-                    try (ResultSet count = stmt.executeQuery("SELECT COUNT(*) FROM `premium_old`")) {
+                    try (ResultSet count = stmt.executeQuery("SELECT COUNT(*) FROM `" + oldTable + "`")) {
                         count.next();
                         totalRows = count.getInt(1);
                     }
                     int distinctNames;
                     try (ResultSet count = stmt.executeQuery(
-                            "SELECT COUNT(*) FROM (SELECT 1 FROM `premium_old` GROUP BY lower(`Name`))")) {
+                            "SELECT COUNT(*) FROM (SELECT 1 FROM `" + oldTable + "` GROUP BY lower(`Name`))")) {
                         count.next();
                         distinctNames = count.getInt(1);
                     }
@@ -244,13 +247,13 @@ public class SQLiteStorage extends SQLStorage {
                                 + "premium row (or the oldest) per player. Affected players with a "
                                 + "kept cracked row will log in as premium from now on.", dropped);
                     }
-                    stmt.execute("DROP TABLE `premium_old`");
+                    stmt.execute("DROP TABLE `" + oldTable + "`");
                     stmt.execute("COMMIT");
-                    log.info("Migrated premium table to case-insensitive Name collation (COLLATE NOCASE)");
+                    log.info("Migrated {} to case-insensitive Name collation (COLLATE NOCASE)", statements.table);
                 } catch (SQLException ex) {
                     stmt.execute("ROLLBACK");
-                    log.warn("Failed to migrate premium table to case-insensitive Name collation; "
-                            + "rolled back, the original table is unchanged", ex);
+                    log.warn("Failed to migrate {} to case-insensitive Name collation; rolled back",
+                            statements.table, ex);
                     throw ex;
                 }
             }
@@ -263,7 +266,7 @@ public class SQLiteStorage extends SQLStorage {
     // duplicate (e.g. "Steve" vs "steve") conflicts on the NOCASE unique key
     // but does NOT overwrite the existing row - preserving the anti
     // name-stealing semantics of the MySQLStorage upsert.
-    private static final String INSERT_PROFILE_UPSERT = INSERT_PROFILE
+    private final String upsert = statements.insertProfile
             + "ON CONFLICT(`Name`) DO UPDATE SET "
             + "`OfflineUUID`=CASE WHEN hex(`Name`)=hex(excluded.`Name`) "
             + "THEN excluded.`OfflineUUID` ELSE `OfflineUUID` END, "
@@ -276,13 +279,12 @@ public class SQLiteStorage extends SQLStorage {
 
     @Override
     protected String getInsertProfileStmt() {
-        return INSERT_PROFILE_UPSERT;
+        return upsert;
     }
 
     @Override
     protected String getCreateTableStmt() {
-        // SQLite has a different syntax for auto increment
-        return CREATE_TABLE_STMT.replace("AUTO_INCREMENT", "AUTOINCREMENT");
+        return createTable;
     }
 
     @Override

@@ -28,8 +28,7 @@ public class MySQLStorage extends SQLStorage {
     // "Steve" vs "steve") still conflicts on the case-insensitive unique key
     // but is NOT written — preserving the anti name-stealing semantics.
     // package-private for the dialect assertion test
-    static final String INSERT_PROFILE_UPSERT = INSERT_PROFILE
-            + "ON DUPLICATE KEY UPDATE "
+    static final String UPSERT_CLAUSE = "ON DUPLICATE KEY UPDATE "
             + "`OfflineUUID`=IF(HEX(`Name`)=HEX(VALUES(`Name`)), VALUES(`OfflineUUID`), `OfflineUUID`), "
             + "`UUID`=IF(HEX(`Name`)=HEX(VALUES(`Name`)), VALUES(`UUID`), `UUID`), "
             + "`Premium`=IF(HEX(`Name`)=HEX(VALUES(`Name`)), VALUES(`Premium`), `Premium`), "
@@ -38,15 +37,20 @@ public class MySQLStorage extends SQLStorage {
             + "VALUES(`SameNameCracked`), `SameNameCracked`), "
             + "`LastIp`=IF(HEX(`Name`)=HEX(VALUES(`Name`)), VALUES(`LastIp`), `LastIp`)";
 
+    private final String upsert = statements.insertProfile + UPSERT_CLAUSE;
+
     public MySQLStorage(PlatformPlugin<?> plugin, String driver, String host, int port, String database,
                         HikariConfig config, boolean useSSL) {
-        super(plugin.getLog(), plugin.getName(), plugin.getThreadFactory(),
-                setParams(config, driver, host, port, database, useSSL));
+        this(plugin, configure(config, driver, host, port, database, useSSL), "");
+    }
+
+    public MySQLStorage(PlatformPlugin<?> plugin, HikariConfig config, String prefix) {
+        super(plugin.getLog(), plugin.getName(), plugin.getThreadFactory(), config, prefix);
     }
 
     @Override
     protected String getInsertProfileStmt() {
-        return INSERT_PROFILE_UPSERT;
+        return upsert;
     }
 
     @Override
@@ -55,22 +59,22 @@ public class MySQLStorage extends SQLStorage {
         try (Connection con = dataSource.getConnection();
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COLLATION_NAME FROM information_schema.COLUMNS "
-                     + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='premium' AND COLUMN_NAME='Name'")) {
-            validateNameCollation(rs.next() ? rs.getString(1) : null);
+                     + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" + statements.table
+                     + "' AND COLUMN_NAME='Name'")) {
+            validateNameCollation(statements.table, rs.next() ? rs.getString(1) : null);
         }
         super.migrateSchema();
     }
 
-    static void validateNameCollation(String collation) throws SQLException {
+    static void validateNameCollation(String table, String collation) throws SQLException {
         if (collation == null || !collation.toLowerCase(Locale.ROOT).endsWith("_ci")) {
-            throw new SQLException("premium.Name requires a case-insensitive collation; found " + collation
+            throw new SQLException(table + ".Name requires a case-insensitive collation; found " + collation
                     + ". Back up the table, resolve duplicate names and change the column to utf8mb4_unicode_ci.");
         }
     }
 
-    private static HikariConfig setParams(HikariConfig config,
-                                          String driver, String host, int port, String database,
-                                          boolean useSSL) {
+    public static HikariConfig configure(HikariConfig config, String driver, String host, int port,
+                                         String database, boolean useSSL) {
         if ("mysql".equalsIgnoreCase(driver.trim())) {
             config.setDriverClassName(MYSQL_DRIVER);
         } else if ("mariadb".equalsIgnoreCase(driver.trim())) {

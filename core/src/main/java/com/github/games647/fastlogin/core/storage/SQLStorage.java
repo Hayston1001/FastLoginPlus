@@ -31,63 +31,12 @@ import com.zaxxer.hikari.HikariDataSource;
 
 public abstract class SQLStorage implements AuthStorage {
 
-    protected static final String PREMIUM_TABLE = "premium";
     // Bedrock/Floodgate prefixed names can exceed the 16 characters of a Java
     // username; the declared width only documents the column, it is not enforced
     public static final int NAME_COLUMN_LENGTH = 64;
 
-    protected static final String UUID_INDEX_NAME = "idx_premium_uuid";
-    protected static final String CREATE_UUID_INDEX_STMT = "CREATE INDEX `" + UUID_INDEX_NAME + "` ON `"
-            + PREMIUM_TABLE + "` (`UUID`)";
-    // only MySQL/MariaDB enforce the declared width
-    private static final String NAME_COLUMN = "`Name` VARCHAR(" + NAME_COLUMN_LENGTH
-            + ") CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL";
-    protected static final String WIDEN_NAME_COLUMN_STMT = "ALTER TABLE `" + PREMIUM_TABLE
-            + "` MODIFY COLUMN " + NAME_COLUMN;
-
     // MySQL/MariaDB ER_DUP_KEYNAME: a concurrent start created the index first
     private static final int DUPLICATE_KEY_NAME_ERROR = 1061;
-
-    protected static final String CREATE_TABLE_STMT = "CREATE TABLE IF NOT EXISTS `" + PREMIUM_TABLE + "` ("
-            + "`UserID` INTEGER PRIMARY KEY AUTO_INCREMENT, "
-            + "`UUID` CHAR(36), "
-            + NAME_COLUMN + ", "
-            + "`Premium` BOOLEAN NOT NULL, "
-            + "`LastIp` VARCHAR(255) NOT NULL, "
-            + "`LastLogin` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
-            //the premium shouldn't steal the cracked account by changing the name
-            + "UNIQUE (`Name`) "
-            + ')';
-
-    protected static final String ADD_FLOODGATE_COLUMN_STMT = "ALTER TABLE `" + PREMIUM_TABLE
-            + "` ADD COLUMN `Floodgate` INTEGER(3)";
-
-    // the persistent same-name cracked observation; rows that predate the column
-    // read as "not observed" (NULL -> false)
-    protected static final String ADD_SAME_NAME_CRACKED_COLUMN_STMT = "ALTER TABLE `" + PREMIUM_TABLE
-            + "` ADD COLUMN `SameNameCracked` INTEGER(3)";
-
-    protected static final String LOAD_BY_NAME = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` WHERE `Name`=? LIMIT 1";
-    protected static final String LOAD_BY_UUID = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` WHERE `UUID`=? LIMIT 1";
-    protected static final String LOAD_BY_ROW_ID = "SELECT * FROM `" + PREMIUM_TABLE
-            + "` WHERE `UserID`=? LIMIT 1";
-    protected static final String INSERT_PROFILE = "INSERT INTO `" + PREMIUM_TABLE
-            + "` (`UUID`, `Name`, `Premium`, `Floodgate`, `SameNameCracked`, `LastIp`, `OfflineUUID`) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?) ";
-    protected static final String SELECT_ID_BY_NAME = "SELECT `UserID` FROM `" + PREMIUM_TABLE
-            + "` WHERE `Name`=?";
-    // limit not necessary here, because it's unique
-    protected static final String UPDATE_PROFILE = "UPDATE `" + PREMIUM_TABLE
-            + "` SET `UUID`=?, `Name`=?, `Premium`=?, `Floodgate`=?, `SameNameCracked`=?, `LastIp`=?, "
-            + "`OfflineUUID`=?, `LastLogin`=CURRENT_TIMESTAMP WHERE `UserID`=?";
-    protected static final String DELETE_BY_NAME = "DELETE FROM `" + PREMIUM_TABLE
-            + "` WHERE `Name`=?";
-    // observation bookkeeping: clears only the SameNameCracked
-    // column, never any other field or table
-    protected static final String CLEAR_SAME_NAME_CRACKED_STMT = "UPDATE `" + PREMIUM_TABLE
-            + "` SET `SameNameCracked`=0 WHERE `SameNameCracked` != 0";
 
     // name-level striped locks close the cross-thread
     // load-modify-save window that the per-profile saveLock cannot cover (it is
@@ -99,18 +48,21 @@ public abstract class SQLStorage implements AuthStorage {
     private static final int NAME_LOCK_STRIPES = 64;
     private final ReentrantLock[] nameLocks = new ReentrantLock[NAME_LOCK_STRIPES];
 
-    // WebUI queries - pagination and search
-    private static final String PAGE_ORDER = " ORDER BY `LastLogin` DESC, `UserID` DESC LIMIT ? OFFSET ?";
-    protected static final String LOAD_ALL_PAGED = "SELECT * FROM `" + PREMIUM_TABLE + "`" + PAGE_ORDER;
-    private static final String SEARCH_FILTER = " WHERE LOWER(`Name`) LIKE LOWER(?) OR LOWER(`UUID`) LIKE ?"
-            + " OR (`UUID` IS NULL AND `OfflineUUID` LIKE ?)";
-    protected static final String COUNT_ALL = "SELECT COUNT(*) FROM `" + PREMIUM_TABLE
-            + "`";
-
     protected final Logger log;
     protected final HikariDataSource dataSource;
+    final ProfileStatements statements;
+
+    // Even the longest identifier (idx_<prefix>premium_uuid) fits MySQL's 64-character limit.
+    public static boolean isValidTablePrefix(Object prefix) {
+        return prefix instanceof String && ((String) prefix).matches("[A-Za-z0-9_]{0,32}");
+    }
 
     public SQLStorage(Logger log, String poolName, ThreadFactory threadFactory, HikariConfig config) {
+        this(log, poolName, threadFactory, config, "");
+    }
+
+    SQLStorage(Logger log, String poolName, ThreadFactory threadFactory, HikariConfig config, String prefix) {
+        statements = new ProfileStatements(prefix);
         this.log = log;
         config.setPoolName(poolName);
         if (threadFactory != null) {
@@ -247,12 +199,12 @@ public abstract class SQLStorage implements AuthStorage {
             // add Floodgate column
             DatabaseMetaData md = con.getMetaData();
             if (isColumnMissing(con, md, "Floodgate")) {
-                stmt.executeUpdate(ADD_FLOODGATE_COLUMN_STMT);
+                stmt.executeUpdate(statements.addFloodgateColumn);
             }
 
             // add the same-name cracked observation column
             if (isColumnMissing(con, md, "SameNameCracked")) {
-                stmt.executeUpdate(ADD_SAME_NAME_CRACKED_COLUMN_STMT);
+                stmt.executeUpdate(statements.addSameNameCrackedColumn);
             }
 
         }
@@ -271,13 +223,13 @@ public abstract class SQLStorage implements AuthStorage {
         try (Connection con = dataSource.getConnection();
              Statement stmt = con.createStatement()) {
             if (isColumnMissing(con, con.getMetaData(), "OfflineUUID")) {
-                stmt.executeUpdate("ALTER TABLE `" + PREMIUM_TABLE + "` ADD COLUMN `OfflineUUID` CHAR(32)");
+                stmt.executeUpdate("ALTER TABLE `" + statements.table + "` ADD COLUMN `OfflineUUID` CHAR(32)");
             }
             con.setAutoCommit(false);
             String missing = "`UUID` IS NULL AND `OfflineUUID` IS NULL";
-            try (PreparedStatement select = con.prepareStatement("SELECT `UserID`, `Name` FROM `" + PREMIUM_TABLE
+            try (PreparedStatement select = con.prepareStatement("SELECT `UserID`, `Name` FROM `" + statements.table
                     + "` WHERE `UserID` > ? AND " + missing + " ORDER BY `UserID` LIMIT 256");
-                 PreparedStatement update = con.prepareStatement("UPDATE `" + PREMIUM_TABLE
+                 PreparedStatement update = con.prepareStatement("UPDATE `" + statements.table
                          + "` SET `OfflineUUID`=? WHERE `UserID`=? AND `Name`=? AND " + missing)) {
                 long last = Long.MIN_VALUE;
                 while (true) {
@@ -331,43 +283,49 @@ public abstract class SQLStorage implements AuthStorage {
         int columnSize = getColumnSize(con, md, "Name");
         if (columnSize > 0 && columnSize < NAME_COLUMN_LENGTH) {
             stmt.executeUpdate(widenStmt);
-            log.info("Widened the premium Name column to VARCHAR({})", NAME_COLUMN_LENGTH);
+            log.info("Widened {}.Name to VARCHAR({})", statements.table, NAME_COLUMN_LENGTH);
         }
     }
 
     private void createUuidIndex(Connection con, Statement stmt, DatabaseMetaData md) throws SQLException {
-        if (!isIndexMissing(con, md, UUID_INDEX_NAME)) {
+        if (!isIndexMissing(con, md, statements.uuidIndex)) {
             return;
         }
 
         try {
             stmt.executeUpdate(getCreateUuidIndexStmt());
-            log.info("Created the premium UUID index {}", UUID_INDEX_NAME);
+            log.info("Created UUID index {} on {}", statements.uuidIndex, statements.table);
         } catch (SQLException ex) {
             if (ex.getErrorCode() != DUPLICATE_KEY_NAME_ERROR) {
                 throw ex;
             }
             // another instance created the index between the check and the CREATE
-            log.debug("The premium UUID index {} already exists", UUID_INDEX_NAME);
+            log.debug("UUID index {} on {} already exists", statements.uuidIndex, statements.table);
         }
     }
 
     private boolean isColumnMissing(Connection con, DatabaseMetaData metaData, String columnName)
             throws SQLException {
-        try (ResultSet rs = metaData.getColumns(con.getCatalog(), null, PREMIUM_TABLE, columnName)) {
-            return !rs.next();
-        }
+        return getColumnSize(con, metaData, columnName) < 0;
     }
 
     private int getColumnSize(Connection con, DatabaseMetaData metaData, String columnName) throws SQLException {
-        try (ResultSet rs = metaData.getColumns(con.getCatalog(), null, PREMIUM_TABLE, columnName)) {
-            return rs.next() ? rs.getInt("COLUMN_SIZE") : -1;
+        // getColumns takes a pattern: '_' can match an unrelated table in the same database.
+        boolean caseSensitive = metaData.supportsMixedCaseIdentifiers();
+        try (ResultSet rs = metaData.getColumns(con.getCatalog(), null, statements.table, columnName)) {
+            while (rs.next()) {
+                String table = rs.getString("TABLE_NAME");
+                if (caseSensitive ? statements.table.equals(table) : statements.table.equalsIgnoreCase(table)) {
+                    return rs.getInt("COLUMN_SIZE");
+                }
+            }
+            return -1;
         }
     }
 
     private boolean isIndexMissing(Connection con, DatabaseMetaData metaData, String indexName)
             throws SQLException {
-        try (ResultSet rs = metaData.getIndexInfo(con.getCatalog(), null, PREMIUM_TABLE, false, false)) {
+        try (ResultSet rs = metaData.getIndexInfo(con.getCatalog(), null, statements.table, false, false)) {
             while (rs.next()) {
                 String name = rs.getString("INDEX_NAME");
                 if (indexName.equalsIgnoreCase(name)) {
@@ -394,7 +352,7 @@ public abstract class SQLStorage implements AuthStorage {
     @Override
     public StoredProfile findProfileByName(String name) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement loadStmt = con.prepareStatement(LOAD_BY_NAME)
+             PreparedStatement loadStmt = con.prepareStatement(statements.loadByName)
         ) {
             loadStmt.setString(1, name);
 
@@ -410,7 +368,7 @@ public abstract class SQLStorage implements AuthStorage {
     @Override
     public StoredProfile loadProfile(String name) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement loadStmt = con.prepareStatement(LOAD_BY_NAME)
+             PreparedStatement loadStmt = con.prepareStatement(statements.loadByName)
         ) {
             loadStmt.setString(1, name);
 
@@ -435,7 +393,7 @@ public abstract class SQLStorage implements AuthStorage {
     @Override
     public StoredProfile loadProfile(UUID uuid) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement loadStmt = con.prepareStatement(LOAD_BY_UUID)) {
+             PreparedStatement loadStmt = con.prepareStatement(statements.loadByUuid)) {
             loadStmt.setString(1, UUIDAdapter.toMojangId(uuid));
 
             try (ResultSet resultSet = loadStmt.executeQuery()) {
@@ -456,7 +414,7 @@ public abstract class SQLStorage implements AuthStorage {
      */
     private StoredProfile loadProfileByRowIdQuietly(long rowId) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement loadStmt = con.prepareStatement(LOAD_BY_ROW_ID)) {
+             PreparedStatement loadStmt = con.prepareStatement(statements.loadByRowId)) {
             loadStmt.setLong(1, rowId);
 
             try (ResultSet resultSet = loadStmt.executeQuery()) {
@@ -576,7 +534,7 @@ public abstract class SQLStorage implements AuthStorage {
             playerProfile.getSaveLock().lock();
             try {
                 if (playerProfile.isExistingPlayer()) {
-                    try (PreparedStatement saveStmt = con.prepareStatement(UPDATE_PROFILE)) {
+                    try (PreparedStatement saveStmt = con.prepareStatement(statements.updateProfile)) {
                         saveStmt.setString(1, uuid);
                         saveStmt.setString(2, playerProfile.getName());
                         saveStmt.setBoolean(3, playerProfile.isOnlinemodePreferred());
@@ -618,7 +576,7 @@ public abstract class SQLStorage implements AuthStorage {
 
     private void backfillRowId(StoredProfile playerProfile, Connection con) throws SQLException {
         // SQLite generated keys can refer to another player's last insert after ON CONFLICT DO UPDATE.
-        try (PreparedStatement selectStmt = con.prepareStatement(SELECT_ID_BY_NAME)) {
+        try (PreparedStatement selectStmt = con.prepareStatement(statements.selectIdByName)) {
             selectStmt.setString(1, playerProfile.getName());
             try (ResultSet resultSet = selectStmt.executeQuery()) {
                 if (resultSet.next()) {
@@ -638,7 +596,7 @@ public abstract class SQLStorage implements AuthStorage {
     @Override
     public boolean deleteProfile(String name) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement deleteStmt = con.prepareStatement(DELETE_BY_NAME)) {
+             PreparedStatement deleteStmt = con.prepareStatement(statements.deleteByName)) {
             deleteStmt.setString(1, name);
             return deleteStmt.executeUpdate() > 0;
         } catch (SQLException ex) {
@@ -658,7 +616,7 @@ public abstract class SQLStorage implements AuthStorage {
      */
     public int clearSameNameCrackedObservations() {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement clearStmt = con.prepareStatement(CLEAR_SAME_NAME_CRACKED_STMT)) {
+             PreparedStatement clearStmt = con.prepareStatement(statements.clearSameNameCracked)) {
             return clearStmt.executeUpdate();
         } catch (SQLException ex) {
             log.error("Failed to clear the same-name cracked observations", ex);
@@ -679,7 +637,7 @@ public abstract class SQLStorage implements AuthStorage {
         }
         List<StoredProfile> profiles = new ArrayList<>();
         try (Connection con = openPanelConnection();
-             PreparedStatement stmt = con.prepareStatement(LOAD_ALL_PAGED)) {
+             PreparedStatement stmt = con.prepareStatement(statements.loadAllPaged)) {
             stmt.setInt(1, limit);
             stmt.setInt(2, offset);
 
@@ -747,8 +705,7 @@ public abstract class SQLStorage implements AuthStorage {
             con.setAutoCommit(false);
             int total = countMatches(con, query);
             if (limit > 0 && offset < total) {
-                String sql = "SELECT * FROM `" + PREMIUM_TABLE + "`" + SEARCH_FILTER + PAGE_ORDER;
-                try (PreparedStatement stmt = con.prepareStatement(sql)) {
+                try (PreparedStatement stmt = con.prepareStatement(statements.search)) {
                     bindSearch(stmt, query);
                     stmt.setInt(4, limit);
                     stmt.setInt(5, offset);
@@ -778,9 +735,9 @@ public abstract class SQLStorage implements AuthStorage {
         stmt.setString(3, uuid.matches("[0-9a-f]{4,32}") ? "%" + uuid + "%" : null);
     }
 
-    private static int countMatches(Connection con, String query) throws SQLException {
+    private int countMatches(Connection con, String query) throws SQLException {
         boolean filtered = query != null && !query.isEmpty();
-        try (PreparedStatement stmt = con.prepareStatement(filtered ? COUNT_ALL + SEARCH_FILTER : COUNT_ALL)) {
+        try (PreparedStatement stmt = con.prepareStatement(filtered ? statements.countMatches : statements.countAll)) {
             if (filtered) {
                 bindSearch(stmt, query);
             }
@@ -832,10 +789,10 @@ public abstract class SQLStorage implements AuthStorage {
 
     /**
      * SQLite has a slightly different syntax, so this will be overridden by SQLiteStorage
-     * @return An SQL Statement to create the `premium` table
+     * @return an SQL statement to create the configured list table
      */
     protected String getCreateTableStmt() {
-        return CREATE_TABLE_STMT;
+        return statements.createTable;
     }
 
     /**
@@ -848,7 +805,7 @@ public abstract class SQLStorage implements AuthStorage {
      *         (UUID, Name, Premium, Floodgate, SameNameCracked, LastIp, OfflineUUID)
      */
     protected String getInsertProfileStmt() {
-        return INSERT_PROFILE;
+        return statements.insertProfile;
     }
 
     /**
@@ -858,7 +815,7 @@ public abstract class SQLStorage implements AuthStorage {
      * @return the CREATE INDEX statement for the UUID column
      */
     protected String getCreateUuidIndexStmt() {
-        return CREATE_UUID_INDEX_STMT;
+        return statements.createUuidIndex;
     }
 
     /**
@@ -868,7 +825,7 @@ public abstract class SQLStorage implements AuthStorage {
      * @return the ALTER statement, or null when the dialect needs no widening
      */
     protected String getWidenNameColumnStmt() {
-        return WIDEN_NAME_COLUMN_STMT;
+        return statements.widenNameColumn;
     }
 
     @Override
