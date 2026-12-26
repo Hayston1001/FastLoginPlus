@@ -6,6 +6,7 @@
 package com.github.games647.fastlogin.core.shared;
 
 import com.github.games647.fastlogin.core.scheduler.AsyncScheduler;
+import com.zaxxer.hikari.HikariConfig;
 import net.md_5.bungee.config.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +22,7 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -71,14 +73,156 @@ class FastLoginCoreConfigReadTest {
     }
 
     private FastLoginCore<Object, Object, PlatformPlugin<Object>> loadCore(Logger logger) {
+        return loadCore(logger, "config.yml");
+    }
+
+    private FastLoginCore<Object, Object, PlatformPlugin<Object>> loadCore(Logger logger, String template) {
         PlatformPlugin<Object> plugin = mock(PlatformPlugin.class);
         when(plugin.getLog()).thenReturn(logger);
         when(plugin.getName()).thenReturn("test");
         when(plugin.getScheduler()).thenReturn(mock(AsyncScheduler.class));
         when(plugin.getPluginFolder()).thenReturn(folder);
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = new FastLoginCore<>(plugin);
+        core.setConfigTemplate(template);
         core.load();
         return core;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config.yml", "config-proxy.yml"})
+    void credentialsOnlySwitchExplicitlyAndNeverLeakIntoRefresh(String template) throws Exception {
+        Path main = folder.resolve("config.yml");
+        String original = "driver: mysql\nusername: 'old'\npassword: ' old # pass '\n";
+        Files.write(folder.resolve("credentials.yml"),
+                "username: 'other'\npassword: ' 新: #''secret '\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(main, original.getBytes(StandardCharsets.UTF_8));
+        String previous = "config";
+        for (String source : Arrays.asList("config", "file", "file", "env", "env", "config")) {
+            if (!previous.equals(source)) {
+                String updated = new String(Files.readAllBytes(main), StandardCharsets.UTF_8)
+                        .replace("credentials-source: '" + previous + "'", "credentials-source: '" + source + "'");
+                Files.write(main, updated.getBytes(StandardCharsets.UTF_8));
+                previous = source;
+            }
+            FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class), template);
+            try {
+                HikariConfig pool = new HikariConfig();
+                DatabaseCredentials.apply(core.getConfig(), folder, pool, name -> {
+                    assertEquals("env", source);
+                    return "FLP_DB_USERNAME".equals(name) ? "env-user" : " env: #新'secret ";
+                });
+                if ("env".equals(source)) {
+                    assertEquals("env-user", pool.getUsername());
+                    assertEquals(" env: #新'secret ", pool.getPassword());
+                } else {
+                    boolean file = "file".equals(source);
+                    assertEquals(file ? "other" : "old", pool.getUsername());
+                    assertEquals(file ? " 新: #'secret " : " old # pass ", pool.getPassword());
+                }
+                assertEquals(" old # pass ", core.getConfig().getString("password"));
+                String refreshed = new String(Files.readAllBytes(main), StandardCharsets.UTF_8);
+                assertFalse(refreshed.contains("secret"));
+                assertFalse(refreshed.contains("env-user"));
+            } finally {
+                core.close();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FLP_DB_USERNAME", "FLP_DB_PASSWORD"})
+    void unavailableEnvironmentVariableNeverFallsBackOrExposesValues(String variable) throws Exception {
+        Configuration config = new Configuration();
+        config.set("credentials-source", "env");
+        config.set("username", "main");
+        config.set("password", "main");
+        Files.write(folder.resolve("credentials.yml"), "username: u\npassword: p\n".getBytes(StandardCharsets.UTF_8));
+        for (boolean denied : new boolean[] {false, true}) {
+            HikariConfig pool = new HikariConfig();
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () ->
+                    DatabaseCredentials.apply(config, folder, pool, name -> {
+                        if (!variable.equals(name)) {
+                            return "secret";
+                        }
+                        if (denied) {
+                            throw new SecurityException("secret");
+                        }
+                        return null;
+                    }));
+            assertTrue(error.getMessage().contains(variable));
+            assertFalse(error.getMessage().contains("secret"));
+            assertNull(error.getCause());
+            assertNull(pool.getUsername());
+            assertNull(pool.getPassword());
+        }
+    }
+
+    @Test
+    void envAllowsAnExplicitEmptyPasswordButRequiresAUsername() {
+        Configuration config = new Configuration();
+        config.set("credentials-source", "env");
+        HikariConfig pool = new HikariConfig();
+        assertThrows(IllegalArgumentException.class, () -> DatabaseCredentials.apply(config, folder, pool, key -> ""));
+        DatabaseCredentials.apply(config, folder, pool, key -> "FLP_DB_USERNAME".equals(key) ? "user" : "");
+        assertEquals("user", pool.getUsername());
+        assertEquals("", pool.getPassword());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "username: external", "password: 'secret'", "username: u\npassword: 123",
+            "username: u\npassword: 'secret", "username: u\npassword: secret\npassword: duplicate",
+            "username: null\npassword: secret", "username: u\npassword: null", "[]"})
+    void badCredentialFileNeverFallsBackOrLogsYaml(String yaml) throws Exception {
+        Files.write(folder.resolve("config.yml"), ("driver: mysql\ncredentials-source: file\n"
+                + "username: main\npassword: main\n").getBytes(StandardCharsets.UTF_8));
+        if (!yaml.isEmpty()) {
+            Files.write(folder.resolve("credentials.yml"), yaml.getBytes(StandardCharsets.UTF_8));
+        }
+        Logger logger = mock(Logger.class);
+        FastLoginCore<?, ?, ?> core = loadCore(logger);
+        try {
+            assertFalse(core.setupDatabase());
+            assertNull(core.getStorage());
+            verify(logger).error(org.mockito.ArgumentMatchers.argThat((String message) ->
+                    message.contains("credentials.yml") && !message.contains("secret")));
+        } finally {
+            core.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"credentials-source: null", "credentials-source: {x: y}", "credentials-source: typo",
+            "credentials-source: true", "username: user", "password: pass", "username: user\npassword: null"})
+    void invalidCredentialsCannotBecomeDefaultsAfterRestart(String settings) throws Exception {
+        Files.write(folder.resolve("config.yml"), ("driver: mysql\n" + settings + "\n")
+                .getBytes(StandardCharsets.UTF_8));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Logger logger = mock(Logger.class);
+            FastLoginCore<?, ?, ?> core = loadCore(logger);
+            try {
+                assertFalse(core.setupDatabase());
+                verify(logger).error(contains("config.yml"));
+            } finally {
+                core.close();
+            }
+        }
+    }
+
+    @Test
+    void sqliteIgnoresMissingFileAndFileModeAllowsExplicitEmptyPassword() throws Exception {
+        Files.write(folder.resolve("config.yml"), "credentials-source: file\n".getBytes(StandardCharsets.UTF_8));
+        FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class));
+        try {
+            assertTrue(core.setupDatabase());
+            Path file = folder.resolve("credentials.yml");
+            assertFalse(Files.exists(file));
+            Files.write(file, "username: 'user'\npassword: ''\n".getBytes(StandardCharsets.UTF_8));
+            HikariConfig pool = new HikariConfig();
+            DatabaseCredentials.apply(core.getConfig(), folder, pool);
+            assertEquals("", pool.getPassword());
+        } finally {
+            core.close();
+        }
     }
 
     @ParameterizedTest

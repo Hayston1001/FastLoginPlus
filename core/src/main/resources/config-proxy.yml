@@ -194,6 +194,10 @@ table-prefix: ''
 # MySQL/MariaDB connection settings
 host: '127.0.0.1'
 port: 3306
+# 'config' reads the two fields below. 'file' reads them from credentials.yml beside
+# config.yml (restrict access to the server account). 'env' reads FLP_DB_USERNAME
+# and FLP_DB_PASSWORD. No fallback between sources. Restart after changes.
+credentials-source: 'config'
 username: 'myUser'
 password: 'myPassword'
 

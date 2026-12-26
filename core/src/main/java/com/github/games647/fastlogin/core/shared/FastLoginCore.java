@@ -221,7 +221,8 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         saveDefaultFile("config.yml", configTemplate);
         config = loadFile("config.yml");
         // Refreshing a malformed section could replace it with the empty prefix on the next start.
-        if (!SQLStorage.isValidTablePrefix(config.get("table-prefix", null))) {
+        if (!SQLStorage.isValidTablePrefix(config.get("table-prefix", null))
+                || !DatabaseCredentials.canRefresh(config)) {
             return;
         }
         if (config.getSection("anti-bot").getKeys().contains("action")) {
@@ -590,7 +591,14 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         // Only a missing key may inherit the default table; preserve malformed values for validation.
         String defaultPrefix = defaults.getString("table-prefix");
         defaults.set("table-prefix", null);
+        // Keep explicit nulls and missing credentials distinct from the example values.
+        defaults.set(DatabaseCredentials.SOURCE, null);
+        defaults.set("username", null);
+        defaults.set("password", null);
         Configuration loaded = ConfigurationFiles.load(file, defaults, configurationLoader(configProvider));
+        if (!loaded.getKeys().contains(DatabaseCredentials.SOURCE)) {
+            loaded.set(DatabaseCredentials.SOURCE, "config");
+        }
         defaults.set("table-prefix", defaultPrefix);
         if (!loaded.getKeys().contains("table-prefix")) {
             loaded.set("table-prefix", defaultPrefix);
@@ -671,8 +679,12 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             int port = readInt("port");
             boolean useSSL = readBoolean("useSSL");
 
-            databaseConfig.setUsername(readString("username"));
-            databaseConfig.setPassword(config.getString("password"));
+            try {
+                DatabaseCredentials.apply(config, plugin.getPluginFolder(), databaseConfig);
+            } catch (IllegalArgumentException invalid) {
+                plugin.getLog().error(invalid.getMessage());
+                return false;
+            }
             try {
                 databaseConfig.addDataSourceProperty("sslMode", readString("sslMode"));
                 MySQLStorage.configurePublicKey(databaseConfig, type,
