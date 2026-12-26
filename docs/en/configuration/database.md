@@ -42,6 +42,33 @@ If you do not need an external database, keep the default SQLite configuration. 
 
 These settings configure FLP's list database, not the authentication plugin's account database.
 
+## Choose a credential source
+
+FLP reads `username` and `password` from `config.yml` by default, even if a credentials file or environment variables exist. SQLite needs neither field.
+
+### Separate file
+
+1. Create `credentials.yml` beside `config.yml` on the standalone server or proxy. Restrict read access to the server account and exclude the file from version control.
+2. Enter both values as quoted strings in `credentials.yml`:
+
+   ```yaml
+   username: 'flp_user'
+   password: 'replace-with-database-password'
+   ```
+
+3. Set `credentials-source: 'file'` in `config.yml`. Keep the connection settings there. Restart and check that FLP can read the expected player list.
+
+### Environment variables
+
+1. In your hosting panel, container or service settings, set `FLP_DB_USERNAME` and `FLP_DB_PASSWORD` for the process running the standalone server or proxy. FLP does not load `.env` files itself.
+2. Set `credentials-source: 'env'` in `config.yml`. Restart the process with the new environment and verify that FLP can read the expected player list.
+
+### Switching sources
+
+FLP leaves existing credentials in `config.yml` untouched. Remove real values before sharing the file. To switch back, enter valid credentials in `config.yml`, set `credentials-source: 'config'` and restart.
+
+If the source is unknown, unreadable or missing a required value, FLP stops database initialization. It never tries another source or switches to SQLite. For an intentionally empty password, use `password: ''` in YAML or set `FLP_DB_PASSWORD` to an empty string in the process environment.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -51,8 +78,9 @@ These settings configure FLP's list database, not the authentication plugin's ac
 | `table-prefix` | `''` | Prefix for the FLP list table. Changing it selects another table without copying records. |
 | `host` | `127.0.0.1` | MySQL host |
 | `port` | `3306` | MySQL port |
-| `username` | `myUser` | Replace with a dedicated database user |
-| `password` | `myPassword` | Replace; do not publish it |
+| `credentials-source` | `config` | Read both fields from `config.yml` (`config`), `credentials.yml` (`file`) or environment variables (`env`) |
+| `username` | `myUser` | Dedicated database user in `config` mode |
+| `password` | `myPassword` | Database password in `config` mode. Keep it private. |
 | `timeout` | `30` | Connection-pool acquisition timeout, seconds |
 | `lifetime` | `1800` | Pool connection maximum lifetime, seconds; 0 means unlimited; positive values below 300 are clamped |
 | `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |

@@ -65,8 +65,9 @@
 | `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
 | `port` | `3306` | MySQL 端口 |
-| `username` | `myUser` | MySQL 用户名, 使用前修改 |
-| `password` | `myPassword` | MySQL 密码, 使用前修改并保密 |
+| `credentials-source` | `config` | [数据库凭据来源](database.md): `config.yml` (`config`)、`credentials.yml` (`file`) 或环境变量 (`env`) |
+| `username` | `myUser` | `config` 模式下使用的数据库用户名 |
+| `password` | `myPassword` | `config` 模式下使用的数据库密码, 请保密 |
 | `timeout` | `30` | 获取连接超时, 秒 |
 | `lifetime` | `1800` | 连接最长存活时间, 秒; 0 不限制, 小于 300 的正值提升到 300 |
 | `useSSL` | `true` | MySQL/MariaDB 按 `sslMode` 连接. 设为 `false` 会关闭 TLS 并忽略 `sslMode` |

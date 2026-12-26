@@ -69,8 +69,9 @@ These settings control the standalone FLP list; proxy deployments use the proxy 
 | `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |
 | `port` | `3306` | MySQL port |
-| `username` | `myUser` | MySQL username; change before use |
-| `password` | `myPassword` | MySQL password; change and keep private |
+| `credentials-source` | `config` | [Database credentials](database.md): `config.yml` (`config`), `credentials.yml` (`file`) or environment variables (`env`) |
+| `username` | `myUser` | Database username in `config` mode |
+| `password` | `myPassword` | Database password in `config` mode. Keep it private. |
 | `timeout` | `30` | Connection acquisition timeout in seconds |
 | `lifetime` | `1800` | Maximum connection lifetime in seconds; 0 is unlimited, positive values below 300 are raised to 300 |
 | `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |

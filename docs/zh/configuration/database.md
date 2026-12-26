@@ -42,6 +42,33 @@ Bukkit、Folia 使用服务端提供的 JDBC 驱动; Fabric 后端没有 FLP 名
 
 这些是 FLP 名单数据库设置, 不会配置或迁移认证插件的账号数据库.
 
+## 选择数据库凭据来源
+
+即使已有凭据文件或环境变量, FLP 默认仍从 `config.yml` 读取 `username` 和 `password`. SQLite 无需填写这两项.
+
+### 独立文件
+
+1. 在独立服或代理的 `config.yml` 同目录创建 `credentials.yml`. 只允许运行服务端的账号读取该文件, 并将它排除在版本控制之外.
+2. 在 `credentials.yml` 中填写以下两项, 值用引号括起来:
+
+   ```yaml
+   username: 'flp_user'
+   password: '替换为数据库密码'
+   ```
+
+3. 在 `config.yml` 中设置 `credentials-source: 'file'`, 其他连接参数留在原处. 重启后检查 FLP 能否读取预期的玩家名单.
+
+### 环境变量
+
+1. 在托管面板、容器或系统服务中, 为运行独立服或代理的进程设置 `FLP_DB_USERNAME` 和 `FLP_DB_PASSWORD`. FLP 不会自行加载 `.env` 文件.
+2. 在 `config.yml` 中设置 `credentials-source: 'env'`. 使用新的环境变量重启进程, 检查 FLP 能否读取预期的玩家名单.
+
+### 切换来源
+
+切换来源后, FLP 会保留 `config.yml` 中原有的用户名和密码. 分享文件前请清除真实凭据. 如需切回, 在 `config.yml` 中填入有效的用户名和密码, 设置 `credentials-source: 'config'` 并重启.
+
+如果来源无效、无法读取或缺少必填项, FLP 会停止初始化数据库, 不会尝试其他来源或改用 SQLite. 如果密码确实为空, 请在 YAML 中写 `password: ''`, 或在进程环境中将 `FLP_DB_PASSWORD` 设为空字符串.
+
 ## 选项
 
 | 选项 | 默认值 | 含义 |
@@ -51,8 +78,9 @@ Bukkit、Folia 使用服务端提供的 JDBC 驱动; Fabric 后端没有 FLP 名
 | `table-prefix` | `''` | FLP 名单表前缀. 修改后使用另一张表, 不会复制原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
 | `port` | `3306` | MySQL 端口 |
-| `username` | `myUser` | 必须改为专用数据库用户 |
-| `password` | `myPassword` | 必须修改, 不要公开 |
+| `credentials-source` | `config` | 从 `config.yml` (`config`)、`credentials.yml` (`file`) 或环境变量 (`env`) 读取用户名和密码 |
+| `username` | `myUser` | `config` 模式下使用的数据库专用账号 |
+| `password` | `myPassword` | `config` 模式下使用的数据库密码, 请保密 |
 | `timeout` | `30` | 连接池获取连接的超时, 秒 |
 | `lifetime` | `1800` | 连接最大存活秒数; 0 不限制, 小于 300 的正值会被提升 |
 | `useSSL` | `true` | MySQL/MariaDB 按 `sslMode` 连接. 设为 `false` 会关闭 TLS 并忽略 `sslMode` |
