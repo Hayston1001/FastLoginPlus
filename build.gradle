@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'com.github.games647'
-version = '1.6.0-rc1'
+version = '1.6.0-rc2'
 
 def commit = providers.exec {
     commandLine 'git', 'rev-parse', '--short=7', 'HEAD'

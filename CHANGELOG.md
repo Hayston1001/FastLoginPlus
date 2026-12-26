@@ -2,6 +2,28 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.6.0-rc2
+
+`v1.6.0-rc1...v1.6.0-rc2`
+
+> Adds a configurable database table prefix and encrypted database connections by default, hides player IPs in logs by default, and fixes premium login when using skin plugins on BungeeCord.
+
+### Login and accounts
+
+- Fixed an issue on BungeeCord where premium players could be rejected when joining a backend after a skin plugin replaced their profile properties. FLP now sends fresh identity information before switching backends while preserving skins
+
+### Database
+
+- **Custom table prefix**: Added a `table-prefix` option to store multiple FLP lists with different prefixes in the same database. Changing the prefix does not migrate existing records
+- Fixed an issue where `ServerRSAPublicKeyFile` had no effect. When a trusted public key file is specified, FLP now uses it and disables fetching the key online
+- **Bundled drivers**: BungeeCord and Velocity now both bundle the SQLite, MariaDB, and MySQL JDBC drivers, so both proxies can use `driver: 'mysql'` or `driver: 'mariadb'` directly
+
+### Configuration and server administration
+
+- **Encrypted connections by default**: `useSSL: true`, `sslMode: REQUIRED`
+- **Log redaction**: Added an option to hide player IP addresses and ports in logs, enabled by default
+- **Streamlined logging**: Common errors are now summarized on a single line with the reason, redundant repeated messages were removed, and invalid `ip-addresses` entries are logged as warnings and ignored
+
 ## v1.6.0-rc1
 
 > Fixed unexpected kicks on quick reconnects, inconsistent account status after switching login methods, and stale data in the admin panel.
