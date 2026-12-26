@@ -16,5 +16,5 @@ dependencies {
 // (the proxies bundle 2.10.1 and Bukkit shades 2.10.1), not the newer version
 // core compiles against.
 configurations.named('testRuntimeClasspath') {
-    resolutionStrategy.force 'com.google.code.gson:gson:2.10.1'
+    resolutionStrategy.force 'com.google.code.gson:gson:2.15.0'
 }
