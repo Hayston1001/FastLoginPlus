@@ -671,20 +671,19 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             int port = readInt("port");
             boolean useSSL = readBoolean("useSSL");
 
-            if (useSSL) {
-                boolean publicKeyRetrieval = config.getBoolean("allowPublicKeyRetrieval");
-                String rsaPublicKeyFile = config.getString("ServerRSAPublicKeyFile");
-                String sslMode = config.getString("sslMode");
-
-                databaseConfig.addDataSourceProperty("allowPublicKeyRetrieval", publicKeyRetrieval);
-                databaseConfig.addDataSourceProperty("serverRSAPublicKeyFile", rsaPublicKeyFile);
-                databaseConfig.addDataSourceProperty("sslMode", sslMode);
-            }
-
             databaseConfig.setUsername(readString("username"));
             databaseConfig.setPassword(config.getString("password"));
-            MySQLStorage.configure(databaseConfig, type, host, port, database, useSSL);
-            storage = new MySQLStorage(plugin, databaseConfig, prefix);
+            try {
+                databaseConfig.addDataSourceProperty("sslMode", readString("sslMode"));
+                MySQLStorage.configurePublicKey(databaseConfig, type,
+                        readBoolean("allowPublicKeyRetrieval"), readString("ServerRSAPublicKeyFile"));
+                MySQLStorage.configure(databaseConfig, type, host, port, database, useSSL);
+                storage = new MySQLStorage(plugin, databaseConfig, prefix);
+            } catch (RuntimeException ex) {
+                plugin.getLog().error("Cannot open the list database. Check the JDBC driver, connection settings "
+                        + "and TLS support (useSSL, sslMode).", ex);
+                return false;
+            }
         }
 
         try {

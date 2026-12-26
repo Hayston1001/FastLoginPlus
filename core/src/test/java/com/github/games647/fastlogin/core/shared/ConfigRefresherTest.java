@@ -42,6 +42,28 @@ class ConfigRefresherTest {
     private static final String FULL_TEMPLATE = "config.yml";
     private static final String PROXY_TEMPLATE = "config-proxy.yml";
 
+    @Test
+    void newTemplatesRequireTlsAndRefreshKeepsExplicitSettings() throws IOException {
+        for (String template : Arrays.asList(FULL_TEMPLATE, PROXY_TEMPLATE)) {
+            Files.deleteIfExists(tempDir.resolve("config.yml"));
+            Path file = copyResource(template);
+            Configuration settings = load(file);
+            assertTrue(settings.getBoolean("useSSL"));
+            assertEquals("REQUIRED", settings.getString("sslMode"));
+            assertFalse(settings.getBoolean("allowPublicKeyRetrieval", true));
+            assertTrue(settings.getString("ServerRSAPublicKeyFile").isEmpty());
+
+            settings.set("useSSL", false);
+            settings.set("sslMode", "Required");
+            settings.set("ServerRSAPublicKeyFile", "C:/keys/mysql.pem");
+            refresh(file, settings, template);
+            Configuration refreshed = load(file);
+            assertFalse(refreshed.getBoolean("useSSL", true));
+            assertEquals("Required", refreshed.getString("sslMode"));
+            assertEquals("C:/keys/mysql.pem", refreshed.getString("ServerRSAPublicKeyFile"));
+        }
+    }
+
     private final ConfigurationProvider provider =
             ConfigurationProvider.getProvider(YamlConfiguration.class);
 

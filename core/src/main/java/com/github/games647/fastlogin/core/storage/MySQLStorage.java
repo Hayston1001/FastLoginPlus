@@ -83,10 +83,7 @@ public class MySQLStorage extends SQLStorage {
             config.setDriverClassName(driver);
         }
 
-        // Require SSL on the server if requested in config - this will also verify certificate
-        // Those values are deprecated in favor of sslMode
-        config.addDataSourceProperty("useSSL", useSSL);
-        config.addDataSourceProperty("requireSSL", useSSL);
+        configureTls(config, driver, useSSL);
 
         // adding paranoid, hides hostname, username, version and so
         // could be useful for hiding server details
@@ -97,6 +94,30 @@ public class MySQLStorage extends SQLStorage {
         // enable MySQL specific optimizations
         addPerformanceProperties(config);
         return config;
+    }
+
+    static void configureTls(HikariConfig config, String driver, boolean useSSL) {
+        String mode = config.getDataSourceProperties().getProperty("sslMode", "REQUIRED").trim();
+        if (mode.isEmpty() || "required".equalsIgnoreCase(mode)) {
+            mode = "REQUIRED";
+        }
+        config.addDataSourceProperty("sslMode", useSSL ? mode : "DISABLED");
+        // Older Connector/J versions need both flags. MariaDB's legacy useSSL overrides sslMode.
+        if (MySQLVariant.fromDriver(driver) == MySQLVariant.MYSQL) {
+            config.addDataSourceProperty("useSSL", Boolean.toString(useSSL));
+            config.addDataSourceProperty("requireSSL", Boolean.toString(useSSL));
+        }
+    }
+
+    public static void configurePublicKey(HikariConfig config, String driver, boolean allowRetrieval,
+                                          String publicKeyFile) {
+        // Full authentication without TLS can require RSA. Prefer a pinned key over server retrieval.
+        boolean pinned = !publicKeyFile.trim().isEmpty();
+        if (pinned) {
+            boolean maria = MySQLVariant.fromDriver(driver) == MySQLVariant.MARIADB;
+            config.addDataSourceProperty(maria ? "serverRsaPublicKeyFile" : "serverRSAPublicKeyFile", publicKeyFile);
+        }
+        config.addDataSourceProperty("allowPublicKeyRetrieval", Boolean.toString(allowRetrieval && !pinned));
     }
 
     private static String buildJDBCUrl(String driver, String host, int port, String database) {

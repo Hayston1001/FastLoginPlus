@@ -191,7 +191,7 @@ database: '{pluginDir}/FastLogin.db'
 # Quote up to 32 ASCII letters, digits or underscores. SQLite reserves 'sqlite_'.
 table-prefix: ''
 
-# MySQL connection settings (only used when driver: 'mysql')
+# MySQL/MariaDB connection settings
 host: '127.0.0.1'
 port: 3306
 username: 'myUser'
@@ -205,12 +205,13 @@ timeout: 30
 # Values below 300 are clamped to 300; 0 disables expiry.
 lifetime: 1800
 
-# SSL for MySQL (only used when driver: 'mysql')
-useSSL: false
-sslMode: Required
+# MySQL/MariaDB: REQUIRED encrypts traffic without verifying the server's identity.
+# With useSSL: false, sslMode is ignored and the connection is unencrypted.
+useSSL: true
+sslMode: REQUIRED
+# For password authentication without TLS, prefer a trusted local server public key.
+# A configured file takes precedence. Fetching a key over an untrusted network is unsafe.
 allowPublicKeyRetrieval: false
-# Local path to MySQL server's RSA public key file (alternative to allowPublicKeyRetrieval)
-# Only needed if allowPublicKeyRetrieval is false and server uses caching_sha2_password
 ServerRSAPublicKeyFile:
 
 # ========================================
