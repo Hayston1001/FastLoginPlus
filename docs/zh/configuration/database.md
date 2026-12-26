@@ -21,9 +21,11 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
    port: 3306
    username: 'flp_user'
    password: '替换为数据库密码'
+   useSSL: true
+   sslMode: REQUIRED
    ```
 
-4. 根据数据库和驱动要求配置加密连接. BungeeCord 不自带 MariaDB 驱动, 切换前请先确认服务端有可用的兼容驱动.
+4. 使用 MySQL Connector/J 时填 `driver: 'mysql'`. 使用 Velocity 版 FLP 内置的 MariaDB 驱动时填 `driver: 'mariadb'`. 确认数据库支持 TLS 连接. BungeeCord 不自带 MariaDB 驱动.
 5. 启动服务器并检查数据库连接错误. 原有 SQLite 数据不会因为修改配置而自动迁移, 切换已有服务器前应备份并另行安排数据迁移.
 
 这些是 FLP 名单数据库设置, 不会配置或迁移认证插件的账号数据库.
@@ -32,7 +34,7 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 
 | 选项 | 默认值 | 含义 |
 | --- | --- | --- |
-| `driver` | `sqlite` | FLP 存储, MySQL/MariaDB 使用 `mysql` 配置 |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (Velocity 版内置) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 路径, MySQL 时改为数据库名 |
 | `table-prefix` | `''` | FLP 名单表前缀. 修改后使用另一张表, 不会复制原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
@@ -41,10 +43,10 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 | `password` | `myPassword` | 必须修改, 不要公开 |
 | `timeout` | `30` | 连接池获取连接的超时, 秒 |
 | `lifetime` | `1800` | 连接最大存活秒数; 0 不限制, 小于 300 的正值会被提升 |
-| `useSSL` | `false` | 启用所配置的 MySQL SSL 路径 |
-| `sslMode` | `Required` | 该 SSL 路径传给 JDBC 驱动, 应检查驱动的验证模式 |
-| `allowPublicKeyRetrieval` | `false` | SSL 路径中的 MySQL 认证公钥获取选项 |
-| `ServerRSAPublicKeyFile` | 未设置 | 驱动/认证需要时指定本地 RSA 公钥文件 |
+| `useSSL` | `true` | MySQL/MariaDB 按 `sslMode` 连接. 设为 `false` 会关闭 TLS 并忽略 `sslMode` |
+| `sslMode` | `REQUIRED` | 默认要求加密连接, 不验证数据库服务器身份 |
+| `allowPublicKeyRetrieval` | `false` | 允许驱动在密码认证时向数据库服务器请求 RSA 公钥 |
+| `ServerRSAPublicKeyFile` | 未设置 | FLP 所在机器上的可信服务器公钥路径. 指定后优先使用文件并关闭在线获取 |
 
 这些 FLP 选项不配置 EasyAuth 存储. Fabric 支持的组合使用 EasyAuth 本地 SQLite 并另外读取账号状态. 不要向 Fabric 后端本地 YAML 添加 `driver`.
 
@@ -83,9 +85,11 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 
 ## MySQL/MariaDB 注意事项
 
-启动 FLP 前创建数据库和最小权限账号. `lifetime` 应低于数据库服务器空闲超时. 按实际 JDBC 驱动检查 TLS 和认证参数, 只有 `useSSL` 不代表已经验证主机名/证书.
+新配置默认要求 TLS. 如果数据库不支持 TLS, FLP 将无法打开名单数据库. 刷新配置会保留已有的显式设置, 包括 `useSSL: false`. 要开启加密, 请先确认数据库支持 TLS, 再按示例设置这两项. 远程连接建议使用 `VERIFY_IDENTITY`, 配置信任的证书并填写与证书匹配的主机名.
 
-运行时能否加载驱动取决于产物和服务器: Bukkit/Folia 通常使用服务器提供的 JDBC 驱动. MySQL 与 MariaDB 都使用 `driver: 'mysql'`, 切换前确认有兼容的 JDBC 驱动. 已有 SQL 支持不代表可以往 Java 8 服务器放入任意新版驱动.
+如果在可信网络中确实需要关闭 TLS, 使用 `caching_sha2_password` 完整认证时可能需要 RSA 公钥. 请通过可信渠道取得数据库服务器公钥, 在 FLP 所在机器上设置 `ServerRSAPublicKeyFile`. 建议保持 `allowPublicKeyRetrieval: false`, 在线获取时攻击者可能替换公钥. RSA 只保护密码交换过程. 使用 TLS 时通常保留两项 RSA 默认值即可.
+
+`lifetime` 应低于数据库服务器空闲超时. Bukkit/Folia 通常使用服务器提供的 JDBC 驱动. 请确认驱动兼容当前 Java 版本和所选 TLS 模式.
 
 ## 备份与错误
 

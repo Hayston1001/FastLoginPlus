@@ -60,7 +60,7 @@
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` 或 `mysql` |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (Velocity 版内置) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径; MySQL 时为数据库名 |
 | `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
@@ -69,9 +69,9 @@
 | `password` | `myPassword` | MySQL 密码, 使用前修改并保密 |
 | `timeout` | `30` | 获取连接超时, 秒 |
 | `lifetime` | `1800` | 连接最长存活时间, 秒; 0 不限制, 小于 300 的正值提升到 300 |
-| `useSSL` | `false` | 启用 MySQL SSL 路径 |
-| `sslMode` | `Required` | SSL 路径使用的驱动模式 |
-| `allowPublicKeyRetrieval` | `false` | SSL 路径的 MySQL 公钥获取选项 |
-| `ServerRSAPublicKeyFile` | 空 | 可选的本地 RSA 公钥文件 |
+| `useSSL` | `true` | MySQL/MariaDB 按 `sslMode` 连接. 设为 `false` 会关闭 TLS 并忽略 `sslMode` |
+| `sslMode` | `REQUIRED` | 默认要求加密连接, 不验证数据库服务器身份 |
+| `allowPublicKeyRetrieval` | `false` | 允许驱动在密码认证时向数据库服务器请求 RSA 公钥 |
+| `ServerRSAPublicKeyFile` | 未设置 | FLP 所在机器上的可信服务器公钥路径. 指定后优先使用文件并关闭在线获取 |
 
 驱动和连接设置见[数据库配置](database.md). 默认的 SQLite 存储在 Velocity 上受支持.

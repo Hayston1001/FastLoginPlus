@@ -60,7 +60,7 @@ This database stores the proxy's FLP list, not backend authentication accounts. 
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` or `mysql` |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (bundled on Velocity) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite file path, or MySQL database name |
 | `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |
@@ -69,9 +69,9 @@ This database stores the proxy's FLP list, not backend authentication accounts. 
 | `password` | `myPassword` | MySQL password; change and keep private |
 | `timeout` | `30` | Connection acquisition timeout in seconds |
 | `lifetime` | `1800` | Maximum connection lifetime in seconds; 0 is unlimited, positive values below 300 are raised to 300 |
-| `useSSL` | `false` | Enable the MySQL SSL path |
-| `sslMode` | `Required` | Driver mode for the SSL path |
-| `allowPublicKeyRetrieval` | `false` | MySQL public-key retrieval option on the SSL path |
-| `ServerRSAPublicKeyFile` | Empty | Optional local RSA public-key file |
+| `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |
+| `sslMode` | `REQUIRED` | Require encryption without checking the server's identity. |
+| `allowPublicKeyRetrieval` | `false` | Allow the driver to request the server's RSA public key during password authentication. |
+| `ServerRSAPublicKeyFile` | Unset | Path to a trusted server public key on the FLP host. Takes precedence over retrieval. |
 
 See [database configuration](database.md) for driver and connection details. The default SQLite store is supported on Velocity.

@@ -21,9 +21,11 @@ If you do not need an external database, keep the default SQLite configuration. 
    port: 3306
    username: 'flp_user'
    password: 'replace-with-database-password'
+   useSSL: true
+   sslMode: REQUIRED
    ```
 
-4. Configure encrypted connections as required by your database and driver. BungeeCord does not bundle the MariaDB driver; confirm that a compatible driver is available before switching.
+4. Use `driver: 'mysql'` for MySQL Connector/J or `driver: 'mariadb'` for the MariaDB driver bundled with FLP on Velocity. Check that the database accepts TLS connections. BungeeCord does not bundle the MariaDB driver.
 5. Start the server and check for database connection errors. Existing SQLite data is not migrated automatically when you change the configuration; back it up and plan the migration separately before switching an existing server.
 
 These settings configure FLP's list database, not the authentication plugin's account database.
@@ -32,7 +34,7 @@ These settings configure FLP's list database, not the authentication plugin's ac
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `driver` | `sqlite` | FLP store; use `mysql` for the MySQL/MariaDB configuration |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (bundled on Velocity) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite path; for MySQL, database name instead |
 | `table-prefix` | `''` | Prefix for the FLP list table. Changing it selects another table without copying records. |
 | `host` | `127.0.0.1` | MySQL host |
@@ -41,10 +43,10 @@ These settings configure FLP's list database, not the authentication plugin's ac
 | `password` | `myPassword` | Replace; do not publish it |
 | `timeout` | `30` | Connection-pool acquisition timeout, seconds |
 | `lifetime` | `1800` | Pool connection maximum lifetime, seconds; 0 means unlimited; positive values below 300 are clamped |
-| `useSSL` | `false` | Enable the configured MySQL SSL path |
-| `sslMode` | `Required` | Passed to the JDBC driver on that SSL path; review driver verification modes |
-| `allowPublicKeyRetrieval` | `false` | MySQL authentication key-retrieval option on the SSL path |
-| `ServerRSAPublicKeyFile` | Unset | Local RSA public-key file alternative, if required by the chosen driver/authentication |
+| `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |
+| `sslMode` | `REQUIRED` | Require encryption without checking the server's identity. |
+| `allowPublicKeyRetrieval` | `false` | Allow the driver to request the server's RSA public key during password authentication. |
+| `ServerRSAPublicKeyFile` | Unset | Path to a trusted server public key on the FLP host. Takes precedence over retrieval. |
 
 These FLP options do not configure EasyAuth's storage. Fabric's supported integration uses EasyAuth's local SQLite and separately reads its account state. Do not add `driver` to Fabric's backend-local YAML.
 
@@ -83,9 +85,11 @@ Stop all writers and back up the database and configuration first. Check that th
 
 ## MySQL/MariaDB setup precautions
 
-Create the database and a least-privileged account before starting FLP. Keep `lifetime` below the server's idle timeout. Review TLS and authentication options against the exact JDBC driver; `useSSL` alone is not a claim of hostname/certificate validation.
+New configurations require TLS. If the database cannot provide it, FLP cannot open the list database. Existing explicit settings such as `useSSL: false` survive configuration refresh. To enable encryption, check server support and set both options as in the example. For remote databases, prefer `VERIFY_IDENTITY` with a trusted certificate and a matching hostname.
 
-Runtime driver availability differs between artifacts and servers: Bukkit/Folia normally use server-provided JDBC drivers. Use `driver: mysql` for both MySQL and MariaDB, and confirm that a compatible driver is available before switching. The existing SQL support does not justify dropping an arbitrary modern driver onto a Java-8 server.
+If you must connect without TLS on a trusted network, full authentication with `caching_sha2_password` may require an RSA key. Obtain the server's public key through a trusted channel and set `ServerRSAPublicKeyFile` on the FLP host. Leave `allowPublicKeyRetrieval` off: an attacker on the network could substitute a key during retrieval. RSA protects only the password exchange. If you use TLS, normally leave both RSA options at their defaults.
+
+Keep `lifetime` below the server's idle timeout. Bukkit/Folia normally use server-provided JDBC drivers. Check that your driver supports your Java version and chosen TLS mode.
 
 ## Backup and errors
 

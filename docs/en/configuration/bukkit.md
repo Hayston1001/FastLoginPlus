@@ -73,9 +73,9 @@ These settings control the standalone FLP list; proxy deployments use the proxy 
 | `password` | `myPassword` | MySQL password; change and keep private |
 | `timeout` | `30` | Connection acquisition timeout in seconds |
 | `lifetime` | `1800` | Maximum connection lifetime in seconds; 0 is unlimited, positive values below 300 are raised to 300 |
-| `useSSL` | `false` | Enable the MySQL SSL path |
-| `sslMode` | `Required` | Driver mode for the SSL path |
-| `allowPublicKeyRetrieval` | `false` | MySQL public-key retrieval option on the SSL path |
-| `ServerRSAPublicKeyFile` | Empty | Optional local RSA public-key file |
+| `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |
+| `sslMode` | `REQUIRED` | Require encryption without checking the server's identity. |
+| `allowPublicKeyRetrieval` | `false` | Allow the driver to request the server's RSA public key during password authentication. |
+| `ServerRSAPublicKeyFile` | Unset | Path to a trusted server public key on the FLP host. Takes precedence over retrieval. |
 
 Back up and plan migration before changing databases; configuration changes do not migrate SQLite data. See [database configuration](database.md) for driver and connection details.
