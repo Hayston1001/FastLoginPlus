@@ -60,7 +60,7 @@
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (Velocity 版内置) |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (MariaDB Connector/J); 三个驱动均已内置 |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径; MySQL 时为数据库名 |
 | `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |

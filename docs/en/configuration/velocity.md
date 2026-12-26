@@ -60,7 +60,7 @@ This database stores the proxy's FLP list, not backend authentication accounts. 
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (bundled on Velocity) |
+| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (MariaDB Connector/J); all three are included |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite file path, or MySQL database name |
 | `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |

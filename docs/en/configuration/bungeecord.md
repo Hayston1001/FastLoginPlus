@@ -4,7 +4,7 @@ File: `plugins/fastloginplus/config.yml` on the BungeeCord proxy. Stop the proxy
 
 FLP login policies and lists live on the proxy; backend authentication accounts and passwords remain on the backend.
 
-The default SQLite store is supported on BungeeCord. Before using MySQL/MariaDB, make sure a driver compatible with the proxy's Java version is available; see [database configuration](database.md).
+FLP includes SQLite, MySQL and MariaDB JDBC drivers on BungeeCord. The default is SQLite; see [database configuration](database.md) for MySQL and MariaDB settings.
 
 ## General and login
 
@@ -64,7 +64,7 @@ This database stores the proxy's FLP list, not backend authentication accounts. 
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` or `mysql` |
+| `driver` | `sqlite` | `sqlite`, `mysql` or `mariadb`; all three drivers are included |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite file path, or MySQL database name |
 | `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |

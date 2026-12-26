@@ -25,7 +25,7 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
    sslMode: REQUIRED
    ```
 
-4. 使用 MySQL Connector/J 时填 `driver: 'mysql'`. 使用 Velocity 版 FLP 内置的 MariaDB 驱动时填 `driver: 'mariadb'`. 确认数据库支持 TLS 连接. BungeeCord 不自带 MariaDB 驱动.
+4. BungeeCord 和 Velocity 使用 MySQL Connector/J 时填 `driver: 'mysql'`, 使用 MariaDB Connector/J 时填 `driver: 'mariadb'`; 两个代理均内置三个 JDBC 驱动. 独立运行的 Bukkit/Folia 连接 MySQL 或 MariaDB 时填 `driver: 'mysql'`, 使用服务端提供的 Connector/J. 确认数据库支持 TLS 连接.
 5. 启动服务器并检查数据库连接错误. 原有 SQLite 数据不会因为修改配置而自动迁移, 切换已有服务器前应备份并另行安排数据迁移.
 
 这些是 FLP 名单数据库设置, 不会配置或迁移认证插件的账号数据库.
@@ -34,7 +34,7 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 
 | 选项 | 默认值 | 含义 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (Velocity 版内置) |
+| `driver` | `sqlite` | 两个代理可选 `sqlite`, `mysql` (MySQL Connector/J) 或 `mariadb` (MariaDB Connector/J), 三个驱动均已内置. Bukkit/Folia 可选 `sqlite` 或 `mysql` |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 路径, MySQL 时改为数据库名 |
 | `table-prefix` | `''` | FLP 名单表前缀. 修改后使用另一张表, 不会复制原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
@@ -89,7 +89,7 @@ SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP
 
 如果在可信网络中确实需要关闭 TLS, 使用 `caching_sha2_password` 完整认证时可能需要 RSA 公钥. 请通过可信渠道取得数据库服务器公钥, 在 FLP 所在机器上设置 `ServerRSAPublicKeyFile`. 建议保持 `allowPublicKeyRetrieval: false`, 在线获取时攻击者可能替换公钥. RSA 只保护密码交换过程. 使用 TLS 时通常保留两项 RSA 默认值即可.
 
-`lifetime` 应低于数据库服务器空闲超时. Bukkit/Folia 通常使用服务器提供的 JDBC 驱动. 请确认驱动兼容当前 Java 版本和所选 TLS 模式.
+`lifetime` 应低于数据库服务器空闲超时. BungeeCord 和 Velocity 内置 SQLite、MySQL Connector/J 和 MariaDB Connector/J. Bukkit/Folia 通常使用服务器提供的 JDBC 驱动, 请确认驱动兼容当前 Java 版本和所选 TLS 模式.
 
 ## 备份与错误
 

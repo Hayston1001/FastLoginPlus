@@ -64,7 +64,7 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` 或 `mysql` |
+| `driver` | `sqlite` | `sqlite` 或 `mysql`; 使用服务端提供的 JDBC 驱动 (Connector/J 也可连接 MariaDB) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径; MySQL 时为数据库名 |
 | `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |

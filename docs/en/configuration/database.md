@@ -25,7 +25,7 @@ If you do not need an external database, keep the default SQLite configuration. 
    sslMode: REQUIRED
    ```
 
-4. Use `driver: 'mysql'` for MySQL Connector/J or `driver: 'mariadb'` for the MariaDB driver bundled with FLP on Velocity. Check that the database accepts TLS connections. BungeeCord does not bundle the MariaDB driver.
+4. On BungeeCord and Velocity, use `driver: 'mysql'` for MySQL Connector/J or `driver: 'mariadb'` for MariaDB Connector/J; both include all three JDBC drivers. Standalone Bukkit/Folia use `driver: 'mysql'` for MySQL or MariaDB with the server-provided Connector/J. Check that the database accepts TLS connections.
 5. Start the server and check for database connection errors. Existing SQLite data is not migrated automatically when you change the configuration; back it up and plan the migration separately before switching an existing server.
 
 These settings configure FLP's list database, not the authentication plugin's account database.
@@ -34,7 +34,7 @@ These settings configure FLP's list database, not the authentication plugin's ac
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (bundled on Velocity) |
+| `driver` | `sqlite` | On both proxies: `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (MariaDB Connector/J), all included. Bukkit/Folia: `sqlite` or `mysql` |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite path; for MySQL, database name instead |
 | `table-prefix` | `''` | Prefix for the FLP list table. Changing it selects another table without copying records. |
 | `host` | `127.0.0.1` | MySQL host |
@@ -89,7 +89,7 @@ New configurations require TLS. If the database cannot provide it, FLP cannot op
 
 If you must connect without TLS on a trusted network, full authentication with `caching_sha2_password` may require an RSA key. Obtain the server's public key through a trusted channel and set `ServerRSAPublicKeyFile` on the FLP host. Leave `allowPublicKeyRetrieval` off: an attacker on the network could substitute a key during retrieval. RSA protects only the password exchange. If you use TLS, normally leave both RSA options at their defaults.
 
-Keep `lifetime` below the server's idle timeout. Bukkit/Folia normally use server-provided JDBC drivers. Check that your driver supports your Java version and chosen TLS mode.
+Keep `lifetime` below the server's idle timeout. BungeeCord and Velocity include SQLite, MySQL Connector/J and MariaDB Connector/J. Bukkit/Folia normally use server-provided JDBC drivers; check that your driver supports your Java version and chosen TLS mode.
 
 ## Backup and errors
 

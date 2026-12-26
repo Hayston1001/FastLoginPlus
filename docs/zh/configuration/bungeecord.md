@@ -4,7 +4,7 @@
 
 FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍在后端管理.
 
-默认的 SQLite 存储在 BungeeCord 上受支持. 使用 MySQL/MariaDB 前, 请确认有与代理 Java 版本兼容的驱动, 见[数据库配置](database.md).
+BungeeCord 版 FLP 内置 SQLite、MySQL 和 MariaDB JDBC 驱动. 默认使用 SQLite, MySQL 和 MariaDB 的设置见[数据库配置](database.md).
 
 ## 通用和登录
 
@@ -64,7 +64,7 @@ FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍�
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` 或 `mysql` |
+| `driver` | `sqlite` | `sqlite`, `mysql` 或 `mariadb`; 三个驱动均已内置 |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径或 MySQL 数据库名 |
 | `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |

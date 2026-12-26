@@ -64,7 +64,7 @@ These settings control the standalone FLP list; proxy deployments use the proxy 
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` or `mysql` |
+| `driver` | `sqlite` | `sqlite` or `mysql`; uses the server-provided JDBC driver (Connector/J also connects to MariaDB) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite file path, or MySQL database name |
 | `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |
