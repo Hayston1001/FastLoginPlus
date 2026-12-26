@@ -10,6 +10,7 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | --- | --- | --- |
 | `language` | `en` | Message language; `en` and `zh` are built in, custom files are supported |
 | `debug` | `false` | Enable diagnostic logs |
+| `log-player-ip` | `false` | Include player IPs and ports in this server's FLP logs, including diagnostics. Set separately on the proxy. |
 | `check-update` | `true` | Check for releases, without installing them |
 | `update-check-interval` | `24` | Update interval in hours |
 | `autoRegister` | `true` | Standalone: select eligible new names for premium verification, not a master registration switch |
@@ -63,17 +64,18 @@ These settings control the standalone FLP list; proxy deployments use the proxy 
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` or `mysql` |
+| `driver` | `sqlite` | `sqlite` or `mysql`; uses the server-provided JDBC driver (Connector/J also connects to MariaDB) |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite file path, or MySQL database name |
+| `table-prefix` | `''` | Selects a separate [FLP list table](database.md) without moving existing records |
 | `host` | `127.0.0.1` | MySQL host |
 | `port` | `3306` | MySQL port |
 | `username` | `myUser` | MySQL username; change before use |
 | `password` | `myPassword` | MySQL password; change and keep private |
 | `timeout` | `30` | Connection acquisition timeout in seconds |
 | `lifetime` | `1800` | Maximum connection lifetime in seconds; 0 is unlimited, positive values below 300 are raised to 300 |
-| `useSSL` | `false` | Enable the MySQL SSL path |
-| `sslMode` | `Required` | Driver mode for the SSL path |
-| `allowPublicKeyRetrieval` | `false` | MySQL public-key retrieval option on the SSL path |
-| `ServerRSAPublicKeyFile` | Empty | Optional local RSA public-key file |
+| `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |
+| `sslMode` | `REQUIRED` | Require encryption without checking the server's identity. |
+| `allowPublicKeyRetrieval` | `false` | Allow the driver to request the server's RSA public key during password authentication. |
+| `ServerRSAPublicKeyFile` | Unset | Path to a trusted server public key on the FLP host. Takes precedence over retrieval. |
 
 Back up and plan migration before changing databases; configuration changes do not migrate SQLite data. See [database configuration](database.md) for driver and connection details.

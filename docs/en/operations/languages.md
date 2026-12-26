@@ -18,7 +18,9 @@ Keep message keys and replacement tokens exactly as bundled. Classic rendering u
 
 Set `debug: true` on the process being investigated and restart. Diagnostic messages appear at the plugin's normal log level; changing the logging framework's DEBUG threshold is not required. For proxy failures, collect both sides' logs over the same connection attempt.
 
-Turn diagnostics off after reproduction. Remove database passwords, forwarding secrets, proxy IDs and personal data before publishing logs/configs. Never publish generated auth credentials or an entire authentication database.
+On Bukkit, Folia, Velocity and BungeeCord, FLP hides player IPs and ports by default, even with `debug: true`. To check IP forwarding, set `log-player-ip: true` on the relevant process and restart it. This only affects FLP logs. The database, IP bans and the web panel still use the actual address. The server, proxy and other plugins may log addresses independently.
+
+Turn diagnostics and address logging off after reproduction. Remove database passwords, forwarding secrets, proxy IDs and personal data before publishing logs/configs. Never publish generated auth credentials or an entire authentication database.
 
 ## Update checks
 

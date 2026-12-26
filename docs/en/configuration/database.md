@@ -6,6 +6,18 @@ Standalone FLP stores its premium/cracked records on that server. Proxy deployme
 
 SQLite is the default. Proxy deployments support the same local SQLite store as standalone servers; it is part of FLP's own storage support, not something the proxy software provides. Do not put one SQLite file on a network share for several processes or copy a live database without a consistent backup. Multi-proxy or multi-backend account synchronization needs its own design and testing; choosing MySQL does not solve every cross-server race or local-account mismatch.
 
+## Supported database versions
+
+BungeeCord and Velocity builds support:
+
+| Database | Version |
+| --- | --- |
+| SQLite | 3.36.0 or newer |
+| MySQL | 8.4 or newer |
+| MariaDB | 11.4 or newer |
+
+Bukkit and Folia use server-provided JDBC drivers; Fabric has no FLP list database on the backend and needs no database driver.
+
 ## Configure MySQL or MariaDB
 
 If you do not need an external database, keep the default SQLite configuration. To use MySQL or MariaDB:
@@ -21,9 +33,11 @@ If you do not need an external database, keep the default SQLite configuration. 
    port: 3306
    username: 'flp_user'
    password: 'replace-with-database-password'
+   useSSL: true
+   sslMode: REQUIRED
    ```
 
-4. Configure encrypted connections as required by your database and driver. BungeeCord does not bundle the MariaDB driver; confirm that a compatible driver is available before switching.
+4. On BungeeCord and Velocity, use `driver: 'mysql'` for MySQL Connector/J or `driver: 'mariadb'` for MariaDB Connector/J; both include all three JDBC drivers. Standalone Bukkit/Folia use `driver: 'mysql'` for MySQL or MariaDB with the server-provided Connector/J. Check that the database accepts TLS connections.
 5. Start the server and check for database connection errors. Existing SQLite data is not migrated automatically when you change the configuration; back it up and plan the migration separately before switching an existing server.
 
 These settings configure FLP's list database, not the authentication plugin's account database.
@@ -32,26 +46,62 @@ These settings configure FLP's list database, not the authentication plugin's ac
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `driver` | `sqlite` | FLP store; use `mysql` for the MySQL/MariaDB configuration |
+| `driver` | `sqlite` | On both proxies: `sqlite`, `mysql` (MySQL Connector/J) or `mariadb` (MariaDB Connector/J), all included. Bukkit/Folia: `sqlite` or `mysql` |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite path; for MySQL, database name instead |
+| `table-prefix` | `''` | Prefix for the FLP list table. Changing it selects another table without copying records. |
 | `host` | `127.0.0.1` | MySQL host |
 | `port` | `3306` | MySQL port |
 | `username` | `myUser` | Replace with a dedicated database user |
 | `password` | `myPassword` | Replace; do not publish it |
 | `timeout` | `30` | Connection-pool acquisition timeout, seconds |
 | `lifetime` | `1800` | Pool connection maximum lifetime, seconds; 0 means unlimited; positive values below 300 are clamped |
-| `useSSL` | `false` | Enable the configured MySQL SSL path |
-| `sslMode` | `Required` | Passed to the JDBC driver on that SSL path; review driver verification modes |
-| `allowPublicKeyRetrieval` | `false` | MySQL authentication key-retrieval option on the SSL path |
-| `ServerRSAPublicKeyFile` | Unset | Local RSA public-key file alternative, if required by the chosen driver/authentication |
+| `useSSL` | `true` | Use `sslMode` for MySQL/MariaDB. `false` disables TLS and ignores `sslMode`. |
+| `sslMode` | `REQUIRED` | Require encryption without checking the server's identity. |
+| `allowPublicKeyRetrieval` | `false` | Allow the driver to request the server's RSA public key during password authentication. |
+| `ServerRSAPublicKeyFile` | Unset | Path to a trusted server public key on the FLP host. Takes precedence over retrieval. |
 
 These FLP options do not configure EasyAuth's storage. Fabric's supported integration uses EasyAuth's local SQLite and separately reads its account state. Do not add `driver` to Fabric's backend-local YAML.
 
+## Separate lists in one database
+
+Prefer a separate database for each independent list. If your host provides only one database, set a different `table-prefix` on each standalone server or proxy. For example, `table-prefix: 'lobby_'` selects `lobby_premium` with index `idx_lobby_premium_uuid`. The default uses `premium` and `idx_premium_uuid`. This setting does not affect authentication plugin accounts or grant separate access permissions.
+
+Quote the value. Use up to 32 ASCII letters, digits or underscores. SQLite reserves names beginning with `sqlite_`. Invalid values stop database setup. Avoid prefixes that differ only in case: some databases treat them as identical.
+
+### Keep an existing list when changing the prefix
+
+{% hint style="warning" %}
+Stop all writers and back up the database and configuration first. Check that the destination table and index names are free. Changing only the configuration can open an empty list or another server's list.
+{% endhint %}
+
+1. To move from `''` to `'lobby_'`, run the commands for your database. Verify the old UUID index belongs to the source table. If it is absent, skip the `DROP INDEX` operation. FLP recreates the index on startup.
+
+   **MySQL/MariaDB**
+
+   ```sql
+   RENAME TABLE premium TO lobby_premium;
+   ALTER TABLE lobby_premium DROP INDEX idx_premium_uuid;
+   ```
+
+   **SQLite**
+
+   ```sql
+   BEGIN;
+   ALTER TABLE premium RENAME TO lobby_premium;
+   DROP INDEX idx_premium_uuid;
+   COMMIT;
+   ```
+
+2. Set `table-prefix: 'lobby_'` in `config.yml` and restart. Check startup logs, the row count and a few known players before allowing logins.
+3. To revert after a successful switch, stop all writers again. Swap the table names in the rename command, drop `idx_lobby_premium_uuid` from `premium`, restore `table-prefix: ''` and restart. If a step failed, inspect the actual names before continuing or restore the matching backups.
+
 ## MySQL/MariaDB setup precautions
 
-Create the database and a least-privileged account before starting FLP. Keep `lifetime` below the server's idle timeout. Review TLS and authentication options against the exact JDBC driver; `useSSL` alone is not a claim of hostname/certificate validation.
+New configurations require TLS. If the database cannot provide it, FLP cannot open the list database. Existing explicit settings such as `useSSL: false` survive configuration refresh. To enable encryption, check server support and set both options as in the example. For remote databases, prefer `VERIFY_IDENTITY` with a trusted certificate and a matching hostname.
 
-Runtime driver availability differs between artifacts and servers: Bukkit/Folia normally use server-provided JDBC drivers. Use `driver: mysql` for both MySQL and MariaDB, and confirm that a compatible driver is available before switching. The existing SQL support does not justify dropping an arbitrary modern driver onto a Java-8 server.
+If you must connect without TLS on a trusted network, full authentication with `caching_sha2_password` may require an RSA key. Obtain the server's public key through a trusted channel and set `ServerRSAPublicKeyFile` on the FLP host. Leave `allowPublicKeyRetrieval` off: an attacker on the network could substitute a key during retrieval. RSA protects only the password exchange. If you use TLS, normally leave both RSA options at their defaults.
+
+Keep `lifetime` below the server's idle timeout. BungeeCord and Velocity include SQLite, MySQL Connector/J and MariaDB Connector/J. Bukkit/Folia normally use server-provided JDBC drivers; check that your driver supports your Java version and chosen TLS mode.
 
 ## Backup and errors
 

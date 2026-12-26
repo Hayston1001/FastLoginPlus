@@ -4,7 +4,7 @@
 
 FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍在后端管理.
 
-默认的 SQLite 存储在 BungeeCord 上受支持. 使用 MySQL/MariaDB 前, 请确认有与代理 Java 版本兼容的驱动, 见[数据库配置](database.md).
+BungeeCord 版 FLP 内置 SQLite、MySQL 和 MariaDB JDBC 驱动. 默认使用 SQLite, MySQL 和 MariaDB 的设置见[数据库配置](database.md).
 
 ## 通用和登录
 
@@ -12,6 +12,7 @@ FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍�
 | --- | --- | --- |
 | `language` | `en` | 代理消息语言, 支持 `en`, `zh` 及自定义文件 |
 | `debug` | `false` | 输出排障日志 |
+| `log-player-ip` | `false` | 在本代理的 FLP 日志中显示玩家 IP 和端口, 包括排障日志. Bukkit 或 Folia 后端需单独设置. |
 | `check-update` | `true` | 检查新版本, 不自动安装 |
 | `update-check-interval` | `24` | 检查间隔, 小时 |
 | `autoRegister` | `true` | 选择新名字的正版验证路径, 不是注册总开关 |
@@ -63,15 +64,16 @@ FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍�
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `driver` | `sqlite` | `sqlite` 或 `mysql` |
+| `driver` | `sqlite` | `sqlite`, `mysql` 或 `mariadb`; 三个驱动均已内置 |
 | `database` | `{pluginDir}/FastLogin.db` | SQLite 文件路径或 MySQL 数据库名 |
+| `table-prefix` | `''` | 选择独立的 [FLP 名单表](database.md), 不会迁移原有记录 |
 | `host` | `127.0.0.1` | MySQL 主机 |
 | `port` | `3306` | MySQL 端口 |
 | `username` | `myUser` | MySQL 用户名, 使用前修改 |
 | `password` | `myPassword` | MySQL 密码, 使用前修改并保密 |
 | `timeout` | `30` | 获取连接超时, 秒 |
 | `lifetime` | `1800` | 连接最长存活时间, 秒; 0 不限制, 小于 300 的正值提升到 300 |
-| `useSSL` | `false` | 启用 MySQL SSL 路径 |
-| `sslMode` | `Required` | SSL 路径使用的驱动模式 |
-| `allowPublicKeyRetrieval` | `false` | SSL 路径的 MySQL 公钥获取选项 |
-| `ServerRSAPublicKeyFile` | 空 | 可选本地 RSA 公钥文件 |
+| `useSSL` | `true` | MySQL/MariaDB 按 `sslMode` 连接. 设为 `false` 会关闭 TLS 并忽略 `sslMode` |
+| `sslMode` | `REQUIRED` | 默认要求加密连接, 不验证数据库服务器身份 |
+| `allowPublicKeyRetrieval` | `false` | 允许驱动在密码认证时向数据库服务器请求 RSA 公钥 |
+| `ServerRSAPublicKeyFile` | 未设置 | FLP 所在机器上的可信服务器公钥路径. 指定后优先使用文件并关闭在线获取 |
