@@ -6,6 +6,18 @@
 
 SQLite 是默认方案. 代理部署同样支持本地 SQLite 存储, 这是 FLP 自带的存储支持, 不由代理软件提供. 不要让多个进程在网络共享盘使用同一个 SQLite 文件, 不要未经一致性备份直接复制运行中的数据库. 多代理或多后端账号同步需要单独设计与测试, 选择 MySQL 并不能解决所有跨服竞争和本地账号不一致.
 
+## 支持的数据库版本
+
+BungeeCord 和 Velocity 版 FLP 支持:
+
+| 数据库 | 版本 |
+| --- | --- |
+| SQLite | 3.36.0 及以上 |
+| MySQL | 8.4 及以上 |
+| MariaDB | 11.4 及以上 |
+
+Bukkit、Folia 使用服务端提供的 JDBC 驱动; Fabric 后端没有 FLP 名单数据库, 不需要数据库驱动.
+
 ## 配置 MySQL 或 MariaDB
 
 不需要外部数据库时, 保持默认的 SQLite 配置即可. 如需使用 MySQL 或 MariaDB:

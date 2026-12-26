@@ -6,6 +6,18 @@ Standalone FLP stores its premium/cracked records on that server. Proxy deployme
 
 SQLite is the default. Proxy deployments support the same local SQLite store as standalone servers; it is part of FLP's own storage support, not something the proxy software provides. Do not put one SQLite file on a network share for several processes or copy a live database without a consistent backup. Multi-proxy or multi-backend account synchronization needs its own design and testing; choosing MySQL does not solve every cross-server race or local-account mismatch.
 
+## Supported database versions
+
+BungeeCord and Velocity builds support:
+
+| Database | Version |
+| --- | --- |
+| SQLite | 3.36.0 or newer |
+| MySQL | 8.4 or newer |
+| MariaDB | 11.4 or newer |
+
+Bukkit and Folia use server-provided JDBC drivers; Fabric has no FLP list database on the backend and needs no database driver.
+
 ## Configure MySQL or MariaDB
 
 If you do not need an external database, keep the default SQLite configuration. To use MySQL or MariaDB:
