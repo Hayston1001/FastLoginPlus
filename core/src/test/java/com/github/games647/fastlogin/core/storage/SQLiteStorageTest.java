@@ -310,6 +310,20 @@ class SQLiteStorageTest {
     }
 
     @Test
+    void changingOnlyPrefixCaseReopensTheSameList() throws SQLException {
+        storage.close();
+        storage = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "Lobby_");
+        storage.createTables();
+        UUID id = UUID.randomUUID();
+        assertTrue(storage.saveQuietly(new StoredProfile(id, "Alex", true, FloodgateState.FALSE, "127.0.0.1")));
+        storage.close();
+
+        storage = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "lobby_");
+        storage.createTables();
+        assertEquals(id, storage.findProfileByName("Alex").getId());
+    }
+
+    @Test
     void prefixesIsolateWritesAndPanelQueries() throws Exception {
         SQLiteStorage first = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "a1");
         SQLiteStorage second = new SQLiteStorage(plugin, "{pluginDir}/FastLogin.db", new HikariConfig(), "a_");

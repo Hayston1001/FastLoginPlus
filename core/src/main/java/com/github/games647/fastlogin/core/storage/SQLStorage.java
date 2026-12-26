@@ -311,7 +311,9 @@ public abstract class SQLStorage implements AuthStorage {
 
     private int getColumnSize(Connection con, DatabaseMetaData metaData, String columnName) throws SQLException {
         // getColumns takes a pattern: '_' can match an unrelated table in the same database.
-        boolean caseSensitive = metaData.supportsMixedCaseIdentifiers();
+        // SQLite preserves table name casing but ignores it on lookup, even when JDBC reports mixed-case support.
+        boolean caseSensitive = !"SQLite".equalsIgnoreCase(metaData.getDatabaseProductName())
+                && metaData.supportsMixedCaseIdentifiers();
         try (ResultSet rs = metaData.getColumns(con.getCatalog(), null, statements.table, columnName)) {
             while (rs.next()) {
                 String table = rs.getString("TABLE_NAME");
