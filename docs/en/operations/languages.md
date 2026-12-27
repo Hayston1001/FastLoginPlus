@@ -6,6 +6,16 @@ Classic platforms use `language` in their own `config.yml`, loading `messages_<l
 
 Fabric uses `language` in `config/fastloginplus-fabric.yml` and optional overrides in `config/fastloginplus-fabric/messages_en.yml` or `messages_zh.yml`. It supports `en`/`zh`; other nonempty selections warn and use English. Restart to apply changes.
 
+## Use each player's Minecraft language
+
+Set `use-client-language: true` on each proxy and backend that should follow the client, then restart those instances. The default is `false`: everyone receives messages in the configured `language`. Leave that setting in place as the server default.
+
+Once the platform reports the language for this connection, subsequent FLP messages follow the recipient's settings. An administrator can receive an English reply while the affected player sees a Chinese reconnect prompt. Changing the client language affects future messages. FLP does not wait for settings during login. Early rejections, unavailable or unsupported languages and console output use the server default.
+
+Classic platforms match a regional file first, then the base language. For example, `zh-TW` selects `messages_zh_TW.yml` if present, otherwise `messages_zh.yml` (Simplified Chinese). Case and `-` versus `_` do not affect matching. Fabric uses `zh` for Chinese regions and `en` for English regions. A missing message falls back to the server language, then bundled English. Keep existing color codes and placeholders.
+
+This setting only affects FLP game messages. AuthMe, EasyAuth and the web panel have their own language settings.
+
 ## Missing and outdated messages
 
 Language files carry `_messages-version`. Startup appends missing keys using the bundled selected language where available and English as fallback. Versioned migration can refresh recognizable old defaults or leaked English defaults without replacing genuinely customized values. Extra keys are retained and diagnosed, not silently deleted. Do not edit the version marker to suppress a migration.

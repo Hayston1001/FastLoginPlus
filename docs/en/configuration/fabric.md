@@ -7,6 +7,7 @@ File: `config/fastloginplus-fabric.yml` on the Fabric backend. Stop the server t
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `language` | `en` | Backend message language: `en` or `zh`; other nonempty values warn and use English |
+| `use-client-language` | `false` | Use the [client language](../operations/languages.md) for player messages when available. The console and early login messages use `language`. |
 | `debug` | `false` | Enable diagnostic logs |
 | `check-update` | `true` | Check for new releases in the background; does not download or install them |
 | `update-check-interval` | `24` | Update check interval in hours; values below 1 use 24 |

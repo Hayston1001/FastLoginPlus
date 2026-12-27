@@ -11,6 +11,7 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `language` | `en` | Message language; `en` and `zh` are built in, custom files are supported |
+| `use-client-language` | `false` | Use the [client language](../operations/languages.md) for player messages when available. The console and early login messages use `language`. |
 | `debug` | `false` | Enable diagnostic logs |
 | `log-player-ip` | `false` | Include player IPs and ports in this server's FLP logs, including diagnostics. Set separately on the proxy. |
 | `check-update` | `true` | Check for releases, without installing them |
