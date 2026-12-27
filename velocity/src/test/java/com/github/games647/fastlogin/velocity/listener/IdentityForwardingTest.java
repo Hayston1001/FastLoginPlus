@@ -79,8 +79,9 @@ class IdentityForwardingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void eachBackendGetsFreshSignedSessionFactsEvenWithOfflineForwardedUuid(boolean online) {
+    @org.junit.jupiter.params.provider.CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void eachBackendGetsFreshSignedSessionFactsEvenWithOfflineForwardedUuid(boolean online, boolean dedicated,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path base) throws Exception {
         UUID key = UUID.randomUUID();
         UUID forwarded = UUIDAdapter.generateOfflineId("TestUser");
         UUID verified = online ? UUID.randomUUID() : null;
@@ -94,6 +95,10 @@ class IdentityForwardingTest {
         var sessions = new ConcurrentHashMap<InetSocketAddress, VelocityLoginSession>();
         sessions.put(address, session);
         var plugin = mock(FastLoginVelocity.class);
+        doReturn(mock(FastLoginCore.class)).when(plugin).getCore();
+        var keys = dedicated ? com.github.games647.fastlogin.protocol.ClaimKeys.proxy(
+                base, "keys", key, ignored -> { }) : null;
+        when(plugin.getCore().getClaimKeys()).thenReturn(keys);
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(plugin.getSession()).thenReturn(sessions);
         when(plugin.getProxyId()).thenReturn(key);
@@ -131,7 +136,12 @@ class IdentityForwardingTest {
             assertFalse(fresh.isAutoLogin());
             assertTrue(fresh.isAutoRegisterUnknown());
             assertTrue(fresh.isOfflineWhitelist());
-            assertTrue(IdentityClaim.verifySignature(fresh.encode(), signatures.get(0), key));
+            if (dedicated) {
+                assertTrue(keys.verifyJava(fresh.encode(), signatures.get(0), List.of(key)));
+                assertFalse(keys.verifyJava(previous.encode(), signatures.get(0), List.of(key)));
+            } else {
+                assertTrue(IdentityClaim.verifySignature(fresh.encode(), signatures.get(0), key));
+            }
             assertFalse(IdentityClaim.verifySignature(previous.encode(), signatures.get(0), key));
             previous = fresh;
         }

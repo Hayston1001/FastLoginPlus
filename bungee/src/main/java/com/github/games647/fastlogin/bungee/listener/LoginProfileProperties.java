@@ -50,12 +50,19 @@ final class LoginProfileProperties {
 
     static boolean attachIdentity(Object profile, IdentityClaim claim, String proxyId,
                                   Consumer<Throwable> onFailure) {
+        return attachIdentity(profile, claim, proxyId, null, onFailure);
+    }
+
+    static boolean attachIdentity(Object profile, IdentityClaim claim, String proxyId,
+                                  com.github.games647.fastlogin.protocol.ClaimKeys keys,
+                                  Consumer<Throwable> onFailure) {
         try {
             if (profile == null) {
                 throw new IllegalStateException("Missing identity profile");
             }
             String value = claim.encode();
-            String signature = IdentityClaim.sign(value, UUID.fromString(proxyId));
+            UUID id = UUID.fromString(proxyId);
+            String signature = keys == null ? IdentityClaim.sign(value, id) : keys.signJava(value, id);
             return attach(profile, ForwardingAttributes.IDENTITY, value, onFailure)
                     && attach(profile, ForwardingAttributes.IDENTITY_SIGNATURE, signature, onFailure);
         } catch (RuntimeException | LinkageError failure) {

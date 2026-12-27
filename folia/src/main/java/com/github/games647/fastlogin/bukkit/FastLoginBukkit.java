@@ -78,6 +78,15 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                     com.github.games647.fastlogin.protocol.IdentityClaim.MAX_AGE_MILLIS
                             + com.github.games647.fastlogin.protocol.IdentityClaim.MAX_CLOCK_SKEW_MILLIS);
     private final LegacyAdmissions legacyAdmissions = new LegacyAdmissions();
+    private com.github.games647.fastlogin.protocol.ClaimKeys claimKeys;
+
+    public com.github.games647.fastlogin.protocol.ClaimKeys getClaimKeys() {
+        return claimKeys;
+    }
+
+    private boolean trustsForwardingAlone() {
+        return claimKeys == null && bungeeManager.isSignedForwarding();
+    }
     // Paper retains the socket object through join. Spigot consumes its name within PlayerLoginEvent.
     private final Cache<InetSocketAddress, String> pendingKicks = CacheBuilder.newBuilder()
             .weakKeys().maximumSize(10000).expireAfterWrite(2, TimeUnit.MINUTES).build();
@@ -189,6 +198,9 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
 
         bungeeManager = new BungeeManager(this);
         bungeeManager.initialize();
+        if (bungeeManager.isEnabled()) {
+            claimKeys = core.loadVerificationKeys(bungeeManager.getAllowedProxyIds());
+        }
 
         // Restore the durable relay queue after a restart and resume delivery.
         pendingRelayStore = new PendingRelayStore(getPluginFolder(), logger);
@@ -668,7 +680,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                 .getMethod("getClientAddress").invoke(connection);
             forwardedPremiumUuid = readForwardedPremiumUuid(profile);
             UUID preLoginAttestation = address == null ? null : preLoginAttestations.asMap().remove(address);
-            if (bungeeManager.isSignedForwarding()) {
+            if (trustsForwardingAlone()) {
                 identityDeclaration = readIdentityDeclaration(profile, playerName, connectionUuid);
             } else {
                 LegacyAdmissions.Snapshot admission = legacyAdmissions.consume(address, playerName, connectionUuid);
@@ -828,7 +840,7 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
 
     private boolean trustsPremiumAttestation(String playerName,
             com.github.games647.fastlogin.protocol.IdentityClaim declaration, boolean hasAttestation) {
-        if (bungeeManager.isSignedForwarding() || declaration != null) {
+        if (trustsForwardingAlone() || declaration != null) {
             return true;
         }
         if (hasAttestation) {
@@ -962,7 +974,13 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
             com.github.games647.fastlogin.protocol.IdentityClaim claim =
                     com.github.games647.fastlogin.protocol.IdentityClaim.parseExactlyOne(
                             values, playerName, connectionUuid);
-            if (!bungeeManager.isSignedForwarding()) {
+            if (claimKeys != null) {
+                if (!claim.hasFreshness() || signatures.size() != 1
+                        || !claimKeys.verifyJava(values.get(0), signatures.get(0),
+                                bungeeManager.getAllowedProxyIds())) {
+                    return null;
+                }
+            } else if (!bungeeManager.isSignedForwarding()) {
                 if (signatures.size() != 1) {
                     return null;
                 }
@@ -1023,10 +1041,14 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
     public boolean isUntrustedPremiumConnection(Object profile, String playerName, UUID connectionUuid,
                                                 java.net.InetSocketAddress address) {
         legacyAdmissions.clear(address);
-        if (Boolean.TRUE.equals(proxyBedrockPreLogin.admit(playerName, connectionUuid, address))) {
+        Boolean bedrock = proxyBedrockPreLogin.admit(playerName, connectionUuid, address);
+        if (bedrock != null && claimKeys != null) {
+            return !bedrock;
+        }
+        if (Boolean.TRUE.equals(bedrock)) {
             return false;
         }
-        if (!bungeeManager.isEnabled() || bungeeManager.isSignedForwarding()) {
+        if (!bungeeManager.isEnabled() || trustsForwardingAlone()) {
             return false;
         }
         com.github.games647.fastlogin.protocol.IdentityClaim claim =
@@ -1058,8 +1080,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                         == com.github.games647.fastlogin.protocol.IdentityClaim.Decision.PREMIUM_VERIFIED
                 && connectionUuid != null
                 && connectionUuid.equals(claim.getVerifiedMojangUuid());
-        boolean rejected = isUntrustedPremiumConnection(bungeeManager.isEnabled(),
-                bungeeManager.isSignedForwarding(), connectionUuid, trustedClaim);
+        boolean rejected = (claimKeys != null && claim == null) || isUntrustedPremiumConnection(
+                bungeeManager.isEnabled(), trustsForwardingAlone(), connectionUuid, trustedClaim);
         if (rejected) {
             logger.warn("Refusing login for {} with connection UUID {}: no signature matched any of the {} "
                     + "loaded proxy IDs, or the signed claim did not prove this connection's premium identity. "

@@ -71,6 +71,9 @@ public class FloodgatePreLoginListener implements Listener {
     }
 
     private void handle(String name, java.util.UUID uuid) {
+        if (plugin.getClaimKeys() != null) {
+            return;
+        }
         FloodgateService floodgateService = plugin.getFloodgateService();
         if (floodgateService == null) {
             return;

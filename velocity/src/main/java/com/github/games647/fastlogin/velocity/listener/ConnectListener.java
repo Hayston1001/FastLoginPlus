@@ -286,7 +286,8 @@ public class ConnectListener {
         List<Property> properties = new ArrayList<>(profile.getProperties());
         boolean stripped = properties.removeIf(property -> BedrockClaim.PROPERTY_NAME.equals(property.getName()));
         if (claim != null) {
-            properties.add(new Property(BedrockClaim.PROPERTY_NAME, claim.encode(plugin.getProxyId()), ""));
+            properties.add(new Property(BedrockClaim.PROPERTY_NAME,
+                    claim.encode(plugin.getProxyId(), plugin.getCore().getClaimKeys()), ""));
             if (plugin.getCore().isDebug()) {
                 plugin.getLog().info("Attached signed proxy Bedrock facts for {}", profile.getName());
             }
@@ -364,7 +365,8 @@ public class ConnectListener {
         }
         List<Property> properties = new ArrayList<>(player.getGameProfileProperties());
         properties.removeIf(property -> BedrockClaim.PROPERTY_NAME.equals(property.getName()));
-        properties.add(new Property(BedrockClaim.PROPERTY_NAME, claim.encode(plugin.getProxyId()), ""));
+        properties.add(new Property(BedrockClaim.PROPERTY_NAME,
+                claim.encode(plugin.getProxyId(), plugin.getCore().getClaimKeys()), ""));
         player.setGameProfileProperties(properties);
     }
 
@@ -447,7 +449,8 @@ public class ConnectListener {
         properties.add(new Property(ForwardingAttributes.IDENTITY, identityValue, ""));
         // Legacy and BungeeGuard forwarding need a separate HMAC over the exact encoded value.
         properties.add(new Property(ForwardingAttributes.IDENTITY_SIGNATURE,
-                IdentityClaim.sign(identityValue, plugin.getProxyId()), ""));
+                plugin.getCore().getClaimKeys() == null ? IdentityClaim.sign(identityValue, plugin.getProxyId())
+                        : plugin.getCore().getClaimKeys().signJava(identityValue, plugin.getProxyId()), ""));
     }
 
     private List<GameProfile.Property> removeSkin(Collection<Property> oldProperties) {

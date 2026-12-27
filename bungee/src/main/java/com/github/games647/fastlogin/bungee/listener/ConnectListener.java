@@ -288,7 +288,8 @@ public class ConnectListener implements Listener {
                 IdentityClaim claim = captureIdentity(connection, connection.getName(), null, session);
                 // Try early, warn once on failure, keep admission and the
                 // onServerConnected late sender intact. Never reject all offline players.
-                earlyDeclarations.attach(connection, claim, ProxyServer.getInstance().getConfig().getUuid());
+                earlyDeclarations.attach(connection, claim, ProxyServer.getInstance().getConfig().getUuid(),
+                        plugin.getCore().getClaimKeys());
                 if (claim.isSameNameCracked()) {
                     attachCrackedNotice(connection, claim);
                 }
@@ -389,7 +390,8 @@ public class ConnectListener implements Listener {
         IdentityClaim fresh = new IdentityClaim(saved.getDecision(), saved.getPlayerName(), saved.getForwardedUuid(),
                 saved.getVerifiedMojangUuid(), saved.getFacts(), null, System.currentTimeMillis(), UUID.randomUUID());
         if (fresh.getDecision() == IdentityClaim.Decision.OFFLINE) {
-            earlyDeclarations.attach(connection, fresh, ProxyServer.getInstance().getConfig().getUuid());
+            earlyDeclarations.attach(connection, fresh, ProxyServer.getInstance().getConfig().getUuid(),
+                    plugin.getCore().getClaimKeys());
         } else {
             attachIdentityFacts(connection, fresh);
         }
@@ -436,7 +438,8 @@ public class ConnectListener implements Listener {
         if (LoginProfileProperties.ensureOfflineProfile(connection, connection.getName(),
                 connection.getUniqueId(), failure)) {
             boolean attached = LoginProfileProperties.attach(loginProfile(connection), BedrockClaim.PROPERTY_NAME,
-                    claim.encode(UUID.fromString(ProxyServer.getInstance().getConfig().getUuid())), failure);
+                    claim.encode(UUID.fromString(ProxyServer.getInstance().getConfig().getUuid()),
+                            plugin.getCore().getClaimKeys()), failure);
             if (attached && plugin.getCore().isDebug()) {
                 plugin.getLog().info("Attached signed proxy Bedrock facts for {}", connection.getName());
             }
@@ -547,7 +550,7 @@ public class ConnectListener implements Listener {
     private void attachIdentityFacts(PendingConnection connection, IdentityClaim claim) {
         String username = claim.getPlayerName();
         boolean attached = LoginProfileProperties.attachIdentity(loginProfile(connection), claim,
-                ProxyServer.getInstance().getConfig().getUuid(),
+                ProxyServer.getInstance().getConfig().getUuid(), plugin.getCore().getClaimKeys(),
                 failure -> plugin.getLog().warn("Could not attach the identity facts for {}"
                         + " to the login profile. Failure type: {}", username, failure.getClass().getSimpleName()));
         if (attached && plugin.getCore().isDebug()) {

@@ -94,7 +94,7 @@ class FastLoginCoreConfigReadTest {
         Path main = folder.resolve("config.yml");
         String original = "driver: mysql\nusername: 'old'\npassword: ' old # pass '\n";
         Files.write(folder.resolve("credentials.yml"),
-                "username: 'other'\npassword: ' 新: #''secret '\n".getBytes(StandardCharsets.UTF_8));
+                "username: 'other'\npassword: ' 新: #''db-test-secret '\n".getBytes(StandardCharsets.UTF_8));
         Files.write(main, original.getBytes(StandardCharsets.UTF_8));
         String previous = "config";
         for (String source : Arrays.asList("config", "file", "file", "env", "env", "config")) {
@@ -109,23 +109,53 @@ class FastLoginCoreConfigReadTest {
                 HikariConfig pool = new HikariConfig();
                 DatabaseCredentials.apply(core.getConfig(), folder, pool, name -> {
                     assertEquals("env", source);
-                    return "FLP_DB_USERNAME".equals(name) ? "env-user" : " env: #新'secret ";
+                    return "FLP_DB_USERNAME".equals(name) ? "env-user" : " env: #新'db-test-secret ";
                 });
                 if ("env".equals(source)) {
                     assertEquals("env-user", pool.getUsername());
-                    assertEquals(" env: #新'secret ", pool.getPassword());
+                    assertEquals(" env: #新'db-test-secret ", pool.getPassword());
                 } else {
                     boolean file = "file".equals(source);
                     assertEquals(file ? "other" : "old", pool.getUsername());
-                    assertEquals(file ? " 新: #'secret " : " old # pass ", pool.getPassword());
+                    assertEquals(file ? " 新: #'db-test-secret " : " old # pass ", pool.getPassword());
                 }
                 assertEquals(" old # pass ", core.getConfig().getString("password"));
                 String refreshed = new String(Files.readAllBytes(main), StandardCharsets.UTF_8);
-                assertFalse(refreshed.contains("secret"));
+                assertFalse(refreshed.contains("db-test-secret"));
                 assertFalse(refreshed.contains("env-user"));
             } finally {
                 core.close();
             }
+        }
+    }
+
+    @Test
+    void signingIsOptInAndNeverRefreshesKeyMaterialIntoConfig() throws Exception {
+        Path config = folder.resolve("config.yml");
+        Files.write(config, "debug: false\n".getBytes(StandardCharsets.UTF_8));
+        java.util.UUID proxy = java.util.UUID.randomUUID();
+        FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class), "config-proxy.yml");
+        try {
+            assertTrue(core.loadSigningKey(() -> proxy));
+            assertTrue(core.getClaimKeys() == null);
+            assertTrue(core.loadVerificationKeys(java.util.Collections.singleton(proxy)) == null);
+            assertFalse(Files.exists(folder.resolve("secrets")));
+        } finally {
+            core.close();
+        }
+        Files.write(config, "identity-claim-secret: true\n".getBytes(StandardCharsets.UTF_8));
+        core = loadCore(mock(Logger.class), "config-proxy.yml");
+        try {
+            assertTrue(core.loadSigningKey(() -> proxy));
+            Path file = folder.resolve("secrets").resolve(proxy + ".secret");
+            String encoded = new String(Files.readAllBytes(file), StandardCharsets.US_ASCII);
+            assertFalse(new String(Files.readAllBytes(config), StandardCharsets.UTF_8).contains(encoded));
+            String signed = core.getClaimKeys().signJava("test", proxy);
+            Files.write(file, new byte[0]);
+            assertFalse(core.loadSigningKey(() -> proxy));
+            assertEquals(signed, core.getClaimKeys().signJava("test", proxy));
+        } finally {
+            core.close();
         }
     }
 

@@ -98,6 +98,23 @@ class IdentityRefreshTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dedicatedSignaturesOnLoginAndSwitch(boolean online,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path base) throws Throwable {
+        var keys = com.github.games647.fastlogin.protocol.ClaimKeys.proxy(base, "keys", proxyId, ignored -> { });
+        when(plugin.getCore().getClaimKeys()).thenReturn(keys);
+        login(online, true);
+        for (int i = 0; i < 2; i++) {
+            String value = values(IdentityClaim.PROPERTY_NAME).get(0);
+            String signature = values(IdentityClaim.SIGNATURE_PROPERTY_NAME).get(0);
+            assertTrue(keys.verifyJava(value, signature, List.of(proxyId)));
+            assertFalse(IdentityClaim.verifySignature(value, signature, proxyId));
+            listener.refreshIdentityClaim(event);
+            assertNotEquals(value, values(IdentityClaim.PROPERTY_NAME).get(0));
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"true,true", "false,true", "true,false", "false,false"})
     void restoresAfterSkinReplacementAndReissuesOnEverySwitch(boolean online, boolean premiumUuid) throws Throwable {
         login(online, premiumUuid);

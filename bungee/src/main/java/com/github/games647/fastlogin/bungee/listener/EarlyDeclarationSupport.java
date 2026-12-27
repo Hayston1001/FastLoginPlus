@@ -34,6 +34,11 @@ final class EarlyDeclarationSupport {
      * @return whether the property was attached
      */
     boolean attach(Object connection, IdentityClaim claim, String proxyId) {
+        return attach(connection, claim, proxyId, null);
+    }
+
+    boolean attach(Object connection, IdentityClaim claim, String proxyId,
+                   com.github.games647.fastlogin.protocol.ClaimKeys keys) {
         try {
             if (!LoginProfileProperties.ensureOfflineProfile(connection, claim.getPlayerName(),
                     claim.getForwardedUuid(), this::reportFailure)) {
@@ -43,7 +48,7 @@ final class EarlyDeclarationSupport {
             if (profile == null) {
                 throw new IllegalStateException("Login profile getter returned null");
             }
-            return LoginProfileProperties.attachIdentity(profile, claim, proxyId, this::reportFailure);
+            return LoginProfileProperties.attachIdentity(profile, claim, proxyId, keys, this::reportFailure);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             reportFailure(failure);
             return false;

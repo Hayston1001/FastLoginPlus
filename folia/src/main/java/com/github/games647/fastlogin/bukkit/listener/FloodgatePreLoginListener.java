@@ -49,7 +49,8 @@ public class FloodgatePreLoginListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (event.getLoginResult() != Result.ALLOWED || !plugin.isServerFullyStarted()) {
+        if (event.getLoginResult() != Result.ALLOWED || !plugin.isServerFullyStarted()
+                || plugin.getClaimKeys() != null) {
             return;
         }
         if (plugin.getProxyBedrockPreLogin() != null

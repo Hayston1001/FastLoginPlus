@@ -121,6 +121,9 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
             return;
         }
         loadOrGenerateProxyId();
+        if (proxyId != null && !core.loadSigningKey(this::getProxyId)) {
+            return;
+        }
         if (!core.setupDatabase() || proxyId == null) {
             logger.error("FastLoginPlus is not active: the database or proxy ID could not be initialised. "
                     + "Fix the configuration and restart the proxy.");

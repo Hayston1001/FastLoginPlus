@@ -30,3 +30,9 @@ update-check-interval: 24
 # prevents those operations. This allowlist is not a firewall.
 # YAML lists are also accepted and normalized when the file is rewritten.
 allowed-proxy-ids: ''
+
+# Require dedicated signatures on Java and Bedrock claims. Restart to apply.
+# Copy each allowed proxy's <proxy-uuid>.secret here before enabling.
+identity-claim-secret: false
+# Absolute path or relative to the Fabric config directory.
+identity-claim-secret-directory: 'secrets'

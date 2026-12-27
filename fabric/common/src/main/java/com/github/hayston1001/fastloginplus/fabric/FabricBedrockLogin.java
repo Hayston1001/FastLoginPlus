@@ -111,7 +111,7 @@ final class FabricBedrockLogin {
         return attempt;
     }
 
-    private static List<UUID> allowedProxyIds(String allowedIds) {
+    static List<UUID> allowedProxyIds(String allowedIds) {
         try {
             List<UUID> allowed = Arrays.stream(allowedIds.split(",")).map(String::trim)
                     .filter(value -> !value.isEmpty()).map(UUID::fromString).toList();
@@ -128,7 +128,7 @@ final class FabricBedrockLogin {
 
     private static BedrockClaim verify(String encoded, String name, UUID uuid, List<UUID> allowed, long now) {
         try {
-            return BedrockClaim.verify(encoded, name, uuid, allowed, now);
+            return BedrockClaim.verify(encoded, name, uuid, allowed, now, FabricConfig.claimKeys());
         } catch (IllegalArgumentException malformed) {
             throw new BedrockClaimException("Invalid signed Bedrock claim", malformed);
         } catch (IllegalStateException unavailable) {

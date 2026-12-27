@@ -5,6 +5,12 @@
 
 # Project: https://github.com/Hayston1001/FastLoginPlus
 
+# Proxy backends only. Require dedicated signatures on Java and Bedrock identity claims.
+# Copy each allowed proxy's <proxy-uuid>.secret here before enabling and restarting.
+identity-claim-secret: false
+# Absolute path or relative to this plugin's data folder.
+identity-claim-secret-directory: "secrets"
+
 # ========================================
 # FastLoginPlus Configuration (Bukkit / Folia)
 # ========================================

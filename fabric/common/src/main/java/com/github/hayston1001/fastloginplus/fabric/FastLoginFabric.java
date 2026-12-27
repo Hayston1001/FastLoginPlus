@@ -434,6 +434,9 @@ public final class FastLoginFabric implements ModInitializer {
 
         IdentityClaim parse() {
             IdentityClaim claim = IdentityClaim.parseForFabric(values, name, uuid);
+            if (FabricConfig.claimKeys() != null && !claim.hasFreshness()) {
+                throw new IllegalArgumentException("Missing identity claim freshness");
+            }
             verifySignature(values.get(0), signatures);
             return claim;
         }
@@ -448,17 +451,24 @@ public final class FastLoginFabric implements ModInitializer {
      * @param signatures values of the signature property
      */
     private static void verifySignature(String value, List<String> signatures) {
-        if (signatures.isEmpty()) {
+        var keys = FabricConfig.claimKeys();
+        if (keys == null && signatures.isEmpty()) {
             return;
         }
         if (signatures.size() != 1) {
-            throw new IllegalArgumentException("Duplicate identity claim signature");
+            throw new IllegalArgumentException("Expected one identity claim signature");
         }
         String configured;
         try {
             configured = FabricConfig.startup().allowedProxyIds();
         } catch (RuntimeException unavailable) {
             throw new IllegalStateException("Proxy trust list is unavailable", unavailable);
+        }
+        if (keys != null) {
+            if (!keys.verifyJava(value, signatures.get(0), FabricBedrockLogin.allowedProxyIds(configured))) {
+                throw new IllegalArgumentException("Unauthenticated identity claim");
+            }
+            return;
         }
         boolean valid = false;
         for (String entry : configured.split(",")) {

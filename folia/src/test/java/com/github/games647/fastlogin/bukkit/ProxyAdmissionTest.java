@@ -60,6 +60,24 @@ class ProxyAdmissionTest {
     }
 
     @Test
+    void dedicatedAdmission(@org.junit.jupiter.api.io.TempDir java.nio.file.Path base) throws Exception {
+        com.github.games647.fastlogin.protocol.ClaimKeys keys =
+                com.github.games647.fastlogin.protocol.ClaimKeys.proxy(base, "keys", proxy, ignored -> { });
+        set("claimKeys", keys);
+        for (boolean modern : new boolean[]{false, true}) {
+            when(manager.isSignedForwarding()).thenReturn(modern);
+            String value = claim(NAME, uuid, null);
+            String signature = keys.signJava(value, proxy);
+            assertRejected(profile(value));
+            assertRejected(signedProfile(value, proxy));
+            assertRejected(withSignatures(value, signature, signature));
+            assertTrue(plugin.isUntrustedPremiumConnection(null, NAME, offlineUuid));
+            assertFalse(plugin.isUntrustedPremiumConnection(withSignatures(value, signature), NAME, uuid));
+            assertRejected(withSignatures(value, signature));
+        }
+    }
+
+    @Test
     void pureDecisionMatrix() {
         assertFalse(FastLoginBukkit.isUntrustedPremiumConnection(false, false, uuid, false));
         assertFalse(FastLoginBukkit.isUntrustedPremiumConnection(true, true, uuid, false));

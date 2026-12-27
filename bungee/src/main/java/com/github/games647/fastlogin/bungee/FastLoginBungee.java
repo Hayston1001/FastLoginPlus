@@ -104,6 +104,9 @@ public class FastLoginBungee extends Plugin implements PlatformPlugin<CommandSen
                     + "Fix the configuration and restart the proxy.");
             return;
         }
+        if (!core.loadSigningKey(() -> java.util.UUID.fromString(getProxy().getConfig().getUuid()))) {
+            return;
+        }
         if (!core.setupDatabase()) {
             // BungeeCord cannot disable a plugin from onEnable; say plainly that
             // the plugin stays loaded but will not function

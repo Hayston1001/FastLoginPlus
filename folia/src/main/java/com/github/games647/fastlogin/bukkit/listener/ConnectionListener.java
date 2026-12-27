@@ -93,7 +93,7 @@ public class ConnectionListener implements Listener {
         }
         if (session == null) {
             FloodgateService floodgateService = plugin.getFloodgateService();
-            if (floodgateService != null) {
+            if (floodgateService != null && plugin.getClaimKeys() == null) {
                 FloodgatePlayer floodgatePlayer = floodgateService.getBedrockPlayer(player.getUniqueId());
                 if (floodgatePlayer != null) {
                     Runnable floodgateAuthTask = new FloodgateAuthTask(plugin.getCore(), player, floodgatePlayer);

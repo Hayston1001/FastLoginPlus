@@ -44,11 +44,14 @@ class FabricConfigTest {
     private final Logger logger = mock(Logger.class);
     private Object previousSettings;
     private Object previousFailure;
+    private Object previousKeys;
 
     @BeforeEach
     void isolateStartupSnapshot() throws Exception {
         previousSettings = field("startupSettings").get(null);
         previousFailure = field("startupFailure").get(null);
+        previousKeys = field("claimKeys").get(null);
+        field("claimKeys").set(null, null);
         field("startupSettings").set(null, null);
         field("startupFailure").set(null, null);
     }
@@ -57,12 +60,14 @@ class FabricConfigTest {
     void restoreStartupSnapshot() throws Exception {
         field("startupSettings").set(null, previousSettings);
         field("startupFailure").set(null, previousFailure);
+        field("claimKeys").set(null, previousKeys);
     }
 
     @Test
     void firstStartCreatesDirectoryAndExactTemplateThenSecondStartKeepsBytes() throws Exception {
         Path config = directory.resolve("new/config");
         assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
+                "identity-claim-secret", false, "identity-claim-secret-directory", "secrets",
                 "debug", false, "check-update", true, "update-check-interval", 24),
                 FabricConfig.readFile(config, logger));
         Path yaml = config.resolve("fastloginplus-fabric.yml");
@@ -179,6 +184,33 @@ class FabricConfigTest {
     }
 
     @Test
+    void unreadableClaimSettingsCannotSilentlyDisableVerification() throws Exception {
+        for (String text : java.util.List.of("invalid\nidentity-claim-secret: true\n",
+                "identity-claim-secret: maybe\n")) {
+            Files.writeString(yaml(), text);
+            assertThrows(IllegalStateException.class, () -> FabricConfig.readFile(directory, logger));
+            assertEquals(text, Files.readString(yaml()));
+        }
+    }
+
+    @Test
+    void loadDedicatedKeysFromConfiguration() throws Exception {
+        Files.writeString(yaml(), "identity-claim-secret: true\nidentity-claim-secret-directory: 'mykeys'\n"
+                + "allowed-proxy-ids: '" + PROXY_ONE + "'\n");
+        var id = java.util.UUID.fromString(PROXY_ONE);
+        var signer = com.github.hayston1001.fastloginplus.fabric.protocol.ClaimKeys.proxy(
+                directory, "mykeys", id, ignored -> { });
+        FabricLoader loader = mock(FabricLoader.class);
+        when(loader.getConfigDir()).thenReturn(directory);
+        try (var fabric = mockStatic(FabricLoader.class); var messages = mockStatic(FabricMessages.class)) {
+            fabric.when(FabricLoader::getInstance).thenReturn(loader);
+            FabricConfig.loadAtStartup();
+            assertTrue(FabricConfig.claimKeys().verifyJava(
+                    "test", signer.signJava("test", id), java.util.List.of(id)));
+        }
+    }
+
+    @Test
     void actualStartupSuppliesMissingLanguageAndTrustDefaults() throws Exception {
         Files.writeString(yaml(), "# Settings not specified\n");
         FabricLoader loader = mock(FabricLoader.class);
@@ -188,6 +220,7 @@ class FabricConfigTest {
             assertEquals("", FabricConfig.loadAtStartup().allowedProxyIds());
             messages.verify(() -> FabricMessages.load("en"));
             assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
+                    "identity-claim-secret", "false", "identity-claim-secret-directory", "secrets",
                     "debug", "false", "check-update", "true", "update-check-interval", "24"),
                     FlatYamlReader.read(Files.readAllLines(yaml())).values());
         }

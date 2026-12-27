@@ -26,6 +26,23 @@ class FabricClaimVerificationTest {
             ("OfflinePlayer:" + NAME).getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
     @Test
+    void independentModes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path base) throws Exception {
+        var keys = com.github.hayston1001.fastloginplus.fabric.protocol.ClaimKeys.proxy(
+                base, "keys", PROXY, ignored -> { });
+        var claim = claim(System.currentTimeMillis());
+        var legacy = profile(claim, IdentityClaim.sign(claim.encode(), PROXY));
+        var dedicated = profile(claim, keys.signJava(claim.encode(), PROXY));
+        try (var config = config()) {
+            assertNotNull(FastLoginFabric.parseVerifiedClaim(legacy));
+            assertThrows(IllegalArgumentException.class, () -> FastLoginFabric.parseVerifiedClaim(dedicated));
+            config.when(FabricConfig::claimKeys).thenReturn(keys);
+            assertNotNull(FastLoginFabric.parseVerifiedClaim(dedicated));
+            assertThrows(IllegalArgumentException.class, () -> FastLoginFabric.parseVerifiedClaim(legacy));
+            assertThrows(IllegalArgumentException.class, () -> FastLoginFabric.parseVerifiedClaim(profile(claim, null)));
+        }
+    }
+
+    @Test
     void signedFreshClaimIsAccepted() {
         IdentityClaim claim = claim(System.currentTimeMillis());
         GameProfile profile = profile(claim, IdentityClaim.sign(claim.encode(), PROXY));

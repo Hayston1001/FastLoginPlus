@@ -6,6 +6,7 @@
 package com.github.hayston1001.fastloginplus.fabric;
 
 import com.github.hayston1001.fastloginplus.fabric.shared.config.ConfigRefresher;
+import com.github.hayston1001.fastloginplus.fabric.protocol.ClaimKeys;
 
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ final class FabricConfig {
 
     private static StartupSettings startupSettings;
     private static RuntimeException startupFailure;
+    private static ClaimKeys claimKeys;
 
     private FabricConfig() {
     }
@@ -44,10 +46,16 @@ final class FabricConfig {
     static synchronized StartupSettings loadAtStartup() {
         if (startupSettings == null && startupFailure == null) {
             try {
-                Map<String, Object> file = readFile(FabricLoader.getInstance().getConfigDir(), LOGGER);
+                Path base = FabricLoader.getInstance().getConfigDir();
+                Map<String, Object> file = readFile(base, LOGGER);
                 FabricMessages.load(stringValue(file, "language", "en"));
+                String allowed = stringValue(file, "allowed-proxy-ids", "");
+                if (booleanValue(file, "identity-claim-secret", false)) {
+                    claimKeys = ClaimKeys.backend(base, file.getOrDefault("identity-claim-secret-directory", "secrets"),
+                            FabricBedrockLogin.allowedProxyIds(allowed), LOGGER::error);
+                }
                 startupSettings = new StartupSettings(
-                        stringValue(file, "allowed-proxy-ids", ""),
+                        allowed,
                         booleanValue(file, "check-update", true),
                         intValue(file, "update-check-interval", 24),
                         booleanValue(file, "debug", false));
@@ -56,6 +64,13 @@ final class FabricConfig {
             }
         }
         return startup();
+    }
+
+    static synchronized ClaimKeys claimKeys() {
+        if (startupFailure != null) {
+            throw startupFailure;
+        }
+        return claimKeys;
     }
 
     static synchronized StartupSettings startup() {
@@ -88,7 +103,13 @@ final class FabricConfig {
                 ConfigRefresher.refresh(file, template, new LinkedHashMap<>());
                 logger.info("Wrote default configuration to {}", file);
             }
-            FlatYamlReader.Result parsed = FlatYamlReader.read(Files.readAllLines(file, StandardCharsets.UTF_8));
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            FlatYamlReader.Result parsed = FlatYamlReader.read(lines);
+            if (parsed.unsupportedLine() != 0 && lines.stream()
+                    .anyMatch(line -> line.strip().startsWith("identity-claim-secret"))) {
+                throw new IllegalStateException("Cannot determine identity claim settings: unsupported YAML at line "
+                        + parsed.unsupportedLine());
+            }
             Map<String, Object> values = new LinkedHashMap<>(parsed.values());
             Object proxies = values.get("allowed-proxy-ids");
             if (proxies instanceof List<?> list) {
@@ -121,6 +142,11 @@ final class FabricConfig {
 
     private static Map<String, Object> normalize(Map<String, Object> values, Logger logger) {
         Map<String, Object> normalized = new LinkedHashMap<>(values);
+        String enabled = String.valueOf(values.getOrDefault("identity-claim-secret", false));
+        if (!"true".equalsIgnoreCase(enabled) && !"false".equalsIgnoreCase(enabled)) {
+            throw new IllegalStateException("identity-claim-secret must be true or false");
+        }
+        normalized.put("identity-claim-secret", Boolean.parseBoolean(enabled));
         normalized.put("debug", normalizeBoolean(values, "debug", false, logger));
         normalized.put("check-update", normalizeBoolean(values, "check-update", true, logger));
         normalized.put("update-check-interval",

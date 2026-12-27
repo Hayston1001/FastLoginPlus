@@ -14,6 +14,12 @@
 # Backend-local settings belong in the backend's config.yml or, for Fabric,
 # config/fastloginplus-fabric.yml.
 
+# Sign Java and Bedrock identity claims with a dedicated key. Restart to apply.
+# A missing file generates a new key. Copy <proxy-uuid>.secret to each trusted backend.
+identity-claim-secret: false
+# Absolute path or relative to this plugin's data folder.
+identity-claim-secret-directory: "secrets"
+
 # ========================================
 # Language
 # ========================================

@@ -117,7 +117,7 @@ public class ConnectionListener implements Listener {
             // Floodgate players usually don't have a session at this point
             // exception: if force login by bungee message had been delayed
             FloodgateService floodgateService = plugin.getFloodgateService();
-            if (floodgateService != null) {
+            if (floodgateService != null && plugin.getClaimKeys() == null) {
                 FloodgatePlayer floodgatePlayer = floodgateService.getBedrockPlayer(player.getUniqueId());
                 if (floodgatePlayer != null) {
                     Runnable floodgateAuthTask = new FloodgateAuthTask(plugin.getCore(), player, floodgatePlayer);

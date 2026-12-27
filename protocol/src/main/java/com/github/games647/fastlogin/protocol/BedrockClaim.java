@@ -53,12 +53,22 @@ public final class BedrockClaim {
     }
 
     public String encode(UUID proxyId) {
+        return encode(proxyId, null);
+    }
+
+    public String encode(UUID proxyId, ClaimKeys keys) {
         String payload = payload();
-        return payload + ":" + IdentityClaim.sign(DOMAIN + payload, proxyId);
+        return payload + ":" + (keys == null ? IdentityClaim.sign(DOMAIN + payload, proxyId)
+                : keys.sign("bedrock", payload, proxyId));
     }
 
     // Verify against the existing allowlist; transport authentication alone is insufficient.
     public static BedrockClaim verify(String value, String name, UUID uuid, Iterable<UUID> allowed, long now) {
+        return verify(value, name, uuid, allowed, now, null);
+    }
+
+    public static BedrockClaim verify(String value, String name, UUID uuid, Iterable<UUID> allowed, long now,
+                                      ClaimKeys keys) {
         if (value == null || value.length() > 320) {
             throw new IllegalArgumentException("Invalid Bedrock property");
         }
@@ -75,8 +85,12 @@ public final class BedrockClaim {
         }
         String payload = value.substring(0, value.lastIndexOf(':'));
         boolean valid = false;
-        for (UUID proxyId : allowed) {
-            valid |= IdentityClaim.verifySignature(DOMAIN + payload, parts[10], proxyId);
+        if (keys != null) {
+            valid = keys.verify("bedrock", payload, parts[10], allowed);
+        } else {
+            for (UUID proxyId : allowed) {
+                valid |= IdentityClaim.verifySignature(DOMAIN + payload, parts[10], proxyId);
+            }
         }
         if (!valid) {
             throw new IllegalArgumentException("Unauthenticated Bedrock property");

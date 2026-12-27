@@ -6,6 +6,8 @@
  */
 package com.github.games647.fastlogin.core.shared;
 
+import com.github.games647.fastlogin.protocol.ClaimKeys;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -127,6 +129,35 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     private MojangResolver resolver;
 
     private Configuration config;
+    private ClaimKeys claimKeys;
+
+    public ClaimKeys getClaimKeys() {
+        return claimKeys;
+    }
+
+    public boolean loadSigningKey(java.util.function.Supplier<UUID> proxyId) {
+        if (!config.getBoolean("identity-claim-secret", false)) {
+            return true;
+        }
+        try {
+            claimKeys = ClaimKeys.proxy(plugin.getPluginFolder(),
+                    config.get("identity-claim-secret-directory", "secrets"), proxyId.get(), plugin.getLog()::warn);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            plugin.getLog().error("FastLoginPlus is inactive. Check the proxy ID, identity-claim-secret-directory "
+                    + "and the 32-byte Base64 secret. Existing files were not replaced. Failure: {}",
+                    failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    public ClaimKeys loadVerificationKeys(Iterable<UUID> allowed) {
+        if (!config.getBoolean("identity-claim-secret", false)) {
+            return null;
+        }
+        return ClaimKeys.backend(plugin.getPluginFolder(), config.get("identity-claim-secret-directory", "secrets"),
+                allowed, plugin.getLog()::error);
+    }
 
     /**
      * Bundled template defaults, kept so a value of the wrong type can fall
@@ -220,6 +251,13 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     private void loadConfiguration() throws IOException {
         saveDefaultFile("config.yml", configTemplate);
         config = loadFile("config.yml");
+        if (!(config.get("identity-claim-secret", false) instanceof Boolean)) {
+            throw new IOException("identity-claim-secret must be true or false");
+        }
+        if (config.getBoolean("identity-claim-secret", false)
+                && !(config.get("identity-claim-secret-directory", "secrets") instanceof String)) {
+            throw new IOException("identity-claim-secret-directory must be a path");
+        }
         // Refreshing a malformed section could replace it with the empty prefix on the next start.
         if (!SQLStorage.isValidTablePrefix(config.get("table-prefix", null))
                 || !DatabaseCredentials.canRefresh(config)) {

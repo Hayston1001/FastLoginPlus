@@ -184,7 +184,7 @@ public final class ProxyBedrockPreLogin {
     private BedrockClaim verify(String wire, String name, UUID uuid) {
         try {
             return BedrockClaim.verify(wire, name, uuid, plugin.getBungeeManager().getAllowedProxyIds(),
-                    System.currentTimeMillis());
+                    System.currentTimeMillis(), plugin.getClaimKeys());
         } catch (RuntimeException rejected) {
             return null;
         }
