@@ -65,6 +65,21 @@ import net.md_5.bungee.api.scheduler.GroupedThreadFactory;
  */
 public class FastLoginBungee extends Plugin implements PlatformPlugin<CommandSender> {
 
+    private final ConcurrentMap<ProxiedPlayer, String> languages = new MapMaker().weakKeys().makeMap();
+
+    public void updateLanguage(ProxiedPlayer player, java.util.Locale locale) {
+        if (locale == null) {
+            languages.remove(player);
+        } else {
+            languages.put(player, locale.toLanguageTag());
+        }
+    }
+
+    @Override
+    public String clientLanguage(CommandSender receiver) {
+        return languages.get(receiver);
+    }
+
     /** AuthMe's BungeeCord proxy plugin — owns the config file and the reload command. */
     private static final String AUTHME_PLUGIN_NAME = "AuthMeBungee";
     private static final String AUTHME_RELOAD_COMMAND = "abreloadproxy";

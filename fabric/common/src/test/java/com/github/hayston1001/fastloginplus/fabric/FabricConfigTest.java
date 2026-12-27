@@ -66,7 +66,7 @@ class FabricConfigTest {
     @Test
     void firstStartCreatesDirectoryAndExactTemplateThenSecondStartKeepsBytes() throws Exception {
         Path config = directory.resolve("new/config");
-        assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
+        assertEquals(Map.of("language", "en", "use-client-language", false, "allowed-proxy-ids", "",
                 "identity-claim-secret", false, "identity-claim-secret-directory", "secrets",
                 "debug", false, "check-update", true, "update-check-interval", 24),
                 FabricConfig.readFile(config, logger));
@@ -85,9 +85,10 @@ class FabricConfigTest {
     @Test
     void parsesDebugAndUpdateSettingsWithoutQuotingThem() throws Exception {
         Files.writeString(yaml(), "language: en\nallowed-proxy-ids: '" + PROXY_ONE + "'\n"
-                + "debug: true\ncheck-update: false\nupdate-check-interval: 6\n");
+                + "use-client-language: true\ndebug: true\ncheck-update: false\nupdate-check-interval: 6\n");
         var values = FabricConfig.readFile(directory, logger);
         assertEquals(true, values.get("debug"));
+        assertEquals(true, values.get("use-client-language"));
         assertEquals(false, values.get("check-update"));
         assertEquals(6, values.get("update-check-interval"));
         String output = Files.readString(yaml());
@@ -177,7 +178,7 @@ class FabricConfigTest {
             Files.writeString(yaml(), "language: en\nallowed-proxy-ids: different\n");
             assertSame(snapshot, FabricConfig.loadAtStartup());
             assertSame(snapshot, FabricConfig.startup());
-            messages.verify(() -> FabricMessages.load("zh"));
+            messages.verify(() -> FabricMessages.load("zh", false));
             messages.verifyNoMoreInteractions();
             verify(loader).getConfigDir();
         }
@@ -218,8 +219,8 @@ class FabricConfigTest {
         try (var fabric = mockStatic(FabricLoader.class); var messages = mockStatic(FabricMessages.class)) {
             fabric.when(FabricLoader::getInstance).thenReturn(loader);
             assertEquals("", FabricConfig.loadAtStartup().allowedProxyIds());
-            messages.verify(() -> FabricMessages.load("en"));
-            assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
+            messages.verify(() -> FabricMessages.load("en", false));
+            assertEquals(Map.of("language", "en", "use-client-language", "false", "allowed-proxy-ids", "",
                     "identity-claim-secret", "false", "identity-claim-secret-directory", "secrets",
                     "debug", "false", "check-update", "true", "update-check-interval", "24"),
                     FlatYamlReader.read(Files.readAllLines(yaml())).values());

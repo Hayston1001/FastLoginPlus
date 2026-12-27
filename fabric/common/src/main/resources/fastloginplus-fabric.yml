@@ -15,6 +15,7 @@
 # Customize config/fastloginplus-fabric/messages_en.yml or messages_zh.yml;
 # missing keys are added and extra keys are retained and logged.
 language: en
+use-client-language: false
 
 # Enable detailed diagnostic logging.
 debug: false

@@ -186,7 +186,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                             && consent != Consent.YES;
                     break;
                 case REJECT:
-                    denyLogin(player, core.getMessage("ownership-conflict"));
+                    denyLogin(player, core.getMessageFor("ownership-conflict", player));
                     return;
                 case PASSWORD:
                 case GUIDE_REGISTER:
@@ -203,7 +203,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
                     }
                     if (account == LoginMethodDecider.AccountState.READ_FAILURE) {
                         core.getPlugin().sendMessage(player,
-                                core.getMessage("account-state-unavailable"));
+                                core.getMessageFor("account-state-unavailable", player));
                     } else if (isOnlineMode() && !autoLogin
                             && account == LoginMethodDecider.AccountState.PREMIUM_OWNED) {
                         notifyPremiumPolicyDisabled();
@@ -318,7 +318,7 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
         StoredProfile persisted = LoginProfilePersistence.saveWithRetry(
                 storage, core.getPlugin().getLog(), playerName, playerProfile, changes);
         if (persisted == null) {
-            denyLogin(player, core.getMessage("profile-save-failed"));
+            denyLogin(player, core.getMessageFor("profile-save-failed", player));
         }
         return persisted;
     }
@@ -331,7 +331,8 @@ public abstract class ForceLoginManagement<P extends C, C, L extends LoginSessio
         // only announce the generated password when the auth plugin really stored it.
         // AuthMe 6.0's takeover pre-creates the record with an empty password hash, so in that
         // configuration the message would hand out a password the database does not have.
-        String message = authPlugin.notifyGeneratedPassword() ? core.getMessage("auto-register") : null;
+        String message = authPlugin.notifyGeneratedPassword()
+                ? core.getMessageFor("auto-register", player) : null;
         if (success && message != null) {
             message = message.replace("%password", generatedPassword);
             core.getPlugin().sendMessage(player, message);

@@ -96,7 +96,7 @@ public class CrackedCommand extends ToggleCommand {
 
                 plugin.getScheduler().getSyncExecutor().execute(() -> {
                     if (plugin.getCore().getConfig().getBoolean("kick-toggle")) {
-                        player.kickPlayer(plugin.getCore().getMessage("remove-premium"));
+                        player.kickPlayer(plugin.getCore().getMessageFor("remove-premium", player));
                     } else {
                         // this is the *cracked* self path — the message
                         // was misleadingly the add-premium key

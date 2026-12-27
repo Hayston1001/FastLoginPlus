@@ -186,7 +186,7 @@ public final class FastLoginFabric implements ModInitializer {
                             } catch (RuntimeException rejected) {
                                 LOGGER.warn("Premium binding rejected for {}",
                                         player.getGameProfile().name(), rejected);
-                                player.sendSystemMessage(FabricMessages.reason(rejected, "auth-unavailable"));
+                                player.sendSystemMessage(FabricMessages.reason(player, rejected, "auth-unavailable"));
                                 return 0;
                             }
                         }).then(adminPlayerArgument()
@@ -195,7 +195,8 @@ public final class FastLoginFabric implements ModInitializer {
                         .then(literal("cracked").executes(context -> {
                             var source = context.getSource();
                             if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-                                source.sendSuccess(() -> FabricMessages.text("admin-command-permission"), false);
+                                source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(),
+                                        "admin-command-permission"), false);
                                 return 0;
                             }
                             bridge.cracked(source.getPlayerOrException());
@@ -215,7 +216,7 @@ public final class FastLoginFabric implements ModInitializer {
     private static int adminAccountCommand(CommandSourceStack source, String name,
                                            EasyAuth344Bridge bridge, boolean delete) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendSuccess(() -> FabricMessages.text("admin-command-permission"), false);
+            source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(), "admin-command-permission"), false);
             return 0;
         }
         var carrier = source.getPlayer();
@@ -228,10 +229,10 @@ public final class FastLoginFabric implements ModInitializer {
             carrier = players.getFirst();
         }
         if (delete) {
-            bridge.adminDelete(carrier, name, source.getTextName(),
+            bridge.adminDelete(carrier, name, source.getTextName(), source.getPlayer(),
                     message -> source.sendSuccess(() -> message, false));
         } else {
-            bridge.adminCracked(carrier, name, source.getTextName(),
+            bridge.adminCracked(carrier, name, source.getTextName(), source.getPlayer(),
                     message -> source.sendSuccess(() -> message, false));
         }
         return 1;
@@ -239,7 +240,7 @@ public final class FastLoginFabric implements ModInitializer {
 
     private static int adminPremium(CommandSourceStack source, String targetName, EasyAuth344Bridge bridge) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendSuccess(() -> FabricMessages.text("admin-command-permission"), false);
+            source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(), "admin-command-permission"), false);
             return 0;
         }
         var carrier = source.getPlayer();
@@ -251,7 +252,7 @@ public final class FastLoginFabric implements ModInitializer {
             }
             carrier = players.getFirst();
         }
-        bridge.adminPremium(carrier, targetName, source.getTextName(),
+        bridge.adminPremium(carrier, targetName, source.getTextName(), source.getPlayer(),
                 message -> source.sendSuccess(() -> message, false));
         return 1;
     }
@@ -331,7 +332,7 @@ public final class FastLoginFabric implements ModInitializer {
                     bridge.onBedrockJoin(handler.player, attempt.owner);
                 }
             } catch (RuntimeException failure) {
-                FabricLoginFailure.reject(LOGGER, profile.name(), failure, handler::disconnect);
+                FabricLoginFailure.reject(LOGGER, profile.name(), failure, handler.player, handler::disconnect);
             }
             return;
         }
@@ -340,7 +341,7 @@ public final class FastLoginFabric implements ModInitializer {
                 LOGGER.info("Rejecting unsupported Bedrock/Floodgate identity: name={} uuid={}",
                         profile.name(), profile.id());
             }
-            handler.disconnect(FabricMessages.text("bedrock-unsupported"));
+            handler.disconnect(FabricMessages.forPlayer(handler.player, "bedrock-unsupported"));
             return;
         }
         try {
@@ -354,7 +355,7 @@ public final class FastLoginFabric implements ModInitializer {
             bridge.onJoin(handler.player, claim);
             crackedNotice.onJoin(handler.player, claim);
         } catch (RuntimeException failure) {
-            FabricLoginFailure.reject(LOGGER, profile.name(), failure, handler::disconnect);
+            FabricLoginFailure.reject(LOGGER, profile.name(), failure, handler.player, handler::disconnect);
         }
     }
 

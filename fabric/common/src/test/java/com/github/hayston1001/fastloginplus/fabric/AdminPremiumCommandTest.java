@@ -81,7 +81,7 @@ class AdminPremiumCommandTest {
         ServerPlayer invoker = mock(ServerPlayer.class);
         when(source.getPlayer()).thenReturn(invoker);
         assertEquals(1, dispatcher.execute("flp premium OtherUser", source));
-        verify(bridge).adminPremium(eq(invoker), eq("OtherUser"), eq("Admin"), any());
+        verify(bridge).adminPremium(eq(invoker), eq("OtherUser"), eq("Admin"), eq(invoker), any());
         assertTrue(feedback.isEmpty());
         verifyNoInteractions(server);
     }
@@ -94,7 +94,7 @@ class AdminPremiumCommandTest {
         ServerPlayer carrier = mock(ServerPlayer.class);
         when(players.getPlayers()).thenReturn(List.of(carrier, mock(ServerPlayer.class)));
         assertEquals(1, dispatcher.execute("flp premium OtherUser", source));
-        verify(bridge).adminPremium(eq(carrier), eq("OtherUser"), eq("Admin"), any());
+        verify(bridge).adminPremium(eq(carrier), eq("OtherUser"), eq("Admin"), eq(null), any());
     }
 
     @Test

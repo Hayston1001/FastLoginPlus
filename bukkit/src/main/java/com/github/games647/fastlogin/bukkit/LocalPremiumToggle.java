@@ -165,8 +165,8 @@ final class LocalPremiumToggle {
             plugin.getScheduler().getSyncExecutor().execute(() -> {
                 try {
                     Player online = plugin.getServer().getPlayerExact(playerName);
-                    if (online != null) {
-                        online.kickPlayer(core.getMessage(premium ? "add-premium" : "remove-premium"));
+                    if (online == target) {
+                        online.kickPlayer(core.getMessageFor(premium ? "add-premium" : "remove-premium", online));
                     }
                 } catch (RuntimeException ex) {
                     logger.error("Failed to kick {} after the premium toggle", playerName, ex);

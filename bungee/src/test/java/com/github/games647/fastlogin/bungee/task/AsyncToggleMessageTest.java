@@ -50,7 +50,7 @@ class AsyncToggleMessageTest {
         when(core.getPlugin()).thenReturn(plugin);
         when(core.getResolver()).thenReturn(resolver);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
         when(storage.findProfileByName("TestUser")).thenReturn(profile);
@@ -85,7 +85,7 @@ class AsyncToggleMessageTest {
         when(core.getStorage()).thenReturn(storage);
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("TestUser");
         when(storage.findProfileByName("TestUser")).thenReturn(profile);
@@ -123,6 +123,7 @@ class AsyncToggleMessageTest {
         when(core.getStorage()).thenReturn(storage);
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
+        when(core.getMessageFor("already-exists-other", carrier)).thenReturn("localized");
         when(core.getMessage("already-exists-other")).thenReturn("already premium");
         when(carrier.getName()).thenReturn("Admin");
         when(storage.findProfileByName("Target")).thenReturn(profile);
@@ -144,7 +145,7 @@ class AsyncToggleMessageTest {
 
             ArgumentCaptor<BaseComponent[]> carrierMessage = ArgumentCaptor.forClass(BaseComponent[].class);
             verify(carrier).sendMessage(carrierMessage.capture());
-            assertEquals("already premium", BaseComponent.toPlainText(carrierMessage.getValue()));
+            assertEquals("localized", BaseComponent.toPlainText(carrierMessage.getValue()));
         }
     }
 
@@ -190,7 +191,7 @@ class AsyncToggleMessageTest {
         when(core.getStorage()).thenReturn(storage);
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getName()).thenReturn("Ghost");
         when(storage.findProfileByName("Ghost"))

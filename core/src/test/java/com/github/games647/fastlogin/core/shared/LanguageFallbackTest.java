@@ -34,6 +34,57 @@ class LanguageFallbackTest {
     Path directory;
 
     @Test
+    void clientLanguagesAreOptionalAndOnlyUseLoadedOverrides() throws Exception {
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
+        Files.write(directory.resolve("messages_en.yml"), "notice: Server\n".getBytes(StandardCharsets.UTF_8));
+        Path chinese = directory.resolve("messages_zh.yml");
+        Files.write(chinese, "notice: '&aChinese'\nquiet: ''\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("messages_zh_TW.yml"), "notice: Taiwan\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("messages_ja.yml"),
+                "quiet: Server\nnotice: Japanese\n".getBytes(StandardCharsets.UTF_8));
+        core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", false);
+        assertEquals("Japanese", core.getMessage("notice", "zh_CN"));
+        core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", true);
+        Object player = new Object();
+        when(core.getPlugin().clientLanguage(player)).thenReturn("zh-HK", "en_GB");
+        assertEquals("§aChinese", core.getMessageFor("notice", player));
+        assertEquals("Server", core.getMessageFor("notice", player));
+        assertEquals("Japanese", core.getMessageFor("notice", new Object()));
+        assertEquals("Taiwan", core.getMessage("notice", "ZH-tw"));
+        assertEquals("Japanese", core.getMessage("notice"));
+        assertNull(core.getMessage("quiet", "zh_CN"));
+        assertEquals("Server", core.getMessage("quiet", "en_US"));
+        assertNotNull(core.getMessage("premium-warning", "zh_CN"));
+        for (String invalid : new String[]{null, "", "fr_FR", "../zh", "zh_../", "zh__CN", "zh_"}) {
+            assertEquals("Japanese", core.getMessage("notice", invalid));
+        }
+        Files.write(chinese, "notice: [broken\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("messages_ja.yml"), "notice: Changed\n".getBytes(StandardCharsets.UTF_8));
+        core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", true);
+        assertEquals("Japanese", core.getMessage("notice"));
+        assertEquals("§aChinese", core.getMessage("notice", "zh_CN"));
+    }
+
+    @Test
+    void concurrentReadersOnlySeeCompleteLanguages() throws Exception {
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
+        Path chinese = directory.resolve("messages_zh.yml");
+        Files.write(chinese, "notice: One\n".getBytes(StandardCharsets.UTF_8));
+        core.loadLanguageMessages("messages_en.yml", "messages_en.yml", true);
+        java.util.concurrent.CompletableFuture<Void> reader = java.util.concurrent.CompletableFuture.runAsync(() -> {
+            for (int i = 0; i < 10000; i++) {
+                String message = core.getMessage("notice", "zh_TW");
+                assertTrue("One".equals(message) || "Two".equals(message));
+                assertNull(core.getMessage("notice", "en_US"));
+            }
+        });
+        Files.write(chinese, "notice: Two\n".getBytes(StandardCharsets.UTF_8));
+        core.loadLanguageMessages("messages_en.yml", "messages_en.yml", true);
+        reader.join();
+        assertEquals("Two", core.getMessage("notice", "zh_CN"));
+    }
+
+    @Test
     void invalidUserLanguageFallsBackToBundledLanguageAndLogs() throws Exception {
         Path file = directory.resolve("messages_zh.yml");
         byte[] invalid = "premium-warning: 'unterminated\n".getBytes(StandardCharsets.UTF_8);

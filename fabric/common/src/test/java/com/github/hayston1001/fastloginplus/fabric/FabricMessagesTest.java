@@ -21,6 +21,19 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FabricMessagesTest {
+
+    @Test
+    void playerOverridesFallBackToTheServerBeforeEnglish() throws Exception {
+        Files.writeString(directory.resolve("messages_en.yml"), "authenticated: 'Server'\n");
+        Files.writeString(directory.resolve("messages_zh.yml"), "premium-requested: 'Player'\n");
+        var enabled = FabricMessages.languages("en", true, directory);
+        assertEquals("Player", enabled.get("premium-requested", "ZH-hk"));
+        assertEquals("Server", enabled.get("authenticated", "zh_TW"));
+        assertEquals("Server", enabled.get("authenticated", null));
+        assertEquals("Server", enabled.get("authenticated", "unknown"));
+        assertEquals(bundled("en").get("premium-requested"),
+                FabricMessages.languages("en", false, directory).get("premium-requested", "zh_CN"));
+    }
     @TempDir
     Path directory;
 
@@ -55,10 +68,11 @@ class FabricMessagesTest {
     void bundledConfigurationParsesWithUnchangedLocalDefaults() throws Exception {
         FlatYamlReader.Result configuration = FlatYamlReader.read(FabricConfig.templateLines());
         assertEquals(0, configuration.unsupportedLine());
-        assertEquals(java.util.Set.of("language", "allowed-proxy-ids", "debug",
+        assertEquals(java.util.Set.of("language", "use-client-language", "allowed-proxy-ids", "debug",
                 "identity-claim-secret", "identity-claim-secret-directory",
                 "check-update", "update-check-interval"), configuration.values().keySet());
         assertEquals("en", configuration.values().get("language"));
+        assertEquals("false", configuration.values().get("use-client-language"));
         assertEquals("", configuration.values().get("allowed-proxy-ids"));
     }
 

@@ -180,14 +180,15 @@ public class PluginMessageListener implements Listener {
 
     private void sendDeleteFeedback(ProxiedPlayer carrier, boolean isSourceInvoker, String localeId) {
         FastLoginCore<ProxiedPlayer, CommandSender, FastLoginBungee> core = plugin.getCore();
-        String message = core.getMessage(localeId);
-        if (isSourceInvoker) {
+        String message = core.getMessageFor(localeId, carrier);
+        if (message != null) {
             carrier.sendMessage(TextComponent.fromLegacyText(message));
-        } else {
-            ProxyServer.getInstance().getConsole().sendMessage(TextComponent.fromLegacyText(message));
-            // For an in-game admin command the carrier is the admin, so show
-            // the final proxy result there as well as on the proxy console.
-            carrier.sendMessage(TextComponent.fromLegacyText(message));
+        }
+        if (!isSourceInvoker) {
+            String log = core.getMessage(localeId);
+            if (log != null) {
+                ProxyServer.getInstance().getConsole().sendMessage(TextComponent.fromLegacyText(log));
+            }
             // mirror the delete result to the backend console that issued the
             // relayed command (over the carrier player's server connection)
             Server server = carrier.getServer();

@@ -77,7 +77,7 @@ class PremiumRequestTest {
 
             consent.verify(() -> BindingConsentWriter.send(player, NAME, proxyId), org.mockito.Mockito.times(2));
             consent.verifyNoMoreInteractions();
-            messages.verify(() -> FabricMessages.text("premium-requested"), org.mockito.Mockito.times(2));
+            messages.verify(() -> FabricMessages.forPlayer(player, "premium-requested"), org.mockito.Mockito.times(2));
             assertEquals(AccountState.PASSWORD, bridge.accountStatus(NAME).state());
             assertEquals("old-hash", EasyAuth.DB.entry.password);
             assertEquals(OFFLINE, EasyAuth.DB.entry.uuid);

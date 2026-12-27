@@ -98,7 +98,7 @@ final class FabricCrackedNotice {
             CrackedNoticeQueue queue = queues.get(player.connection.getPacketContext()
                     .orElseThrow(PacketContext.CONNECTION));
             if (queue != null && player.connection.isAcceptingMessages()) {
-                renderAfterJoin(queue, identity, player::sendSystemMessage,
+                renderAfterJoin(queue, identity, player, player::sendSystemMessage,
                         bytes -> ServerPlayNetworking.send(player, new Payload(bytes)),
                         FabricConfig.startup().allowedProxyIds());
             }
@@ -108,11 +108,11 @@ final class FabricCrackedNotice {
         }
     }
 
-    static void renderAfterJoin(CrackedNoticeQueue queue, IdentityClaim identity,
+    static void renderAfterJoin(CrackedNoticeQueue queue, IdentityClaim identity, ServerPlayer player,
                                 Consumer<net.minecraft.network.chat.Component> render,
                                 Consumer<byte[]> acknowledge, String proxyIds) {
         queue.renderAfterJoin(identity,
-                () -> render.accept(FabricMessages.text("same-name-cracked-recorded")),
+                () -> render.accept(FabricMessages.forPlayer(player, "same-name-cracked-recorded")),
                 () -> acknowledge.accept(queue.acknowledgement(proxyIds).encode()));
     }
 }

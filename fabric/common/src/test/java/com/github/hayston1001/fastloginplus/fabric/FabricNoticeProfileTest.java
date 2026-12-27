@@ -82,11 +82,11 @@ class FabricNoticeProfileTest {
     void backendSelectedLanguageIsRenderedOnceBeforeNonceBoundAck() throws Exception {
         Field messages = FabricMessages.class.getDeclaredField("messages");
         messages.setAccessible(true);
-        Map<String, String> original = (Map<String, String>) messages.get(null);
+        Object original = messages.get(null);
         try {
             for (String language : List.of("en", "zh")) {
                 Map<String, String> selected = FabricMessages.load(language, directory);
-                messages.set(null, selected);
+                messages.set(null, FabricMessages.languages(language, false, directory));
                 List<String> rendered = new ArrayList<>();
                 List<byte[]> acknowledgements = new ArrayList<>();
                 CrackedNoticeClaim parsed = FabricCrackedNotice.readNotice(profile(notice.encode()));
@@ -95,9 +95,9 @@ class FabricNoticeProfileTest {
                     assertEquals(1, rendered.size());
                     acknowledgements.add(bytes);
                 };
-                FabricCrackedNotice.renderAfterJoin(queue, identity,
+                FabricCrackedNotice.renderAfterJoin(queue, identity, null,
                         text -> rendered.add(text.getString()), acknowledge, "trusted-proxy");
-                FabricCrackedNotice.renderAfterJoin(queue, identity,
+                FabricCrackedNotice.renderAfterJoin(queue, identity, null,
                         text -> rendered.add(text.getString()), acknowledge, "trusted-proxy");
                 assertEquals(List.of(selected.get("same-name-cracked-recorded")), rendered);
                 assertEquals(1, acknowledgements.size());

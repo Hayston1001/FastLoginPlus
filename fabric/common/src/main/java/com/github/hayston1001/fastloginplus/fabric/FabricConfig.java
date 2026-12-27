@@ -48,7 +48,8 @@ final class FabricConfig {
             try {
                 Path base = FabricLoader.getInstance().getConfigDir();
                 Map<String, Object> file = readFile(base, LOGGER);
-                FabricMessages.load(stringValue(file, "language", "en"));
+                FabricMessages.load(stringValue(file, "language", "en"),
+                        booleanValue(file, "use-client-language", false));
                 String allowed = stringValue(file, "allowed-proxy-ids", "");
                 if (booleanValue(file, "identity-claim-secret", false)) {
                     claimKeys = ClaimKeys.backend(base, file.getOrDefault("identity-claim-secret-directory", "secrets"),
@@ -147,6 +148,7 @@ final class FabricConfig {
             throw new IllegalStateException("identity-claim-secret must be true or false");
         }
         normalized.put("identity-claim-secret", Boolean.parseBoolean(enabled));
+        normalized.put("use-client-language", normalizeBoolean(values, "use-client-language", false, logger));
         normalized.put("debug", normalizeBoolean(values, "debug", false, logger));
         normalized.put("check-update", normalizeBoolean(values, "check-update", true, logger));
         normalized.put("update-check-interval",

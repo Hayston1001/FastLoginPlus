@@ -152,7 +152,7 @@ class AdminPremiumTest {
     }
 
     private void request() {
-        bridge.adminPremium(carrier, NAME, "Admin", message -> {
+        bridge.adminPremium(carrier, NAME, "Admin", null, message -> {
             assertSame(EasyAuth.DB.serverThread, Thread.currentThread());
             feedback.add(message);
         });

@@ -290,6 +290,13 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         };
         getServer().getScheduler().runTaskLater(this, selectProvider, 5L);
 
+        try {
+            Class.forName("org.bukkit.event.player.PlayerLocaleChangeEvent");
+            clientLanguages = new ClientLanguages();
+            pluginManager.registerEvents(clientLanguages, this);
+        } catch (ClassNotFoundException legacy) {
+            clientLanguages = null;
+        }
         ConnectionListener connectionListener = new ConnectionListener(this);
         pluginManager.registerEvents(connectionListener, this);
 
@@ -797,6 +804,13 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
         return scheduler;
     }
 
+    private ClientLanguages clientLanguages;
+
+    @Override
+    public String clientLanguage(CommandSender receiver) {
+        return clientLanguages == null ? null : clientLanguages.get(receiver);
+    }
+
     @Override
     public void sendMessage(CommandSender receiver, String message) {
         receiver.sendMessage(message);
@@ -1252,8 +1266,8 @@ public class FastLoginBukkit extends JavaPlugin implements PlatformPlugin<Comman
                         logger.info(
                             "Relayed pending {} toggle for {} and kicking",
                             pendingValue ? "premium" : "cracked", playerName);
-                        player.kickPlayer(core.getMessage(
-                                pendingValue ? "add-premium" : "remove-premium"));
+                        player.kickPlayer(core.getMessageFor(
+                                pendingValue ? "add-premium" : "remove-premium", player));
                     } else {
                         logger.info(
                             "Relayed pending {} toggle for {} (kick disabled)",

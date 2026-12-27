@@ -7,8 +7,10 @@ package com.github.hayston1001.fastloginplus.fabric;
 
 import com.github.hayston1001.fastloginplus.fabric.shared.config.ConfigurationFiles;
 import com.github.hayston1001.fastloginplus.fabric.shared.message.LanguageMessages;
+import com.github.hayston1001.fastloginplus.fabric.shared.message.PlayerLanguages;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -27,14 +29,33 @@ import java.util.Map;
 final class FabricMessages {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("fastloginplus_fabric");
     private static final Map<String, String> ENGLISH = bundled("en");
-    private static volatile Map<String, String> messages = ENGLISH;
+    private static volatile PlayerLanguages messages = PlayerLanguages.single(ENGLISH);
 
     private FabricMessages() {
     }
 
-    static void load(String language) {
+    static void load(String language, boolean detect) {
         Path directory = FabricLoader.getInstance().getConfigDir().resolve("fastloginplus-fabric");
-        messages = loadAndReportLanguage(language, directory, LOGGER);
+        messages = languages(language, detect, directory);
+    }
+
+    static PlayerLanguages languages(String language, boolean detect, Path directory) {
+        Map<String, String> selected = loadAndReportLanguage(language, directory, LOGGER);
+        if (!detect) {
+            return PlayerLanguages.single(selected);
+        }
+        String locale = effectiveLanguage(language);
+        String other = "en".equals(locale) ? "zh" : "en";
+        Path file = directory.resolve("messages_" + other + ".yml");
+        Map<String, String> overrides = bundled(other);
+        if (Files.exists(file)) {
+            try {
+                overrides = LanguageMessages.load(file, selected, YAML_LOADER);
+            } catch (IOException | RuntimeException invalid) {
+                LOGGER.error("Invalid Fabric message file {}; using bundled messages", file, invalid);
+            }
+        }
+        return new PlayerLanguages(selected, Map.of(locale, selected, other, overrides));
     }
 
     static Map<String, String> loadAndReportLanguage(String language, Path directory, org.slf4j.Logger logger) {
@@ -184,8 +205,19 @@ final class FabricMessages {
         return Component.literal(plain(key, replacements));
     }
 
+    static Component forPlayer(ServerPlayer player, String key, String... replacements) {
+        PlayerLanguages current = messages;
+        var settings = current.enabled() && player != null ? player.clientInformation() : null;
+        String locale = settings == null ? null : settings.language();
+        return Component.literal(format(current.get(key, locale), key, replacements));
+    }
+
     static String plain(String key, String... replacements) {
-        String value = messages.getOrDefault(key, ENGLISH.getOrDefault(key, key));
+        return format(messages.get(key, null), key, replacements);
+    }
+
+    private static String format(String message, String key, String... replacements) {
+        String value = message == null ? ENGLISH.getOrDefault(key, key) : message;
         for (int i = 0; i < replacements.length; i += 2) {
             value = value.replace(replacements[i], replacements[i + 1]);
         }
@@ -203,12 +235,16 @@ final class FabricMessages {
     }
 
     static Component reason(Throwable error, String fallback) {
+        return reason(null, error, fallback);
+    }
+
+    static Component reason(ServerPlayer player, Throwable error, String fallback) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof PlayerFailure failure) {
-                return text(failure.key);
+                return forPlayer(player, failure.key);
             }
         }
-        return text(fallback);
+        return forPlayer(player, fallback);
     }
 
     static final class PlayerFailure extends IllegalStateException {

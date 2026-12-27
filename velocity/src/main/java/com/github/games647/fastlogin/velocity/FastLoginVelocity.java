@@ -49,6 +49,8 @@ import com.google.common.io.ByteStreams;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.event.player.PlayerSettingsChangedEvent;
 import com.velocitypowered.api.event.command.PostCommandInvocationEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
@@ -67,6 +69,29 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 @Plugin(id = "fastloginplus", name = "FastLoginPlus", description = "Login plugin for premium players", url = "",
         version = BuildInfo.VERSION, authors = {"Hayston", "games647"})
 public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
+
+    private final ConcurrentMap<Player, String> languages = new MapMaker().weakKeys().makeMap();
+
+    @Subscribe
+    public void settingsChanged(PlayerSettingsChangedEvent event) {
+        Player player = event.getPlayer();
+        java.util.Locale locale = event.getPlayerSettings().getLocale();
+        if (player.isActive() && locale != null) {
+            languages.put(player, locale.toLanguageTag());
+        } else {
+            languages.remove(player);
+        }
+    }
+
+    @Subscribe
+    public void clearLanguage(DisconnectEvent event) {
+        languages.remove(event.getPlayer());
+    }
+
+    @Override
+    public String clientLanguage(CommandSource receiver) {
+        return languages.get(receiver);
+    }
 
     private final ProxyServer server;
     private final Path dataDirectory;
@@ -340,7 +365,13 @@ public class FastLoginVelocity implements PlatformPlugin<CommandSource> {
 
     @Override
     public void sendMessage(CommandSource receiver, String message) {
-        receiver.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+        receiver.sendMessage(messageSerializer(core).deserialize(message));
+    }
+
+    public static LegacyComponentSerializer messageSerializer(FastLoginCore<?, ?, ?> core) {
+        // The shared loader has already converted & codes to section signs.
+        return core.usesClientLanguage() ? LegacyComponentSerializer.legacySection()
+                : LegacyComponentSerializer.legacyAmpersand();
     }
 
     @Override

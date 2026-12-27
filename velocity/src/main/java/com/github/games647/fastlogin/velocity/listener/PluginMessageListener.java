@@ -179,15 +179,17 @@ public class PluginMessageListener {
 
     private void sendDeleteFeedback(Player carrier, boolean isSourceInvoker, String localeId) {
         FastLoginCore<Player, CommandSource, FastLoginVelocity> core = plugin.getCore();
-        String message = core.getMessage(localeId);
-        if (isSourceInvoker) {
-            carrier.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
-        } else {
-            core.getPlugin().getProxy().getConsoleCommandSource()
-                .sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
-            // For an in-game admin command the carrier is the admin, so show
-            // the final proxy result there as well as on the proxy console.
-            carrier.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+        LegacyComponentSerializer serializer = FastLoginVelocity.messageSerializer(core);
+        String message = core.getMessageFor(localeId, carrier);
+        if (message != null) {
+            carrier.sendMessage(serializer.deserialize(message));
+        }
+        if (!isSourceInvoker) {
+            String log = core.getMessage(localeId);
+            if (log != null) {
+                core.getPlugin().getProxy().getConsoleCommandSource()
+                        .sendMessage(serializer.deserialize(log));
+            }
             // mirror the delete result to the backend console that issued the
             // relayed command (over the carrier player's server connection)
             Optional<ServerConnection> server = carrier.getCurrentServer();

@@ -174,11 +174,11 @@ class BedrockBoundaryWiringTest {
         ServerGamePacketListenerImpl handler = handler(profile);
         Component reason = Component.literal("Bedrock unsupported");
         try (var messages = mockStatic(FabricMessages.class)) {
-            messages.when(() -> FabricMessages.text("bedrock-unsupported")).thenReturn(reason);
+            messages.when(() -> FabricMessages.forPlayer(handler.player, "bedrock-unsupported")).thenReturn(reason);
             FastLoginFabric.onJoin(handler, bridge, notice);
             verify(handler).disconnect(reason);
             verifyNoMoreInteractions(handler);
-            messages.verify(() -> FabricMessages.text("bedrock-unsupported"));
+            messages.verify(() -> FabricMessages.forPlayer(handler.player, "bedrock-unsupported"));
             messages.verifyNoMoreInteractions();
             verifyNoInteractions(bridge, notice, server);
         }

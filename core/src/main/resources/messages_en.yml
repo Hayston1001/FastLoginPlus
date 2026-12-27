@@ -67,6 +67,8 @@ auto-register: '&2Password: &7%password&2 &2(backup for a manual /login only —
 
 # Permissions
 no-permission: '&4Not enough permissions'
+command-usage: '&7Usage: /flp premium|cracked|delete [player]'
+unknown-subcommand: '&cUnknown subcommand: %command'
 no-console: '&4You are not a player. You cannot toggle the premium state for YOURSELF as a console'
 
 # AuthMe command guard (FLP owns premium — see the AuthMe compatibility section)

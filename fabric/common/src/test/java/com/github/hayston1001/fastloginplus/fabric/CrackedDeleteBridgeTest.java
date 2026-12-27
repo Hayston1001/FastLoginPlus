@@ -252,7 +252,7 @@ class CrackedDeleteBridgeTest {
         try (var toggle = mockStatic(BindingConsentWriter.class)) {
             cracked();
             feedback.clear();
-            bridge.adminCracked(carrier, NAME, "OtherAdmin", message -> feedback.add(message.getString()));
+            bridge.adminCracked(carrier, NAME, "OtherAdmin", null, message -> feedback.add(message.getString()));
             assertFeedback("cracked-release-confirm");
             toggle.verifyNoInteractions();
             assertEquals(0, EasyAuth.DB.writes);
@@ -269,7 +269,7 @@ class CrackedDeleteBridgeTest {
         try (var toggle = mockStatic(BindingConsentWriter.class)) {
             cracked();
             feedback.clear();
-            bridge.adminCracked(carrier, "OtherUser", "Admin", message -> feedback.add(message.getString()));
+            bridge.adminCracked(carrier, "OtherUser", "Admin", null, message -> feedback.add(message.getString()));
             assertEquals(List.of(FabricMessages.text("cracked-release-confirm", "{player}", "OtherUser")
                     .getString()), feedback);
             toggle.verifyNoInteractions();
@@ -436,7 +436,7 @@ class CrackedDeleteBridgeTest {
     }
 
     private void cracked() {
-        bridge.adminCracked(carrier, NAME, "Admin", message -> feedback.add(message.getString()));
+        bridge.adminCracked(carrier, NAME, "Admin", null, message -> feedback.add(message.getString()));
     }
 
     private static void emptyPassword() {
@@ -452,7 +452,7 @@ class CrackedDeleteBridgeTest {
     }
 
     private void delete() {
-        bridge.adminDelete(carrier, NAME, "Admin", message -> feedback.add(message.getString()));
+        bridge.adminDelete(carrier, NAME, "Admin", null, message -> feedback.add(message.getString()));
     }
 
     private void assertFeedback(String key) {

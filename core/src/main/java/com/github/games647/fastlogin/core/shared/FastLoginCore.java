@@ -60,6 +60,7 @@ import com.github.hayston1001.fastloginplus.shared.config.ConfigurationFiles;
 import com.github.hayston1001.fastloginplus.shared.config.ConfigRefresher;
 import com.github.hayston1001.fastloginplus.shared.message.LanguageFileKeys;
 import com.github.hayston1001.fastloginplus.shared.message.LanguageMessages;
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 import com.google.common.base.Ticker;
 import com.zaxxer.hikari.HikariConfig;
 
@@ -84,7 +85,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     static final long VERIFICATION_GRACE_MS = 30_000L;
 
-    private volatile Map<String, String> localeMessages = Collections.emptyMap();
+    private volatile PlayerLanguages localeMessages = PlayerLanguages.single(Collections.emptyMap());
 
     // One pending mark per case-insensitive name. Per-key compute operations
     // serialize settlement and success so a late success clears counted failures.
@@ -338,7 +339,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         appendMissingKeys(messagesFile, defaultMessagesFile);
 
         // 3. Load language file with English as default fallback
-        loadLanguageMessages(messagesFile, defaultMessagesFile);
+        loadLanguageMessages(messagesFile, defaultMessagesFile, config.getBoolean("use-client-language", false));
 
         // Initialize the resolver based on the config parameter
         this.resolver = this.config.getBoolean("useProxyAgnosticResolver")
@@ -662,14 +663,27 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     }
 
     public void sendLocaleMessage(String key, C receiver) {
-        String message = localeMessages.get(key);
+        String message = getMessageFor(key, receiver);
         if (message != null) {
             plugin.sendMultiLineMessage(receiver, message);
         }
     }
 
     public String getMessage(String key) {
-        return localeMessages.get(key);
+        return localeMessages.get(key, null);
+    }
+
+    public String getMessageFor(String key, C receiver) {
+        PlayerLanguages current = localeMessages;
+        return current.get(key, current.enabled() && receiver != null ? plugin.clientLanguage(receiver) : null);
+    }
+
+    public String getMessage(String key, String language) {
+        return localeMessages.get(key, language);
+    }
+
+    public boolean usesClientLanguage() {
+        return localeMessages.enabled();
     }
 
     // Floor for the HikariCP maxLifetime setting
@@ -1377,6 +1391,10 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
      * @param defaultFile the English fallback resource in the jar
      */
     void loadLanguageMessages(String messagesFile, String defaultFile) {
+        loadLanguageMessages(messagesFile, defaultFile, false);
+    }
+
+    void loadLanguageMessages(String messagesFile, String defaultFile, boolean detect) {
         Path file = plugin.getPluginFolder().resolve(messagesFile);
         try {
             ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
@@ -1401,16 +1419,58 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                     file, defaults, bundled, loader,
                     failure -> plugin.getLog().error(
                             "Invalid language file {}; falling back to bundled defaults", file, failure));
-            localeMessages = renderLanguageMessages(result.getValue());
+            Map<String, String> selected = renderLanguageMessages(result.getValue());
             if (result.isFallback()) {
+                if (localeMessages.enabled()) {
+                    plugin.getLog().warn("Keeping previous language files after error in {}", file);
+                    return;
+                }
                 plugin.getLog().warn("Loaded bundled language fallback for {}", file);
             } else {
                 plugin.getLog().info("Loaded language file: {}", messagesFile);
             }
+            if (!detect) {
+                localeMessages = PlayerLanguages.single(selected);
+                return;
+            }
+            Map<String, Map<String, String>> languages = new HashMap<>();
+            try (java.nio.file.DirectoryStream<Path> files = Files.newDirectoryStream(file.getParent(),
+                    "messages_*.yml")) {
+                for (Path path : files) {
+                    String name = path.getFileName().toString();
+                    if (name.equals(messagesFile) || !name.matches("messages_[a-zA-Z0-9_-]+\\.yml")
+                            || !Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        continue;
+                    }
+                    try {
+                        Configuration extra = LanguageMessages.load(path, new Configuration(), loader);
+                        Map<String, String> values = new HashMap<>(renderLanguageMessages(extra));
+                        for (String key : extra.getKeys()) {
+                            if ("".equals(extra.get(key))) {
+                                values.put(key, null);
+                            }
+                        }
+                        languages.put(languageCode(name), values);
+                    } catch (IOException | RuntimeException invalid) {
+                        plugin.getLog().error("Invalid language file {}", path, invalid);
+                        if (localeMessages.enabled()) {
+                            return;
+                        }
+                    }
+                }
+            }
+            languages.put(languageCode(messagesFile), selected);
+            localeMessages = new PlayerLanguages(selected, languages);
         } catch (IOException | RuntimeException failure) {
-            localeMessages = Collections.emptyMap();
+            if (!localeMessages.enabled()) {
+                localeMessages = PlayerLanguages.single(Collections.emptyMap());
+            }
             plugin.getLog().error("Failed to load bundled language messages for {}", file, failure);
         }
+    }
+
+    private static String languageCode(String name) {
+        return name.substring("messages_".length(), name.length() - ".yml".length());
     }
 
     private Map<String, String> renderLanguageMessages(Configuration messages) {

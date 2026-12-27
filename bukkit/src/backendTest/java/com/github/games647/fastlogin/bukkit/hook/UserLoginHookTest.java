@@ -46,8 +46,8 @@ class UserLoginHookTest {
         Files.write(file.toPath(), (key + ":\n  password: saved\n").getBytes(StandardCharsets.UTF_8));
         UserLoginHook.Snapshot saved = new UserLoginHook.Snapshot(file, key);
         FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
-        when(plugin.getCore().getMessage("auto-register")).thenReturn("Password: %password");
         Player player = mock(Player.class);
+        when(plugin.getCore().getMessageFor("auto-register", player)).thenReturn("Password: %password");
         assertFalse(UserLoginHook.confirmRegistration(plugin, player, "generated", "different", saved));
         assertFalse(UserLoginHook.confirmRegistration(plugin, player, "generated", null, saved));
         verify(plugin, never()).sendMessage(any(), anyString());

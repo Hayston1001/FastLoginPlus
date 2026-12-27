@@ -24,6 +24,10 @@ public interface PlatformPlugin<C> {
 
     void sendMessage(C receiver, String message);
 
+    default String clientLanguage(C receiver) {
+        return null;
+    }
+
     AsyncScheduler getScheduler();
 
     boolean isPluginInstalled(String name);

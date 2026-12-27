@@ -250,7 +250,7 @@ public class AsyncToggleMessage implements Runnable {
         }
 
         ProxiedPlayer target = core.getPlugin().getProxy().getPlayer(targetPlayer);
-        if (target == null) {
+        if (target == null || (sender != null && senderName.equalsIgnoreCase(targetPlayer) && target != sender)) {
             result.complete(PremiumToggleResult.success(Kick.NOT_ONLINE));
             return;
         }
@@ -260,7 +260,7 @@ public class AsyncToggleMessage implements Runnable {
                 core.getPlugin().getLog().info("Kicking {} to apply {} (kick-toggle)",
                         targetPlayer, action);
             }
-            target.disconnect(TextComponent.fromLegacyText(core.getMessage(kickMessageKey)));
+            target.disconnect(TextComponent.fromLegacyText(core.getMessageFor(kickMessageKey, target)));
             result.complete(PremiumToggleResult.success(Kick.SCHEDULED));
         } catch (RuntimeException ex) {
             core.getPlugin().getLog().error("Failed to kick {} after the premium toggle",
@@ -270,17 +270,22 @@ public class AsyncToggleMessage implements Runnable {
     }
 
     private void sendMessage(String localeId) {
-        String message = core.getMessage(localeId);
+        String message = core.getMessageFor(localeId, sender);
         if (isPlayerSender && sender != null) {
-            sender.sendMessage(TextComponent.fromLegacyText(message));
+            if (message != null) {
+                sender.sendMessage(TextComponent.fromLegacyText(message));
+            }
         } else {
             CommandSender console = ProxyServer.getInstance().getConsole();
-            console.sendMessage(TextComponent.fromLegacyText(message));
+            String log = core.getMessage(localeId);
+            if (log != null) {
+                console.sendMessage(TextComponent.fromLegacyText(log));
+            }
             // The carrier is the admin's connection for an in-game
             // /flp ... <target> command, so mirror the proxy's final result
             // there instead of leaving it in the proxy log only. A WebUI
             // toggle has no carrier.
-            if (sender != null) {
+            if (sender != null && message != null) {
                 sender.sendMessage(TextComponent.fromLegacyText(message));
             }
             // route the result back to the backend console that issued the

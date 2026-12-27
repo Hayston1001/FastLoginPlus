@@ -67,6 +67,8 @@ auto-register: '&2密码: &7%password&2 &2（仅作手动 /login 的备用密码
 
 # 权限
 no-permission: '&4权限不足'
+command-usage: '&7用法: /flp premium|cracked|delete [玩家]'
+unknown-subcommand: '&c未知子命令: %command'
 no-console: '&4你不是玩家，无法在控制台中为自己切换 Premium 状态'
 
 # AuthMe 命令拦截（FLP 已接管 Premium，参见 AuthMe 兼容性说明）

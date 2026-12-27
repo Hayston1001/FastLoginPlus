@@ -26,6 +26,7 @@ identity-claim-secret-directory: "secrets"
 # You can also use a custom value, e.g. "ja" -> loads messages_ja.yml
 # Missing keys will be auto-filled on startup.
 language: en
+use-client-language: false
 
 # ========================================
 # Update Check

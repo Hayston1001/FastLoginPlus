@@ -8,7 +8,6 @@ package com.github.games647.fastlogin.bukkit.listener;
 
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.core.UpdateChecker;
-import com.github.games647.fastlogin.core.shared.FastLoginCore;
 
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -31,13 +30,12 @@ public class UpdateNotifyListener implements Listener {
             return;
         }
 
-        FastLoginCore<?, ?, ?> core = plugin.getCore();
-        UpdateChecker checker = core.getUpdateChecker();
+        UpdateChecker checker = plugin.getCore().getUpdateChecker();
         if (checker == null || checker.getLatestVersion() == null) {
             return;
         }
 
-        String msg = core.getMessage("update-available");
+        String msg = plugin.getCore().getMessageFor("update-available", event.getPlayer());
         if (msg != null && !msg.isEmpty()) {
             event.getPlayer().sendMessage(
                     msg.replace("%new%", checker.getLatestVersion())

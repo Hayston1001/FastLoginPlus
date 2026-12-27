@@ -51,7 +51,8 @@ class ForceLoginManagementTest {
             LoginMethodDecider.AccountState account) throws Exception {
         when(core.getAuthPluginHook()).thenReturn(authPlugin);
         when(authPlugin.inspectAccount("TestUser")).thenReturn(account);
-        when(core.getMessage("ownership-conflict")).thenReturn("ownership-conflict");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("ownership-conflict"), any()))
+                .thenReturn("ownership-conflict");
         for (IdentityClaim.Consent consent : IdentityClaim.Consent.values()) {
             for (boolean autoLogin : new boolean[]{false, true}) {
                 TestLoginSession session = new TestLoginSession("TestUser", true, null);
@@ -200,7 +201,8 @@ class ForceLoginManagementTest {
         session.setFacts(new IdentityClaim.Facts(false, false, IdentityClaim.Consent.NO, true, true, false));
         session.setUuid(matching ? owner : UUID.randomUUID());
         when(core.getAuthPluginHook()).thenReturn(authPlugin);
-        when(core.getMessage("ownership-conflict")).thenReturn("ownership-conflict");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("ownership-conflict"), any()))
+                .thenReturn("ownership-conflict");
         when(authPlugin.inspectAccount("TestUser")).thenReturn(bound || !matching
                 ? LoginMethodDecider.AccountState.PREMIUM_OWNED : LoginMethodDecider.AccountState.PASSWORD_ACCOUNT);
         when(authPlugin.getPremiumOwner("TestUser")).thenReturn(owner);
@@ -275,7 +277,8 @@ class ForceLoginManagementTest {
         when(config.get("auto-register-unknown")).thenReturn(true);
         when(authPlugin.isRegistered("TestUser")).thenReturn(true);
         when(authPlugin.forceLogin(any())).thenReturn(true);
-        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("profile-save-failed"), any()))
+                .thenReturn("profile-save-failed");
         when(storage.saveQuietly(any())).thenReturn(false, false);
 
         StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
@@ -297,7 +300,8 @@ class ForceLoginManagementTest {
                 .thenReturn(LoginMethodDecider.AccountState.PREMIUM_OWNED);
         when(authPlugin.forceLogin(any())).thenReturn(false);
         when(authPlugin.isAuthenticated(any())).thenReturn(true);
-        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("profile-save-failed"), any()))
+                .thenReturn("profile-save-failed");
         when(storage.saveQuietly(any())).thenReturn(false, false);
 
         StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
@@ -319,7 +323,8 @@ class ForceLoginManagementTest {
                 java.time.Instant.now());
         profile.setSameNameCracked(true);
         TestLoginSession session = new TestLoginSession("TestUser", false, profile);
-        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("profile-save-failed"), any()))
+                .thenReturn("profile-save-failed");
         when(storage.saveQuietly(any())).thenReturn(false, false);
 
         TestForceLoginManagement mgmt = createManagement(session, false);
@@ -335,7 +340,8 @@ class ForceLoginManagementTest {
         StoredProfile profile = new StoredProfile(null, "TestUser", false, FloodgateState.FALSE, "127.0.0.1");
         TestLoginSession session = new TestLoginSession("TestUser", true, profile);
         session.setUuid(UUID.randomUUID());
-        when(core.getMessage("profile-save-failed")).thenReturn("profile-save-failed");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("profile-save-failed"), any()))
+                .thenReturn("profile-save-failed");
         when(storage.saveQuietly(any())).thenReturn(false, false);
 
         TestForceLoginManagement mgmt = createManagement(session, true);
@@ -680,7 +686,8 @@ class ForceLoginManagementTest {
     void unreadableAccountKeepsItsOwnExplanationInsteadOfPasswordUpgradeNotice() throws Exception {
         when(core.getAuthPluginHook()).thenReturn(authPlugin);
         when(authPlugin.inspectAccount("TestUser")).thenThrow(new IllegalStateException("database unavailable"));
-        when(core.getMessage("account-state-unavailable")).thenReturn("account-state-unavailable");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("account-state-unavailable"), any()))
+                .thenReturn("account-state-unavailable");
         TestLoginSession session = new TestLoginSession("TestUser", true, null);
         session.setFacts(new IdentityClaim.Facts(false, false, IdentityClaim.Consent.UNKNOWN, true, true, false));
         TestForceLoginManagement mgmt = createManagement(session, true);
@@ -792,7 +799,8 @@ class ForceLoginManagementTest {
     void generatedPasswordIsAnnouncedWhenTheAuthPluginStoredIt() throws Exception {
         when(core.getAuthPluginHook()).thenReturn(authPlugin);
         when(core.getPasswordGenerator()).thenReturn(new DefaultPasswordGenerator<>());
-        when(core.getMessage("auto-register")).thenReturn("Password: %password");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("auto-register"), any()))
+                .thenReturn("Password: %password");
         when(config.get("autoLogin")).thenReturn(true);
         when(config.get("auto-register-unknown")).thenReturn(true);
         when(authPlugin.isRegistered("TestUser")).thenReturn(false);
@@ -817,7 +825,8 @@ class ForceLoginManagementTest {
         // the generated password would promise one that the database does not have.
         when(core.getAuthPluginHook()).thenReturn(authPlugin);
         when(core.getPasswordGenerator()).thenReturn(new DefaultPasswordGenerator<>());
-        when(core.getMessage("auto-register")).thenReturn("Password: %password");
+        when(core.getMessageFor(org.mockito.ArgumentMatchers.eq("auto-register"), any()))
+                .thenReturn("Password: %password");
         when(config.get("autoLogin")).thenReturn(true);
         when(config.get("auto-register-unknown")).thenReturn(true);
         when(authPlugin.isRegistered("TestUser")).thenReturn(false);

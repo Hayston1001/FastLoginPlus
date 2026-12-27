@@ -78,6 +78,7 @@ class UnverifiedDeclarationTest {
         doReturn(new ConcurrentHashMap<>()).when(plugin).getPremiumPlayers();
         when(core.getAuthPluginHook()).thenReturn(hook);
         when(core.getMessage("ownership-conflict")).thenReturn("ownership-conflict");
+        when(core.getMessageFor(eq("ownership-conflict"), any())).thenReturn("ownership-conflict");
         when(manager.isEnabled()).thenReturn(true);
         when(manager.isSignedForwarding()).thenReturn(true);
         when(manager.isProxyAllowed(proxy)).thenReturn(true);

@@ -48,7 +48,7 @@ class AsyncToggleMessageTest {
         when(core.getPlugin()).thenReturn(plugin);
         when(core.getResolver()).thenReturn(resolver);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getUsername()).thenReturn("TestUser");
         when(storage.findProfileByName("TestUser")).thenReturn(profile);
@@ -82,7 +82,7 @@ class AsyncToggleMessageTest {
         when(core.getStorage()).thenReturn(storage);
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getUsername()).thenReturn("TestUser");
         when(storage.findProfileByName("TestUser")).thenReturn(profile);
@@ -121,6 +121,8 @@ class AsyncToggleMessageTest {
         when(plugin.getProxy()).thenReturn(proxy);
         when(proxy.getConsoleCommandSource()).thenReturn(console);
         when(core.isDebug()).thenReturn(false);
+        when(core.usesClientLanguage()).thenReturn(true);
+        when(core.getMessageFor("already-exists-other", carrier)).thenReturn("§alocalized");
         when(core.getMessage("already-exists-other")).thenReturn("already premium");
         when(carrier.getUsername()).thenReturn("Admin");
         when(carrier.getCurrentServer()).thenReturn(Optional.empty());
@@ -135,7 +137,7 @@ class AsyncToggleMessageTest {
 
         verify(console).sendMessage(argThat(component -> "already premium".equals(
                 LegacyComponentSerializer.legacyAmpersand().serialize(component))));
-        verify(carrier).sendMessage(argThat(component -> "already premium".equals(
+        verify(carrier).sendMessage(argThat(component -> "&alocalized".equals(
                 LegacyComponentSerializer.legacyAmpersand().serialize(component))));
     }
 
@@ -181,7 +183,7 @@ class AsyncToggleMessageTest {
         when(core.getStorage()).thenReturn(storage);
         when(core.getPlugin()).thenReturn(plugin);
         when(core.isDebug()).thenReturn(false);
-        when(core.getMessage("database-error")).thenReturn("database error");
+        when(core.getMessageFor("database-error", sender)).thenReturn("database error");
         when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
         when(sender.getUsername()).thenReturn("Ghost");
         when(storage.findProfileByName("Ghost"))

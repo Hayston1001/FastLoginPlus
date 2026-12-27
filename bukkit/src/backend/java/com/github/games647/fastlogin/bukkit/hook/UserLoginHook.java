@@ -142,7 +142,7 @@ public final class UserLoginHook implements AuthPlugin<Player> {
         if (written == null || !written.equals(saved.password)) {
             return false;
         }
-        String message = plugin.getCore().getMessage("auto-register");
+        String message = plugin.getCore().getMessageFor("auto-register", player);
         if (message != null) {
             plugin.sendMessage(player, message.replace("%password", password));
         }

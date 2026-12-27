@@ -146,10 +146,11 @@ class CrackedDeleteCommandTest {
     }
 
     private void verifyBridge(String command, ServerPlayer carrier) {
+        ServerPlayer recipient = source.getPlayer();
         if ("delete".equals(command)) {
-            verify(bridge).adminDelete(eq(carrier), eq("TargetUser"), eq("Admin"), any());
+            verify(bridge).adminDelete(eq(carrier), eq("TargetUser"), eq("Admin"), eq(recipient), any());
         } else {
-            verify(bridge).adminCracked(eq(carrier), eq("TargetUser"), eq("Admin"), any());
+            verify(bridge).adminCracked(eq(carrier), eq("TargetUser"), eq("Admin"), eq(recipient), any());
         }
     }
 }

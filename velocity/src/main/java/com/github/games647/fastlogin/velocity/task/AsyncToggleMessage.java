@@ -250,7 +250,8 @@ public class AsyncToggleMessage implements Runnable {
         }
 
         Optional<Player> target = core.getPlugin().getProxy().getPlayer(targetPlayer);
-        if (!target.isPresent()) {
+        if (!target.isPresent() || (sender != null && senderName.equalsIgnoreCase(targetPlayer)
+                && target.get() != sender)) {
             result.complete(PremiumToggleResult.success(Kick.NOT_ONLINE));
             return;
         }
@@ -260,8 +261,8 @@ public class AsyncToggleMessage implements Runnable {
                 core.getPlugin().getLog().info("Kicking {} to apply {} (kick-toggle)",
                         targetPlayer, action);
             }
-            TextComponent msg = LegacyComponentSerializer.legacyAmpersand()
-                    .deserialize(core.getMessage(kickMessageKey));
+            TextComponent msg = FastLoginVelocity.messageSerializer(core)
+                    .deserialize(core.getMessageFor(kickMessageKey, target.get()));
             target.get().disconnect(msg);
             result.complete(PremiumToggleResult.success(Kick.SCHEDULED));
         } catch (RuntimeException ex) {
@@ -272,18 +273,24 @@ public class AsyncToggleMessage implements Runnable {
     }
 
     private void sendMessage(String localeId) {
-        String message = core.getMessage(localeId);
+        LegacyComponentSerializer serializer = FastLoginVelocity.messageSerializer(core);
+        String message = core.getMessageFor(localeId, sender);
         if (isPlayerSender && sender != null) {
-            sender.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+            if (message != null) {
+                sender.sendMessage(serializer.deserialize(message));
+            }
         } else {
             ConsoleCommandSource console = core.getPlugin().getProxy().getConsoleCommandSource();
-            console.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+            String log = core.getMessage(localeId);
+            if (log != null) {
+                console.sendMessage(serializer.deserialize(log));
+            }
             // The carrier is the admin's connection for an in-game
             // /flp ... <target> command, so mirror the proxy's final result
             // there instead of leaving it in the proxy log only. A WebUI
             // toggle has no carrier.
-            if (sender != null) {
-                sender.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message));
+            if (sender != null && message != null) {
+                sender.sendMessage(serializer.deserialize(message));
             }
             // route the result back to the backend console that issued the
             // relayed command (over the carrier player's server connection)

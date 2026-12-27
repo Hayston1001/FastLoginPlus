@@ -96,7 +96,7 @@ public class PremiumCommand extends ToggleCommand {
 
                     plugin.getScheduler().getSyncExecutor().execute(() -> {
                         if (plugin.getCore().getConfig().getBoolean("kick-toggle")) {
-                            player.kickPlayer(plugin.getCore().getMessage("add-premium"));
+                            player.kickPlayer(plugin.getCore().getMessageFor("add-premium", player));
                         } else {
                             plugin.getCore().sendLocaleMessage("add-premium", sender);
                         }

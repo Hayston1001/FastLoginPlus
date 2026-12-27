@@ -63,6 +63,12 @@ final class FabricLoginFailure {
         disconnect.accept(clientMessage(failure));
     }
 
+    static void reject(Logger logger, String player, Throwable failure,
+                       net.minecraft.server.level.ServerPlayer recipient, Consumer<Component> disconnect) {
+        log(logger, player, failure);
+        disconnect.accept(FabricMessages.forPlayer(recipient, messageKey(failure)));
+    }
+
     static void log(Logger logger, String player, Throwable failure) {
         Kind kind = classify(failure);
         if (kind == Kind.POLICY_DENIED) {

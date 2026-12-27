@@ -35,6 +35,7 @@ import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PreLoginEvent;
 import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.event.ServerConnectedEvent;
+import net.md_5.bungee.api.event.SettingsChangedEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
 import net.md_5.bungee.event.EventPriority;
@@ -621,8 +622,15 @@ public class ConnectListener implements Listener {
     }
 
     @EventHandler
+    public void onSettings(SettingsChangedEvent event) {
+        ProxiedPlayer player = event.getPlayer();
+        plugin.updateLanguage(player, player.getLocale());
+    }
+
+    @EventHandler
     public void onDisconnect(PlayerDisconnectEvent disconnectEvent) {
         ProxiedPlayer player = disconnectEvent.getPlayer();
+        plugin.updateLanguage(player, null);
         // an unfinished verification is settled by the core instead of being
         // dropped: the proxy's own rejection is only visible as this disconnect
         plugin.getCrackedNoticeDelivery().disconnected(player);
