@@ -1,5 +1,7 @@
 # Bukkit and Folia configuration
 
+On proxy backends, [identity claim secrets](identity-claim-secret.md) cover `identity-claim-secret` (default `false`) and `identity-claim-secret-directory` (default `"secrets"`).
+
 File: `plugins/fastloginplus/config.yml` on Spigot, Paper and Folia. They share the same template and defaults. Stop the server to edit it, then restart. Behind a proxy, shared policies marked **standalone** are controlled on the proxy instead.
 
 Folia account commands use the `fastloginplus.folia.command.*` permission prefix rather than the Bukkit prefix. See [commands and permissions](../accounts/commands.md).

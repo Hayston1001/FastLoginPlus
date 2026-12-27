@@ -1,5 +1,7 @@
 # BungeeCord 配置
 
+使用[身份声明专用密钥](identity-claim-secret.md)签发声明时, `identity-claim-secret` 默认 `false`, `identity-claim-secret-directory` 默认 `"secrets"`.
+
 文件: BungeeCord 代理的 `plugins/fastloginplus/config.yml`. 停服修改并重启代理. BungeeCord 和 Velocity 使用相同的 FLP 配置模板.
 
 FLP 登录策略和名单位于代理; 后端认证插件的账号和密码仍在后端管理.

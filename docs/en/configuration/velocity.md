@@ -1,5 +1,7 @@
 # Velocity configuration
 
+For dedicated signing, see [identity claim secrets](identity-claim-secret.md): `identity-claim-secret` (default `false`) and `identity-claim-secret-directory` (default `"secrets"`).
+
 File: `plugins/fastloginplus/config.yml` on the Velocity proxy. Stop the proxy to edit it, then restart. This file controls network login policies and the FLP list; backend authentication accounts and passwords remain on the backend.
 
 ## General and login

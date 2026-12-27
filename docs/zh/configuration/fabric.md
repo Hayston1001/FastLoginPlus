@@ -1,5 +1,7 @@
 # Fabric 配置
 
+可开启[身份声明专用密钥](identity-claim-secret.md)验证. `identity-claim-secret` 默认 `false`, `identity-claim-secret-directory` 默认 `"secrets"`.
+
 配置文件: Fabric 后端的 `config/fastloginplus-fabric.yml`. 停服修改后重启后端. 本文件只控制本地设置; Java 和 Bedrock 登录策略在 [Velocity 配置](velocity.md)中设置.
 
 | 选项 | 默认值 | 作用 |

@@ -1,5 +1,7 @@
 # BungeeCord configuration
 
+For dedicated signing, see [identity claim secrets](identity-claim-secret.md): `identity-claim-secret` (default `false`) and `identity-claim-secret-directory` (default `"secrets"`).
+
 File: `plugins/fastloginplus/config.yml` on the BungeeCord proxy. Stop the proxy to edit it, then restart. BungeeCord and Velocity use the same FLP configuration template.
 
 FLP login policies and lists live on the proxy; backend authentication accounts and passwords remain on the backend.

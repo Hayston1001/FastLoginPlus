@@ -1,5 +1,7 @@
 # Fabric configuration
 
+See [identity claim secrets](identity-claim-secret.md) for `identity-claim-secret` (default `false`) and `identity-claim-secret-directory` (default `"secrets"`).
+
 File: `config/fastloginplus-fabric.yml` on the Fabric backend. Stop the server to edit it, then restart. This file controls local settings only; configure Java and Bedrock login policies in [Velocity configuration](velocity.md).
 
 | Option | Default | Purpose |

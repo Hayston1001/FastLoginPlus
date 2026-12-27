@@ -46,6 +46,7 @@
 * [Velocity configuration](configuration/velocity.md)
 * [BungeeCord configuration](configuration/bungeecord.md)
 * [Fabric configuration](configuration/fabric.md)
+* [Identity claim secrets](configuration/identity-claim-secret.md)
 * [Java verification and login policies](configuration/java.md)
 * [Bedrock policies](configuration/bedrock.md)
 * [Anti-bot and Mojang networking](configuration/network.md)

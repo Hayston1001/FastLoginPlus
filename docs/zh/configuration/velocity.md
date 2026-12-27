@@ -1,5 +1,7 @@
 # Velocity 配置
 
+使用[身份声明专用密钥](identity-claim-secret.md)签发声明时, `identity-claim-secret` 默认 `false`, `identity-claim-secret-directory` 默认 `"secrets"`.
+
 文件: Velocity 代理的 `plugins/fastloginplus/config.yml`. 停服修改并重启代理. 此文件控制网络登录策略和 FLP 名单; 后端认证插件的账号和密码仍在后端管理.
 
 ## 通用与登录

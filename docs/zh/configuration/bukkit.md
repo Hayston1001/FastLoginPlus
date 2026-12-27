@@ -1,5 +1,7 @@
 # Bukkit 和 Folia 配置
 
+代理后端可开启[身份声明专用密钥](identity-claim-secret.md)验证. `identity-claim-secret` 默认 `false`, `identity-claim-secret-directory` 默认 `"secrets"`.
+
 文件: Spigot, Paper 和 Folia 的 `plugins/fastloginplus/config.yml`. 三者使用相同模板和默认值. 停服修改并重启. 代理部署中, 表内标记为**独立服**的共享策略由代理控制, 修改后端副本不会改变代理策略.
 
 Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不是 Bukkit 前缀. 详见[命令与权限](../accounts/commands.md).
