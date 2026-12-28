@@ -12,7 +12,7 @@
 # Bedrock account creation, linked login and native Floodgate bypass are unsupported.
 
 # Player messages: en or zh. Unknown values fall back to en with a warning.
-# Customize config/fastloginplus-fabric/messages_en.yml or messages_zh.yml;
+# Customize config/fastloginplus-fabric/lang/messages/messages_en.yml or messages_zh.yml;
 # missing keys are added and extra keys are retained and logged.
 language: en
 

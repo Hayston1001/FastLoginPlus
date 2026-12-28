@@ -21,6 +21,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -34,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
 import com.github.games647.fastlogin.core.shared.FloodgateState;
@@ -59,6 +62,18 @@ class WebServerHttpLayerTest {
         if (server != null) {
             server.stop();
         }
+    }
+
+    @Test
+    void servesCustomPackFromLanguageDirectory(@TempDir Path root) throws Exception {
+        Path folder = Files.createDirectories(root.resolve("lang/webui"));
+        Files.writeString(root.resolve("webui_fr.json"), "{}");
+        String custom = "{\"title\":\"Bonjour\"}";
+        Files.writeString(folder.resolve("webui_fr.json"), custom);
+        start(new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", root), List.of());
+        assertEquals(custom, get("/api/lang/fr", null).body());
+        assertEquals(200, get("/api/lang/en", null).statusCode());
     }
 
     private void start(List<String> corsOrigins) {

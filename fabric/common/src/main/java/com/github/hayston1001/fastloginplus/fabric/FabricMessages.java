@@ -6,6 +6,7 @@
 package com.github.hayston1001.fastloginplus.fabric;
 
 import com.github.hayston1001.fastloginplus.fabric.shared.config.ConfigurationFiles;
+import com.github.hayston1001.fastloginplus.fabric.shared.message.LanguageDirectory;
 import com.github.hayston1001.fastloginplus.fabric.shared.message.LanguageMessages;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -39,9 +40,12 @@ final class FabricMessages {
 
     static Map<String, String> loadAndReportLanguage(String language, Path directory, org.slf4j.Logger logger) {
         String locale = effectiveLanguage(language);
-        Path file = directory.resolve("messages_" + locale + ".yml");
-        FabricLanguageUpdater.update(file, bundled("en"), bundled(locale),
-                version -> archived(locale, version), logger);
+        LanguageDirectory.MESSAGES.migrate(directory, logger::warn);
+        Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + locale + ".yml");
+        if (file.startsWith(LanguageDirectory.MESSAGES.directory(directory))) {
+            FabricLanguageUpdater.update(file, bundled("en"), bundled(locale),
+                    version -> archived(locale, version), logger);
+        }
         LanguageMessages.Result<Map<String, String>> result = LanguageMessages.loadWithFallback(
                 file, defaults(language, file), bundledFallback(language), YAML_LOADER,
                 failure -> logger.error("Invalid Fabric message file {}; falling back to bundled messages",
@@ -73,7 +77,7 @@ final class FabricMessages {
 
     static Map<String, String> load(String language, Path directory) {
         String locale = effectiveLanguage(language);
-        Path file = directory.resolve("messages_" + locale + ".yml");
+        Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + locale + ".yml");
         try {
             return LanguageMessages.load(file, defaults(language, file), YAML_LOADER);
         } catch (IOException error) {

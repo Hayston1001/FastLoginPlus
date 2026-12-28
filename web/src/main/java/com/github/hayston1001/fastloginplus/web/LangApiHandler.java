@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import com.github.hayston1001.fastloginplus.shared.message.LanguageDirectory;
 import org.slf4j.Logger;
 
 /**
@@ -39,7 +40,7 @@ public class LangApiHandler {
         String fileName = "webui_" + lang + ".json";
 
         // 1. Try plugin config directory first
-        Path fileOnDisk = pluginFolder.resolve(fileName);
+        Path fileOnDisk = LanguageDirectory.WEBUI.resolve(pluginFolder, fileName);
         if (Files.exists(fileOnDisk)) {
             try {
                 byte[] bytes = Files.readAllBytes(fileOnDisk);
