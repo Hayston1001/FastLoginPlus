@@ -54,7 +54,7 @@ public class FlpCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             sender.sendMessage("§eFastLoginPlus §7v" + plugin.getDescription().getVersion());
-            usage(sender);
+            sender.sendMessage("§7Usage: /flp premium|cracked|delete [player]");
             return true;
         }
 
@@ -74,22 +74,9 @@ public class FlpCommand implements CommandExecutor, TabCompleter {
             case "del":
                 return deleteCmd.onCommand(sender, command, label + " delete", subArgs);
             default:
-                String unknown = plugin.getCore().usesClientLanguage()
-                        ? plugin.getCore().getMessageFor("unknown-subcommand", sender)
-                        : "§cUnknown subcommand: %command";
-                if (unknown != null) {
-                    sender.sendMessage(unknown.replace("%command", sub));
-                }
-                usage(sender);
+                sender.sendMessage("§cUnknown subcommand: " + sub);
+                sender.sendMessage("§7Usage: /flp premium|cracked|delete [player]");
                 return true;
-        }
-    }
-
-    private void usage(CommandSender sender) {
-        if (plugin.getCore().usesClientLanguage()) {
-            plugin.getCore().sendLocaleMessage("command-usage", sender);
-        } else {
-            sender.sendMessage("§7Usage: /flp premium|cracked|delete [player]");
         }
     }
 
