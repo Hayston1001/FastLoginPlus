@@ -45,7 +45,14 @@ final class FabricMessages {
             return PlayerLanguages.single(selected);
         }
         String locale = effectiveLanguage(language);
-        String other = "en".equals(locale) ? "zh" : "en";
+        Map<String, Map<String, String>> files = new LinkedHashMap<>();
+        for (String code : PlayerLanguages.BUILT_IN) {
+            files.put(code, code.equals(locale) ? selected : playerOverrides(directory, code, selected));
+        }
+        return new PlayerLanguages(selected, files);
+    }
+
+    private static Map<String, String> playerOverrides(Path directory, String other, Map<String, String> selected) {
         Path file = directory.resolve("messages_" + other + ".yml");
         Map<String, String> overrides = bundled(other);
         if (Files.exists(file)) {
@@ -55,7 +62,7 @@ final class FabricMessages {
                 LOGGER.error("Invalid Fabric message file {}; using bundled messages", file, invalid);
             }
         }
-        return new PlayerLanguages(selected, Map.of(locale, selected, other, overrides));
+        return overrides;
     }
 
     static Map<String, String> loadAndReportLanguage(String language, Path directory, org.slf4j.Logger logger) {
@@ -71,7 +78,7 @@ final class FabricMessages {
             logger.warn("Loaded bundled Fabric language fallback for {}", file);
         }
         if (language != null && !language.isEmpty()
-                && !"en".equalsIgnoreCase(language) && !"zh".equalsIgnoreCase(language)) {
+                && PlayerLanguages.bundledCode(language) == null) {
             logger.warn("Unknown Fabric message language='{}'; effective language={}",
                     language, effectiveLanguage(language));
         }
@@ -82,14 +89,16 @@ final class FabricMessages {
 
     private static Map<String, String> bundledFallback(String language) {
         Map<String, String> fallback = new LinkedHashMap<>(bundled("en"));
-        if ("zh".equalsIgnoreCase(language)) {
-            fallback.putAll(bundled("zh"));
+        String code = effectiveLanguage(language);
+        if (!"en".equals(code)) {
+            fallback.putAll(bundled(code));
         }
         return fallback;
     }
 
     private static String effectiveLanguage(String language) {
-        return "zh".equalsIgnoreCase(language) ? "zh" : "en";
+        String code = PlayerLanguages.bundledCode(language);
+        return code == null ? "en" : code;
     }
 
     static Map<String, String> load(String language, Path directory) {
@@ -106,8 +115,9 @@ final class FabricMessages {
         Map<String, String> defaults = new LinkedHashMap<>(bundled("en"));
         // An absent override uses the bundled locale. A selected override file
         // with a missing key falls back to English, just like the classic loader.
-        if (!Files.exists(file) && "zh".equals(effectiveLanguage(language))) {
-            defaults.putAll(bundled("zh"));
+        String code = effectiveLanguage(language);
+        if (!Files.exists(file) && !"en".equals(code)) {
+            defaults.putAll(bundled(code));
         }
         return defaults;
     }
@@ -178,7 +188,7 @@ final class FabricMessages {
      * The selected language is preferred; English is the fallback, mirroring the
      * classic archive lookup.
      *
-     * @param language the effective language (en or zh)
+     * @param language the effective bundled language code
      * @param version the version stored in the user's file
      * @return the archived defaults, or null when no snapshot is bundled
      */

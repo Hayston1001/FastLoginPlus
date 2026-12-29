@@ -22,8 +22,8 @@ identity-claim-secret-directory: "secrets"
 # ========================================
 # Language
 # ========================================
-# Language file to use. Built-in options: "en"(English), "zh"(中文)
-# You can also use a custom value, e.g. "ja" -> loads messages_ja.yml
+# Built-in languages: en, zh, zh_TW, ja, ko, es, pt_BR, ru, de, fr.
+# You can also use a custom value, e.g. "it" -> loads messages_it.yml
 # Missing keys will be auto-filled on startup.
 language: en
 use-client-language: false

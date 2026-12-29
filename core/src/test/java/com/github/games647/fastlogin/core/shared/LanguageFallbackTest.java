@@ -40,6 +40,8 @@ class LanguageFallbackTest {
         Path chinese = directory.resolve("messages_zh.yml");
         Files.write(chinese, "notice: '&aChinese'\nquiet: ''\n".getBytes(StandardCharsets.UTF_8));
         Files.write(directory.resolve("messages_zh_TW.yml"), "notice: Taiwan\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("messages_pt_BR.yml"), "notice: Brazil\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("messages_pt-br.yml"), "notice: Custom\n".getBytes(StandardCharsets.UTF_8));
         Files.write(directory.resolve("messages_ja.yml"),
                 "quiet: Server\nnotice: Japanese\n".getBytes(StandardCharsets.UTF_8));
         core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", false);
@@ -47,10 +49,11 @@ class LanguageFallbackTest {
         core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", true);
         Object player = new Object();
         when(core.getPlugin().clientLanguage(player)).thenReturn("zh-HK", "en_GB");
-        assertEquals("§aChinese", core.getMessageFor("notice", player));
+        assertEquals("Taiwan", core.getMessageFor("notice", player));
         assertEquals("Server", core.getMessageFor("notice", player));
         assertEquals("Japanese", core.getMessageFor("notice", new Object()));
         assertEquals("Taiwan", core.getMessage("notice", "ZH-tw"));
+        assertEquals("Custom", core.getMessage("notice", "pt_BR"));
         assertEquals("Japanese", core.getMessage("notice"));
         assertNull(core.getMessage("quiet", "zh_CN"));
         assertEquals("Server", core.getMessage("quiet", "en_US"));

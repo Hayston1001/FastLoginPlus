@@ -5,6 +5,7 @@
  */
 package com.github.hayston1001.fastloginplus.fabric;
 
+import com.github.hayston1001.fastloginplus.fabric.shared.message.PlayerLanguages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,7 +26,7 @@ class FabricMessagesTest {
     @Test
     void playerOverridesFallBackToTheServerBeforeEnglish() throws Exception {
         Files.writeString(directory.resolve("messages_en.yml"), "authenticated: 'Server'\n");
-        Files.writeString(directory.resolve("messages_zh.yml"), "premium-requested: 'Player'\n");
+        Files.writeString(directory.resolve("messages_zh_TW.yml"), "premium-requested: 'Player'\n");
         var enabled = FabricMessages.languages("en", true, directory);
         assertEquals("Player", enabled.get("premium-requested", "ZH-hk"));
         assertEquals("Server", enabled.get("authenticated", "zh_TW"));
@@ -34,6 +35,32 @@ class FabricMessagesTest {
         assertEquals(bundled("en").get("premium-requested"),
                 FabricMessages.languages("en", false, directory).get("premium-requested", "zh_CN"));
     }
+    @Test
+    void everyBuiltInLanguageWorksAsDefaultAndClientOverride() throws Exception {
+        var languages = FabricMessages.languages("en", true, directory);
+        var source = bundled("en");
+        var tokens = java.util.regex.Pattern.compile("%[a-zA-Z]+%|\\{player}");
+        for (String code : PlayerLanguages.BUILT_IN) {
+            var translated = bundled(code);
+            assertEquals(source.keySet(), translated.keySet(), code);
+            assertEquals(translated, FabricMessages.load(code, directory), code);
+            for (var entry : source.entrySet()) {
+                String key = entry.getKey();
+                assertEquals(tokens.matcher(entry.getValue()).results().map(r -> r.group()).sorted().toList(),
+                        tokens.matcher(translated.get(key)).results().map(r -> r.group()).sorted().toList(),
+                        code + ": " + key);
+            }
+            assertEquals(translated.get("authenticated"), languages.get("authenticated", code), code);
+        }
+        for (String code : new String[]{"zh-HK", "zh_mo", "zh_tw", "zh-Hant"}) {
+            assertEquals(bundled("zh_TW").get("authenticated"), languages.get("authenticated", code));
+        }
+        assertEquals(bundled("zh").get("authenticated"), languages.get("authenticated", "zh_CN"));
+        assertEquals(bundled("pt_BR").get("authenticated"), languages.get("authenticated", "pt-br"));
+        assertEquals(source.get("authenticated"), languages.get("authenticated", "pt_PT"));
+        assertEquals(bundled("es").get("authenticated"), languages.get("authenticated", "es_MX"));
+    }
+
     @TempDir
     Path directory;
 

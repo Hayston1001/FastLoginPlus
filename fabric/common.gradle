@@ -229,8 +229,10 @@ def verifyFabricJar = tasks.register('verifyFabricJar') {
             if (zip.getEntry('fastloginplus-fabric.yml') == null) {
                 throw new GradleException('Fabric jar is missing the local YAML configuration template')
             }
-            if (zip.getEntry('messages_en.yml') == null || zip.getEntry('messages_zh.yml') == null) {
-                throw new GradleException('Fabric jar is missing a bundled YAML language file')
+            fileTree(rootProject.file('fabric/common/src/main/resources')) { include 'messages_*.yml' }.each { source ->
+                if (zip.getEntry(source.name) == null) {
+                    throw new GradleException("Fabric jar is missing ${source.name}")
+                }
             }
             if (zip.getEntry('com/github/hayston1001/fastloginplus/fabric/shared/config/ConfigRefresher.class') == null) {
                 throw new GradleException('Fabric jar is missing the relocated configuration refresher')

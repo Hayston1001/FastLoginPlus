@@ -57,7 +57,7 @@ tasks.register('archiveMessages') {
     description = 'Archives bundled message defaults for release preparation, without rewriting history.'
     doLast {
         def resources = file('src/main/resources')
-        def sources = ['en', 'zh'].collect { new File(resources, "messages_${it}.yml") }
+        def sources = fileTree(resources) { include 'messages_*.yml' }.files.sort { it.name }
         def versions = sources.collect { source ->
             def marker = source.getText('UTF-8') =~ /(?m)^_messages-version: ([0-9]+)\r?$/
             if (!marker.find()) {
@@ -66,7 +66,7 @@ tasks.register('archiveMessages') {
             Integer.parseInt(marker.group(1))
         }
         if (versions.toSet().size() != 1) {
-            throw new GradleException('Bundled message versions must match in English and Chinese')
+            throw new GradleException('All bundled message versions must match')
         }
         def archive = new File(resources, "messages/archive/${versions[0]}")
         if (archive.exists()) {
@@ -75,7 +75,7 @@ tasks.register('archiveMessages') {
                 snapshot.isFile() && java.util.Arrays.equals(source.bytes, snapshot.bytes)
             }) {
                 throw new GradleException("Message archive ${archive} differs from bundled defaults. "
-                        + 'Do not overwrite history; increment both _messages-version markers and run archiveMessages.')
+                        + 'Do not overwrite history; increment all _messages-version markers and run archiveMessages.')
             }
             logger.lifecycle("Message archive v${versions[0]} is already identical; no changes")
             return

@@ -307,14 +307,16 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             plugin.getLog().warn("Invalid language value '{}' — falling back to 'en'", language);
             language = "en";
         }
+        String bundledCode = PlayerLanguages.bundledCode(language);
+        if (bundledCode != null && !Files.exists(plugin.getPluginFolder().resolve("messages_" + language + ".yml"))) {
+            language = bundledCode;
+        }
         String messagesFile = "messages_" + language + ".yml";
         String defaultMessagesFile = "messages_en.yml";
 
-        // Always ensure the English default exists as fallback
-        saveDefaultFile(defaultMessagesFile);
-
-        // Save all built-in language files so users can see what's available
-        saveDefaultFile("messages_zh.yml");
+        for (String code : PlayerLanguages.BUILT_IN) {
+            saveDefaultFile("messages_" + code + ".yml");
+        }
 
         // Save or additively upgrade built-in web panel language files. The disk
         // copy wins; only missing keys are added and the version marker is
@@ -331,7 +333,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         }
 
         // Save the selected language file (falls back to English if not bundled)
-        if (!language.equals("en") && !language.equals("zh")) {
+        if (bundledCode == null) {
             saveDefaultFile(messagesFile, defaultMessagesFile);
         }
 
@@ -1450,7 +1452,14 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                                 values.put(key, null);
                             }
                         }
-                        languages.put(languageCode(name), values);
+                        String code = languageCode(name);
+                        String canonical = PlayerLanguages.bundledCode(code);
+                        // Preserve pre-existing custom aliases such as messages_pt-br.yml.
+                        if (code.equals(canonical)) {
+                            languages.putIfAbsent(code, values);
+                        } else {
+                            languages.put(canonical == null ? code : canonical, values);
+                        }
                     } catch (IOException | RuntimeException invalid) {
                         plugin.getLog().error("Invalid language file {}", path, invalid);
                         if (localeMessages.enabled()) {
@@ -1459,7 +1468,9 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                     }
                 }
             }
-            languages.put(languageCode(messagesFile), selected);
+            String code = languageCode(messagesFile);
+            String canonical = PlayerLanguages.bundledCode(code);
+            languages.put(canonical == null ? code : canonical, selected);
             localeMessages = new PlayerLanguages(selected, languages);
         } catch (IOException | RuntimeException failure) {
             if (!localeMessages.enabled()) {

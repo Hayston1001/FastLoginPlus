@@ -6,6 +6,7 @@
 package com.github.games647.fastlogin.core.shared;
 
 import com.github.hayston1001.fastloginplus.shared.message.LanguageMessages;
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
@@ -39,7 +40,7 @@ class LanguageMessagesTest {
     @SuppressWarnings("unchecked")
     void premiumWarningUsesTheMultilineDeliveryWithoutChangingTheStoredText() throws Exception {
         ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
-        for (String language : Arrays.asList("en", "zh")) {
+        for (String language : PlayerLanguages.BUILT_IN) {
             try (InputStreamReader reader = new InputStreamReader(getClass().getResourceAsStream(
                     "/messages_" + language + ".yml"), StandardCharsets.UTF_8)) {
                 String warning = provider.load(reader).getString("premium-warning");
@@ -58,12 +59,32 @@ class LanguageMessagesTest {
     void defaultLanguageKeySetsStayInSync() throws Exception {
         ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         try (InputStreamReader english = new InputStreamReader(getClass().getResourceAsStream(
-                "/messages_en.yml"), StandardCharsets.UTF_8);
-             InputStreamReader chinese = new InputStreamReader(getClass().getResourceAsStream(
-                     "/messages_zh.yml"), StandardCharsets.UTF_8)) {
-            assertEquals(new java.util.HashSet<>(provider.load(english).getKeys()),
-                    new java.util.HashSet<>(provider.load(chinese).getKeys()));
+                "/messages_en.yml"), StandardCharsets.UTF_8)) {
+            Configuration source = provider.load(english);
+            for (String code : PlayerLanguages.BUILT_IN) {
+                try (InputStreamReader reader = new InputStreamReader(getClass().getResourceAsStream(
+                        "/messages_" + code + ".yml"), StandardCharsets.UTF_8)) {
+                    Configuration translated = provider.load(reader);
+                    assertEquals(source.getKeys(), translated.getKeys(), code);
+                    for (String key : source.getKeys()) {
+                        if (!key.startsWith("_")) {
+                            assertEquals(placeholders(source.getString(key)), placeholders(translated.getString(key)),
+                                    code + ": " + key);
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private java.util.List<String> placeholders(String value) {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("%[a-zA-Z]+%?").matcher(value);
+        while (matcher.find()) {
+            result.add(matcher.group());
+        }
+        java.util.Collections.sort(result);
+        return result;
     }
 
     @Test
