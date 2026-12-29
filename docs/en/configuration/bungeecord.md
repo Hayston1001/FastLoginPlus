@@ -12,8 +12,8 @@ FLP includes SQLite, MySQL and MariaDB JDBC drivers on BungeeCord. The default i
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `language` | `en` | Proxy message language; `en`, `zh` and custom files are supported |
-| `use-client-language` | `false` | Use the [client language](../operations/languages.md) for player messages when available. The console and early login messages use `language`. |
+| `language` | `en` | Default proxy message language. Use a [built-in language](../operations/languages.md) or a custom file |
+| `use-client-language` | `false` | Use the [client language](../operations/languages.md) only for player messages when available. Early login messages and console update notifications use `language`. Startup and diagnostic logs stay in English. |
 | `debug` | `false` | Enable diagnostic logs |
 | `log-player-ip` | `false` | Include player IPs and ports in this proxy's FLP logs, including diagnostics. Set separately on Bukkit or Folia. |
 | `check-update` | `true` | Check releases without installing them |

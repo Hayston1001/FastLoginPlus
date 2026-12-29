@@ -10,8 +10,8 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `language` | `en` | 消息语言, 内置 `en`/`zh`, 也可使用自定义语言文件 |
-| `use-client-language` | `false` | 玩家消息跟随[客户端语言](../operations/languages.md). 控制台和登录早期提示使用 `language`. |
+| `language` | `en` | 默认消息语言, 可选[内置语言](../operations/languages.md)或自定义语言文件 |
+| `use-client-language` | `false` | 仅玩家消息跟随[客户端语言](../operations/languages.md). 登录早期提示和控制台更新通知使用 `language`. 启动和诊断日志使用英文. |
 | `debug` | `false` | 输出排障日志 |
 | `log-player-ip` | `false` | 在本服的 FLP 日志中显示玩家 IP 和端口, 包括排障日志. 代理端需单独设置. |
 | `check-update` | `true` | 检查新版本, 不自动安装 |

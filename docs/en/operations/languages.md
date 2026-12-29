@@ -2,19 +2,50 @@
 
 ## Select a language
 
-Classic platforms use `language` in their own `config.yml`, loading `messages_<language>.yml` from that process's plugin folder. Built-in languages are `en` and `zh`. Custom codes such as `ja` are allowed with a matching UTF-8 file; invalid codes fall back to English. A proxy and backend can use different languages because each owns its own messages.
+Each proxy and backend can have its own default language. Use a value from the second column, for example `language: zh_TW`. The third column shows examples of client language codes that match when `use-client-language` is enabled.
 
-Fabric uses `language` in `config/fastloginplus-fabric.yml` and optional overrides in `config/fastloginplus-fabric/messages_en.yml` or `messages_zh.yml`. It supports `en`/`zh`; other nonempty selections warn and use English. Restart to apply changes.
+| Language | `language` value | Example client language codes |
+| --- | --- | --- |
+| English | `en` | `en_us`, `en_gb` |
+| Simplified Chinese | `zh` | `zh_cn` |
+| Traditional Chinese | `zh_TW` | `zh_tw`, `zh_hk` |
+| Japanese | `ja` | `ja_jp` |
+| Korean | `ko` | `ko_kr` |
+| Spanish | `es` | `es_es`, `es_mx` |
+| Brazilian Portuguese | `pt_BR` | `pt_br` |
+| Russian | `ru` | `ru_ru` |
+| German | `de` | `de_de` |
+| French | `fr` | `fr_fr`, `fr_ca` |
+
+For the full list of client language codes, see [Languages on the Minecraft Wiki](https://minecraft.wiki/w/Language#Languages). Use the Java Edition (JE) column under **Locale code** when adding a translation. For example, Italian clients report `it_it`. Classic platforms look for `messages_it_it.yml` first, then `messages_it.yml`.
+
+Classic platforms read `language` from `config.yml` and `messages_<language>.yml` from the plugin folder. You can add a custom UTF-8 file such as `messages_it.yml` and set `language: it`. Invalid codes fall back to English.
+
+Fabric reads `language` from `config/fastloginplus-fabric.yml`. To customize a built-in language, edit `config/fastloginplus-fabric/messages_<language>.yml` and restart. Unsupported nonempty values trigger a warning and select English.
 
 ## Use each player's Minecraft language
 
 Set `use-client-language: true` on each proxy and backend that should follow the client, then restart those instances. The default is `false`: everyone receives messages in the configured `language`. Leave that setting in place as the server default.
 
-Once the platform reports the language for this connection, subsequent FLP messages follow the recipient's settings. An administrator can receive an English reply while the affected player sees a Chinese reconnect prompt. Changing the client language affects future messages. FLP does not wait for settings during login. Early rejections, unavailable or unsupported languages and console output use the server default.
+Once the platform reports the language for this connection, subsequent FLP messages follow the recipient's settings. An in-game administrator can receive an English reply while the affected player sees a Chinese reconnect prompt. Changing the client language affects future messages.
 
-Classic platforms match a regional file first, then the base language. For example, `zh-TW` selects `messages_zh_TW.yml` if present, otherwise `messages_zh.yml` (Simplified Chinese). Case and `-` versus `_` do not affect matching. Fabric uses `zh` for Chinese regions and `en` for English regions. A missing message falls back to the server language, then bundled English. Keep existing color codes and placeholders.
+Login proceeds without waiting for the client to report its language. Early rejection messages use the default set by `language`. Players also receive messages in that language while their client language is unavailable or if no translation file matches.
 
-This setting only affects FLP game messages. AuthMe, EasyAuth and the web panel have their own language settings.
+The exact region takes priority, followed by the base language. For example, `es_MX` uses `es`. Clients in `zh_TW`, `zh_HK` and `zh_MO` use Traditional Chinese unless a more specific file exists. Without a matching Traditional Chinese file, they use Simplified Chinese. Matching ignores case and treats `-` and `_` alike.
+
+If a message is missing, FLP checks the server language, then bundled English. Keep color codes and placeholders when editing translations.
+
+`web.lang` sets the default language of the web panel interface. AuthMe and EasyAuth use their own language settings.
+
+## Which language does the console use?
+
+FLP writes routine logs such as startup messages, diagnostics and exception reports in English. `use-client-language` affects only player messages and has no effect on console output.
+
+The following console messages use the `language` setting of the current proxy or backend:
+
+- **Command replies**: This applies to replies loaded from language files. On Bukkit and Folia, `/flp` usage instructions and unknown subcommand errors always appear in English for both players and the console.
+- **Update notifications**: All platforms use `language` to announce new versions in the console, even when the notification appears as a warning.
+- **Web panel audit entries**: Actions such as banning or unbanning an IP are logged in the `language` of the proxy or backend hosting the panel. Changing the panel interface language does not affect audit entries.
 
 ## Missing and outdated messages
 
