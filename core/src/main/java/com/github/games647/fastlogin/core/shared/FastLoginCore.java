@@ -321,15 +321,15 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         // Save or additively upgrade built-in web panel language files. The disk
         // copy wins; only missing keys are added and the version marker is
         // raised. A failure must not disable the plugin.
-        try {
-            WebUiLanguageUpdater.update(plugin.getPluginFolder(), "webui_en.json", null,
-                    plugin.getLog());
-            WebUiLanguageUpdater.update(plugin.getPluginFolder(), "webui_zh.json", "webui_en.json",
-                    plugin.getLog());
-        } catch (IOException ex) {
-            plugin.getLog().error("Cannot update web panel language files", ex);
-            saveDefaultFile("webui_en.json");
-            saveDefaultFile("webui_zh.json");
+        for (String code : PlayerLanguages.BUILT_IN) {
+            String file = "webui_" + code + ".json";
+            try {
+                WebUiLanguageUpdater.update(plugin.getPluginFolder(), file,
+                        "en".equals(code) ? null : "webui_en.json", plugin.getLog());
+            } catch (IOException ex) {
+                plugin.getLog().error("Cannot update web panel language file {}", file, ex);
+                saveDefaultFile(file);
+            }
         }
 
         // Save the selected language file (falls back to English if not bundled)

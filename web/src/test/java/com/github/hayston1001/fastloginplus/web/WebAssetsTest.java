@@ -19,12 +19,13 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 import com.github.games647.fastlogin.core.shared.WebUiLanguageUpdater;
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
  * Regression guard for the production web assets: the removed demo/mock path
- * and the demo login hint must not reappear, and both language packs must
+ * and the demo login hint must not reappear, and all language packs must
  * carry the version marker.
  */
 class WebAssetsTest {
@@ -99,15 +100,24 @@ class WebAssetsTest {
     @Test
     void languagePacksAreVersionedAndEqualInKeys() throws IOException {
         JsonObject en = readJson("/webui_en.json");
-        JsonObject zh = readJson("/webui_zh.json");
-
-        // The pack version tracks the key set, so it has to move together with
-        // the updater's bundled version
-        assertEquals(WebUiLanguageUpdater.BUNDLED_VERSION, en.get("_webui-version").getAsInt());
-        assertEquals(WebUiLanguageUpdater.BUNDLED_VERSION, zh.get("_webui-version").getAsInt());
-        assertEquals(en.keySet(), zh.keySet(), "both packs must expose the same keys");
+        Pattern placeholder = Pattern.compile("\\{[^{}]+}");
         assertFalse(en.has("login.hint"), "the demo login hint key must be gone");
-        assertFalse(zh.has("login.hint"), "the demo login hint key must be gone");
+        for (String code : PlayerLanguages.BUILT_IN) {
+            JsonObject pack = readJson("/webui_" + code + ".json");
+            assertEquals(en.keySet(), pack.keySet(), code);
+            assertEquals(WebUiLanguageUpdater.BUNDLED_VERSION, pack.get("_webui-version").getAsInt(), code);
+            for (String key : en.keySet()) {
+                if (key.equals("_webui-version")) {
+                    continue;
+                }
+                String value = pack.get(key).getAsString();
+                assertFalse(value.isBlank(), code + ":" + key);
+                assertEquals(placeholder.matcher(en.get(key).getAsString()).results()
+                                .map(match -> match.group()).sorted().toList(),
+                        placeholder.matcher(value).results().map(match -> match.group()).sorted().toList(),
+                        code + ":" + key);
+            }
+        }
     }
 
     private String read(String resource) throws IOException {
