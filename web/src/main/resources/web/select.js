@@ -35,6 +35,8 @@ const CustomSelect = (function () {
     // never sits wider than its content and never resizes when the picked value
     // changes. Re-run whenever the labels change (language switch).
     function fitTrigger(state) {
+        // A single long custom locale must not stretch the whole header.
+        if (state.select.id === 'lang-select') return;
         const trigger = state.trigger;
         const value = state.value;
         const probe = document.createElement('span');
@@ -87,7 +89,8 @@ const CustomSelect = (function () {
         const above = Math.max(0, rect.top - margin - gap);
         const up = below < Math.min(220, menu.scrollHeight) && above > below;
         const space = up ? above : below;
-        const width = Math.min(Math.max(rect.width, 120), window.innerWidth - margin * 2);
+        const minWidth = active.select.id === 'lang-select' ? 180 : 120;
+        const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - margin * 2);
         menu.style.width = `${Math.max(0, width)}px`;
         menu.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - margin - width))}px`;
         menu.style.maxHeight = `${Math.max(0, Math.min(260, space))}px`;
@@ -140,6 +143,7 @@ const CustomSelect = (function () {
             item.title = option.title || option.label;
             const text = document.createElement('span');
             text.textContent = option.label;
+            if (option.lang) text.lang = option.lang;
             item.appendChild(text);
             item.addEventListener('pointermove', event => {
                 if (event.pointerType === 'mouse') {

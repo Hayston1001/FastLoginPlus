@@ -263,9 +263,9 @@ web:
   # It grants full panel access - rotate it from the panel (the new value is
   # shown once), or clear this value and restart to generate a new one.
   token: ''
-  # Default panel language. Built-in: "en" (English), "zh" (Chinese); a custom
-  # value loads webui_<lang>.json from the plugin folder. The per-browser
-  # language switch inside the panel overrides this default.
+  # Default panel language: en, zh, zh_TW, ja, ko, es, pt_BR, ru, de, fr.
+  # Add webui_<code>.json to the plugin folder to offer another language.
+  # Each browser's saved choice overrides this default.
   lang: 'en'
   # Browser origins (besides the panel's own) allowed to call the panel API
   # cross-origin. Leave empty - the panel is a same-origin single-admin UI.

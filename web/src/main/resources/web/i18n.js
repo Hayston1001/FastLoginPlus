@@ -29,7 +29,30 @@ function clearLegacySession() {
 }
 
 function validLanguage(code) {
-    return typeof code === 'string' && /^[a-zA-Z_-]+$/.test(code);
+    return typeof code === 'string' && /^[a-zA-Z0-9_-]+$/.test(code);
+}
+
+const languageNames = new Map([
+    ['en', 'English'], ['zh', '简体中文'], ['zh_TW', '繁體中文'], ['ja', '日本語'],
+    ['ko', '한국어'], ['es', 'Español'], ['pt_BR', 'Português (BR)'],
+    ['ru', 'Русский'], ['de', 'Deutsch'], ['fr', 'Français']
+]);
+
+function languageTag(code) {
+    if (code === 'zh') return 'zh-CN';
+    try {
+        return Intl.getCanonicalLocales(code.replaceAll('_', '-'))[0];
+    } catch {
+        return 'und';
+    }
+}
+
+function languageLabel(code) {
+    if (languageNames.has(code)) return languageNames.get(code);
+    const tag = languageTag(code);
+    if (tag === 'und' || !Intl.DisplayNames) return code;
+    const names = new Intl.DisplayNames([tag], {type: 'language', fallback: 'none'});
+    return names.of(tag) || code;
 }
 
 async function readLanguage(response) {
@@ -44,10 +67,6 @@ const I18n = {
     _lang: {},
     _fallback: {},
     _currentLang: 'en',
-    _supportedLangs: ['en', 'zh'],  // 内置语言
-    // BCP 47 tags for the document language, so screen readers and the
-    // browser's own line breaking treat the page as the language it shows.
-    _langTags: {en: 'en', zh: 'zh-CN'},
 
     /**
      * Initialize i18n. Called on page load.
@@ -57,26 +76,22 @@ const I18n = {
      */
     async init() {
         // Determine language: browser preference > server default (web.lang) > 'en'
-        const saved = readLocal('flp-lang');
-        this._currentLang = 'en';
-        if (validLanguage(saved)) {
-            this._currentLang = saved;
-        } else {
-            if (saved !== null) writeLocal('flp-lang', null);
-            // No browser preference: ask the server for the configured default
-            // (`web.lang` in config.yml, exposed on GET /api/lang)
-            try {
-                const meta = await fetch('/api/lang');
-                if (meta.ok) {
-                    const data = await meta.json();
-                    if (data && validLanguage(data.default)) {
-                        this._currentLang = data.default;
-                    }
-                }
-            } catch (e) {
-                // Offline / mock preview without the endpoint — keep 'en'
-                console.warn('Failed to load default language metadata', e);
+        let saved = readLocal('flp-lang');
+        let defaultLang = 'en';
+        let available;
+        try {
+            const meta = await fetch('/api/lang');
+            if (meta.ok) {
+                const data = await meta.json();
+                if (validLanguage(data.default)) defaultLang = data.default;
+                if (Array.isArray(data.available)) available = new Set(data.available.filter(validLanguage));
             }
+        } catch (e) {
+            console.warn('Failed to load language metadata', e);
+        }
+        if (saved !== null && (!validLanguage(saved) || (available && !available.has(saved)))) {
+            writeLocal('flp-lang', null);
+            saved = null;
         }
 
         try {
@@ -86,28 +101,44 @@ const I18n = {
             console.warn('Failed to load fallback language', e);
         }
 
-        // Load current language
-        if (this._currentLang !== 'en') {
+        this._currentLang = 'en';
+        this._lang = this._fallback;
+        for (const code of new Set([saved, defaultLang, 'en'])) {
+            if (!code) continue;
+            if (code === 'en') break;
             try {
-                const resp = await fetch(`/api/lang/${this._currentLang}`);
+                const resp = await fetch(`/api/lang/${code}`);
                 if (resp.ok) {
                     this._lang = await readLanguage(resp);
-                } else {
-                    if (saved && (resp.status === 404 || resp.status === 400)) {
-                        writeLocal('flp-lang', null);
-                    }
-                    this._lang = this._fallback;
-                    this._currentLang = 'en';
+                    this._currentLang = code;
+                    break;
+                }
+                if (resp.status === 404 || resp.status === 400) {
+                    if (code === saved) writeLocal('flp-lang', null);
+                    available?.delete(code);
                 }
             } catch (e) {
-                if (saved && e instanceof SyntaxError) writeLocal('flp-lang', null);
-                this._lang = this._fallback;
-                this._currentLang = 'en';
+                if (e instanceof SyntaxError) {
+                    if (code === saved) writeLocal('flp-lang', null);
+                    available?.delete(code);
+                }
             }
-        } else {
-            this._lang = this._fallback;
         }
 
+        const select = document.getElementById('lang-select');
+        if (select) {
+            const codes = available || new Set(languageNames.keys());
+            codes.add('en').add(this._currentLang);
+            const labels = new Set();
+            select.replaceChildren(...Array.from(codes, code => {
+                const label = languageLabel(code);
+                const option = new Option(labels.has(label) ? `${label} (${code})` : label, code);
+                labels.add(label);
+                option.lang = languageTag(code);
+                return option;
+            }));
+            select.value = this._currentLang;
+        }
         this.applyToDom();
     },
 
@@ -137,7 +168,7 @@ const I18n = {
      * Supports data-i18n="key" (textContent) and data-i18n-placeholder="key" (placeholder).
      */
     applyToDom() {
-        document.documentElement.lang = this._langTags[this._currentLang] || this._currentLang;
+        document.documentElement.lang = languageTag(this._currentLang);
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
             el.textContent = this.t(key);

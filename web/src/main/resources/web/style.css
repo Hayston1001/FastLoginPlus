@@ -708,6 +708,7 @@ textarea.has-error:focus {
 }
 
 .lang-selector .custom-select-trigger {
+    max-width: min(160px, 38vw);
     gap: var(--space-sm);
     min-height: 38px;
     background-color: var(--bg-card);

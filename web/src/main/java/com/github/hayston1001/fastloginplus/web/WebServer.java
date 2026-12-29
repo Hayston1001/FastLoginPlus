@@ -450,8 +450,8 @@ public class WebServer {
 
     private void registerRoutes() {
         // Language API
-        route("GET", "/api/lang/{code}", ctx ->
-                new LangApiHandler(log, pluginFolder).handle(ctx));
+        LangApiHandler languages = new LangApiHandler(log, pluginFolder);
+        route("GET", "/api/lang/{code}", languages::handle);
 
         // Online players API
         route("GET", "/api/online", ctx ->
@@ -482,7 +482,7 @@ public class WebServer {
         // `default` as the initial language when the browser has no saved preference,
         // wiring the `web.lang` config key to the panel
         route("GET", "/api/lang", ctx ->
-                ctx.json(Collections.singletonMap("default", panelLang)));
+                ctx.json(Map.of("default", panelLang, "available", languages.available())));
     }
 
     private void route(String method, String pattern, RouteHandler handler) {

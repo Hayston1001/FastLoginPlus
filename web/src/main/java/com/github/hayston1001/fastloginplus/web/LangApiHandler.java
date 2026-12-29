@@ -7,10 +7,16 @@ package com.github.hayston1001.fastloginplus.web;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Pattern;
 
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 import org.slf4j.Logger;
 
 /**
@@ -19,6 +25,7 @@ import org.slf4j.Logger;
  */
 public class LangApiHandler {
 
+    private static final Pattern CODE = Pattern.compile("[a-zA-Z0-9_-]+");
     private final Logger log;
     private final Path pluginFolder;
 
@@ -27,11 +34,29 @@ public class LangApiHandler {
         this.pluginFolder = pluginFolder;
     }
 
+    Set<String> available() {
+        Set<String> codes = new LinkedHashSet<>(PlayerLanguages.BUILT_IN);
+        if (pluginFolder == null || !Files.isDirectory(pluginFolder)) {
+            return codes;
+        }
+        try (var files = Files.list(pluginFolder)) {
+            files.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> path.getFileName().toString())
+                    .filter(name -> name.startsWith("webui_") && name.endsWith(".json"))
+                    .map(name -> name.substring("webui_".length(), name.length() - ".json".length()))
+                    .filter(CODE.asMatchPredicate())
+                    .sorted()
+                    .forEach(codes::add);
+        } catch (IOException | UncheckedIOException ex) {
+            log.warn("Cannot list panel language files", ex);
+        }
+        return codes;
+    }
+
     public void handle(PanelContext ctx) {
         String lang = ctx.pathParam("code");
 
-        // Validate language code: only allow alphanumeric + hyphen
-        if (!lang.matches("[a-zA-Z_-]+")) {
+        if (!CODE.matcher(lang).matches()) {
             ctx.status(400).json(java.util.Collections.singletonMap("error", "Invalid language code"));
             return;
         }
@@ -39,8 +64,8 @@ public class LangApiHandler {
         String fileName = "webui_" + lang + ".json";
 
         // 1. Try plugin config directory first
-        Path fileOnDisk = pluginFolder.resolve(fileName);
-        if (Files.exists(fileOnDisk)) {
+        Path fileOnDisk = pluginFolder == null ? null : pluginFolder.resolve(fileName);
+        if (fileOnDisk != null && Files.isRegularFile(fileOnDisk, LinkOption.NOFOLLOW_LINKS)) {
             try {
                 byte[] bytes = Files.readAllBytes(fileOnDisk);
                 ctx.contentType("application/json").result(new String(bytes, StandardCharsets.UTF_8));

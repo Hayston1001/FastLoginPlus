@@ -279,12 +279,24 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if path == '/api/lang':
-            self._json({'default': DEFAULT_LANG})
+            # Match the panel's public language catalog, including local custom packs.
+            codes = ['en', 'zh', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'ru', 'de', 'fr']
+            for entry in sorted(os.scandir(LANG_DIR), key=lambda item: item.name):
+                match = re.fullmatch(r'webui_([a-zA-Z0-9_-]+)\.json', entry.name)
+                if match and entry.is_file(follow_symlinks=False) and match[1] not in codes:
+                    codes.append(match[1])
+            self._json({'default': DEFAULT_LANG, 'available': codes})
             return
         if path.startswith('/api/lang/'):
             lang = path.split('/')[-1]
+            if not re.fullmatch(r'[a-zA-Z0-9_-]+', lang):
+                self._json({'error': 'Invalid language code'}, 400)
+                return
+            filename = os.path.join(LANG_DIR, f'webui_{lang}.json')
             try:
-                with open(os.path.join(LANG_DIR, f'webui_{lang}.json'), 'rb') as f:
+                if os.path.islink(filename) or not os.path.isfile(filename):
+                    raise FileNotFoundError(filename)
+                with open(filename, 'rb') as f:
                     self._json(json.loads(f.read().decode('utf-8')))
             except (FileNotFoundError, ValueError):
                 self._json({'error': 'Language not found: ' + lang}, 404)

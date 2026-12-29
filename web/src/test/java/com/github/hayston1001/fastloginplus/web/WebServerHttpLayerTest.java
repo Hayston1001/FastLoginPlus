@@ -21,6 +21,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -34,12 +36,15 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
 import com.github.games647.fastlogin.core.shared.FloodgateState;
 import com.github.games647.fastlogin.core.shared.PremiumToggleResult;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
+import com.google.gson.JsonParser;
 
 /**
  * Regression tests for the JDK HttpServer layer: static assets, exact route
@@ -82,6 +87,36 @@ class WebServerHttpLayerTest {
     }
 
     // ---- static panel assets ---------------------------------------------
+
+    @Test
+    void panelDiscoversCustomLanguagesWithoutChangingTheDefault(@TempDir Path dir) throws Exception {
+        WebServer panel = new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", dir);
+        panel.setPanelLang("pt_BR");
+        start(panel, List.of());
+        Files.writeString(dir.resolve("webui_zh.json"), "{\"login.title\":\"Local\"}");
+        Files.writeString(dir.resolve("webui_ignore.json.corrupt"), "{}");
+        Files.writeString(dir.resolve("webui_invalid.code.json"), "{}");
+        Files.createDirectory(dir.resolve("webui_folder.json"));
+        assertEquals(PlayerLanguages.BUILT_IN, panelLanguages());
+        assertTrue(get("/api/lang/zh", null).body().contains("Local"));
+        assertEquals(200, get("/api/lang/en", null).statusCode());
+        assertEquals(400, get("/api/lang/invalid.code", null).statusCode());
+        Path custom = Files.writeString(dir.resolve("webui_it_IT.json"), "{\"login.login\":\"Accedi\"}");
+        assertTrue(panelLanguages().contains("it_IT"));
+        assertEquals(Files.readString(custom), get("/api/lang/it_IT", null).body());
+        Files.delete(custom);
+        assertEquals(PlayerLanguages.BUILT_IN, panelLanguages());
+        assertEquals(404, get("/api/lang/it_IT", null).statusCode());
+    }
+
+    private List<String> panelLanguages() throws Exception {
+        HttpResponse<String> response = get("/api/lang", null);
+        assertEquals(200, response.statusCode());
+        var metadata = JsonParser.parseString(response.body()).getAsJsonObject();
+        assertEquals("pt_BR", metadata.get("default").getAsString());
+        return metadata.getAsJsonArray("available").asList().stream().map(item -> item.getAsString()).toList();
+    }
 
     @Test
     void rootServesThePanelIndexWithSecurityHeaders() throws Exception {
