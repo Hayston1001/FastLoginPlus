@@ -34,15 +34,67 @@ class LanguageFallbackTest {
     Path directory;
 
     @Test
+    void migratesBeforeCreatingDefaultsAndKeepsOverridesAcrossReloads() throws Exception {
+        Files.write(directory.resolve("messages_pt_BR.yml"),
+                "# note\ncustom: Original\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(directory.resolve("webui_en.json"), "{\"custom\":\"Original\"}".getBytes(StandardCharsets.UTF_8));
+        Files.createFile(directory.resolve("webui_fr.json"));
+        Files.createFile(directory.resolve("messages_en.yml.bak"));
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
+        core.initializeLanguages("pt_BR");
+        core.initializeLanguages("pt_BR");
+        assertEquals("Original", core.getMessage("custom"));
+        assertFalse(Files.exists(directory.resolve("messages_pt_BR.yml")));
+        assertFalse(Files.exists(directory.resolve("webui_en.json")));
+        assertTrue(Files.exists(directory.resolve("lang/messages/messages_en.yml")));
+        assertTrue(Files.exists(directory.resolve("lang/webui/webui_zh.json")));
+        assertTrue(Files.exists(directory.resolve("lang/webui/webui_fr.json")));
+        assertTrue(Files.exists(directory.resolve("messages_en.yml.bak")));
+        assertTrue(Files.readAllLines(directory.resolve("lang/webui/webui_en.json")).stream()
+                .anyMatch(line -> line.contains("Original")));
+    }
+
+    @Test
+    void blockedDirectoryLeavesLegacyFileIntactAndRetriesLater() throws Exception {
+        Path blocker = Files.createFile(directory.resolve("lang"));
+        Path legacy = directory.resolve("messages_en.yml");
+        byte[] original = "custom: Original\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(legacy, original);
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
+        core.initializeLanguages("en");
+        assertEquals("Original", core.getMessage("custom"));
+        assertArrayEquals(original, Files.readAllBytes(legacy));
+        Files.delete(blocker);
+        core.initializeLanguages("en");
+        assertFalse(Files.exists(legacy));
+        assertEquals("Original", core.getMessage("custom"));
+    }
+
+    @Test
+    void conflictKeepsBothFilesAndUsesNewLocation() throws Exception {
+        Path folder = Files.createDirectories(directory.resolve("lang/messages"));
+        Files.write(folder.resolve("messages_en.yml"), "custom: New\n".getBytes(StandardCharsets.UTF_8));
+        Path legacy = directory.resolve("messages_en.yml");
+        Files.write(legacy, "custom: Old\n".getBytes(StandardCharsets.UTF_8));
+        Logger log = mock(Logger.class);
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(log);
+        core.initializeLanguages("en");
+        assertEquals("New", core.getMessage("custom"));
+        assertEquals("custom: Old", Files.readAllLines(legacy).get(0));
+        verify(log).warn(contains("kept conflicting language file"));
+    }
+
+    @Test
     void clientLanguagesAreOptionalAndOnlyUseLoadedOverrides() throws Exception {
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
-        Files.write(directory.resolve("messages_en.yml"), "notice: Server\n".getBytes(StandardCharsets.UTF_8));
-        Path chinese = directory.resolve("messages_zh.yml");
+        Path folder = Files.createDirectories(directory.resolve("lang/messages"));
+        Files.write(folder.resolve("messages_en.yml"), "notice: Server\n".getBytes(StandardCharsets.UTF_8));
+        Path chinese = folder.resolve("messages_zh.yml");
         Files.write(chinese, "notice: '&aChinese'\nquiet: ''\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(directory.resolve("messages_zh_TW.yml"), "notice: Taiwan\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(directory.resolve("messages_pt_BR.yml"), "notice: Brazil\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(directory.resolve("messages_pt-br.yml"), "notice: Custom\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(directory.resolve("messages_ja.yml"),
+        Files.write(folder.resolve("messages_zh_TW.yml"), "notice: Taiwan\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(folder.resolve("messages_pt_BR.yml"), "notice: Brazil\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(folder.resolve("messages_pt-br.yml"), "notice: Custom\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(folder.resolve("messages_ja.yml"),
                 "quiet: Server\nnotice: Japanese\n".getBytes(StandardCharsets.UTF_8));
         core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", false);
         assertEquals("Japanese", core.getMessage("notice", "zh_CN"));
@@ -62,7 +114,7 @@ class LanguageFallbackTest {
             assertEquals("Japanese", core.getMessage("notice", invalid));
         }
         Files.write(chinese, "notice: [broken\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(directory.resolve("messages_ja.yml"), "notice: Changed\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(folder.resolve("messages_ja.yml"), "notice: Changed\n".getBytes(StandardCharsets.UTF_8));
         core.loadLanguageMessages("messages_ja.yml", "messages_en.yml", true);
         assertEquals("Japanese", core.getMessage("notice"));
         assertEquals("§aChinese", core.getMessage("notice", "zh_CN"));
@@ -71,7 +123,8 @@ class LanguageFallbackTest {
     @Test
     void concurrentReadersOnlySeeCompleteLanguages() throws Exception {
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
-        Path chinese = directory.resolve("messages_zh.yml");
+        Path folder = Files.createDirectories(directory.resolve("lang/messages"));
+        Path chinese = folder.resolve("messages_zh.yml");
         Files.write(chinese, "notice: One\n".getBytes(StandardCharsets.UTF_8));
         core.loadLanguageMessages("messages_en.yml", "messages_en.yml", true);
         java.util.concurrent.CompletableFuture<Void> reader = java.util.concurrent.CompletableFuture.runAsync(() -> {
@@ -199,7 +252,7 @@ class LanguageFallbackTest {
 
         assertNull(core.getMessage("ownership-conflict"));
         verify(log).error(contains("Failed to load bundled language messages"),
-                eq(directory.resolve("messages_en.yml")), any(Throwable.class));
+                eq(directory.resolve("lang/messages/messages_en.yml")), any(Throwable.class));
     }
 
     @SuppressWarnings("unchecked")

@@ -66,6 +66,18 @@ class WebServerHttpLayerTest {
         }
     }
 
+    @Test
+    void servesCustomPackFromLanguageDirectory(@TempDir Path root) throws Exception {
+        Path folder = Files.createDirectories(root.resolve("lang/webui"));
+        Files.writeString(root.resolve("webui_fr.json"), "{}");
+        String custom = "{\"title\":\"Bonjour\"}";
+        Files.writeString(folder.resolve("webui_fr.json"), custom);
+        start(new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
+                mock(SQLStorage.class), null, "test", root), List.of());
+        assertEquals(custom, get("/api/lang/fr", null).body());
+        assertEquals(200, get("/api/lang/en", null).statusCode());
+    }
+
     private void start(List<String> corsOrigins) {
         start(new WebServer(LoggerFactory.getLogger("WebServerHttpLayerTest"),
                 mock(SQLStorage.class), null, "test", null), corsOrigins);
@@ -94,15 +106,16 @@ class WebServerHttpLayerTest {
                 mock(SQLStorage.class), null, "test", dir);
         panel.setPanelLang("pt_BR");
         start(panel, List.of());
-        Files.writeString(dir.resolve("webui_zh.json"), "{\"login.title\":\"Local\"}");
-        Files.writeString(dir.resolve("webui_ignore.json.corrupt"), "{}");
-        Files.writeString(dir.resolve("webui_invalid.code.json"), "{}");
-        Files.createDirectory(dir.resolve("webui_folder.json"));
+        Path folder = Files.createDirectories(dir.resolve("lang/webui"));
+        Files.writeString(folder.resolve("webui_zh.json"), "{\"login.title\":\"Local\"}");
+        Files.writeString(folder.resolve("webui_ignore.json.corrupt"), "{}");
+        Files.writeString(folder.resolve("webui_invalid.code.json"), "{}");
+        Files.createDirectory(folder.resolve("webui_folder.json"));
         assertEquals(PlayerLanguages.BUILT_IN, panelLanguages());
         assertTrue(get("/api/lang/zh", null).body().contains("Local"));
         assertEquals(200, get("/api/lang/en", null).statusCode());
         assertEquals(400, get("/api/lang/invalid.code", null).statusCode());
-        Path custom = Files.writeString(dir.resolve("webui_it_IT.json"), "{\"login.login\":\"Accedi\"}");
+        Path custom = Files.writeString(folder.resolve("webui_it_IT.json"), "{\"login.login\":\"Accedi\"}");
         assertTrue(panelLanguages().contains("it_IT"));
         assertEquals(Files.readString(custom), get("/api/lang/it_IT", null).body());
         Files.delete(custom);

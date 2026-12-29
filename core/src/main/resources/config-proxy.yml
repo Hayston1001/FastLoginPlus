@@ -24,7 +24,7 @@ identity-claim-secret-directory: "secrets"
 # Language
 # ========================================
 # Built-in languages: en, zh, zh_TW, ja, ko, es, pt_BR, ru, de, fr.
-# You can also use a custom value, e.g. "it" -> loads messages_it.yml
+# You can also use a custom value, e.g. "it" -> loads lang/messages/messages_it.yml
 # Missing keys will be auto-filled on startup.
 language: en
 use-client-language: false
@@ -253,8 +253,8 @@ web:
   # shown once), or clear this value and restart to generate a new one.
   token: ''
   # Default panel language: en, zh, zh_TW, ja, ko, es, pt_BR, ru, de, fr.
-  # Add webui_<code>.json to the plugin folder to offer another language.
-  # Each browser's saved choice overrides this default.
+  # Add lang/webui/webui_<code>.json to the plugin folder to offer another language.
+  # The per-browser language switch inside the panel overrides this default.
   lang: 'en'
   # Browser origins (besides the panel's own) allowed to call the panel API
   # cross-origin. Leave empty - the panel is a same-origin single-admin UI.

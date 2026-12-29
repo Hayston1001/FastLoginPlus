@@ -258,6 +258,8 @@ class FabricMessagesTest {
 
             Map<String, String> loaded = FabricMessages.loadAndReportLanguage(language, directory, logger);
 
+            assertFalse(Files.exists(file));
+            file = directory.resolve("lang/messages").resolve(file.getFileName());
             assertEquals(bundled(language), loaded);
             assertArrayEquals(invalid, Files.readAllBytes(file));
             org.mockito.Mockito.verify(logger).error(
@@ -275,6 +277,7 @@ class FabricMessagesTest {
         Files.writeString(file, "custom: Previous override\n", StandardCharsets.UTF_8);
         Map<String, String> previous = FabricMessages.loadAndReportLanguage("zh", directory, logger);
         assertEquals("Previous override", previous.get("custom"));
+        file = directory.resolve("lang/messages/messages_zh.yml");
         byte[] invalid = "partial: Must not leak\npremium-requested: [not, scalar]\n".getBytes(StandardCharsets.UTF_8);
         Files.write(file, invalid);
 

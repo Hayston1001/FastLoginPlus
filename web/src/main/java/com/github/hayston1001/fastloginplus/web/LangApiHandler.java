@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import com.github.hayston1001.fastloginplus.shared.message.LanguageDirectory;
 import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 import org.slf4j.Logger;
 
@@ -36,10 +37,19 @@ public class LangApiHandler {
 
     Set<String> available() {
         Set<String> codes = new LinkedHashSet<>(PlayerLanguages.BUILT_IN);
-        if (pluginFolder == null || !Files.isDirectory(pluginFolder)) {
+        if (pluginFolder == null) {
             return codes;
         }
-        try (var files = Files.list(pluginFolder)) {
+        collectCodes(codes, LanguageDirectory.WEBUI.directory(pluginFolder));
+        collectCodes(codes, pluginFolder);
+        return codes;
+    }
+
+    private void collectCodes(Set<String> codes, Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+        try (var files = Files.list(directory)) {
             files.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                     .map(path -> path.getFileName().toString())
                     .filter(name -> name.startsWith("webui_") && name.endsWith(".json"))
@@ -50,7 +60,6 @@ public class LangApiHandler {
         } catch (IOException | UncheckedIOException ex) {
             log.warn("Cannot list panel language files", ex);
         }
-        return codes;
     }
 
     public void handle(PanelContext ctx) {
@@ -64,7 +73,7 @@ public class LangApiHandler {
         String fileName = "webui_" + lang + ".json";
 
         // 1. Try plugin config directory first
-        Path fileOnDisk = pluginFolder == null ? null : pluginFolder.resolve(fileName);
+        Path fileOnDisk = pluginFolder == null ? null : LanguageDirectory.WEBUI.resolve(pluginFolder, fileName);
         if (fileOnDisk != null && Files.isRegularFile(fileOnDisk, LinkOption.NOFOLLOW_LINKS)) {
             try {
                 byte[] bytes = Files.readAllBytes(fileOnDisk);

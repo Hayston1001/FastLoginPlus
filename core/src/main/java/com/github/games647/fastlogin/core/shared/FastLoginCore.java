@@ -58,6 +58,7 @@ import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.SQLiteStorage;
 import com.github.hayston1001.fastloginplus.shared.config.ConfigurationFiles;
 import com.github.hayston1001.fastloginplus.shared.config.ConfigRefresher;
+import com.github.hayston1001.fastloginplus.shared.message.LanguageDirectory;
 import com.github.hayston1001.fastloginplus.shared.message.LanguageFileKeys;
 import com.github.hayston1001.fastloginplus.shared.message.LanguageMessages;
 import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
@@ -298,8 +299,11 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         addressLog = new PlayerAddressLog(readBoolean("log-player-ip"));
         secondAttemptCrackedEnabled = readBoolean("secondAttemptCracked");
 
-        // 2. Determine language file based on config
-        String language = config.getString("language");
+        initializeLanguages(config.getString("language"));
+        initializeNetworkServices();
+    }
+
+    void initializeLanguages(String language) {
         // the value is concatenated into a file path — reject
         // traversal/separator characters instead of writing outside the
         // plugin directory
@@ -307,42 +311,59 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             plugin.getLog().warn("Invalid language value '{}' — falling back to 'en'", language);
             language = "en";
         }
+        Path root = plugin.getPluginFolder();
+        LanguageDirectory.MESSAGES.migrate(root, plugin.getLog()::warn);
+        LanguageDirectory.WEBUI.migrate(root, plugin.getLog()::warn);
+
         String bundledCode = PlayerLanguages.bundledCode(language);
-        if (bundledCode != null && !Files.exists(plugin.getPluginFolder().resolve("messages_" + language + ".yml"))) {
+        if (bundledCode != null && !Files.exists(
+                LanguageDirectory.MESSAGES.resolve(root, "messages_" + language + ".yml"))) {
             language = bundledCode;
         }
         String messagesFile = "messages_" + language + ".yml";
         String defaultMessagesFile = "messages_en.yml";
 
+        // Save all built-in language files so users can see what's available
         for (String code : PlayerLanguages.BUILT_IN) {
-            saveDefaultFile("messages_" + code + ".yml");
+            saveDefaultFile(LanguageDirectory.MESSAGES.resolve(root, "messages_" + code + ".yml"),
+                    "messages_" + code + ".yml");
         }
 
         // Save or additively upgrade built-in web panel language files. The disk
         // copy wins; only missing keys are added and the version marker is
         // raised. A failure must not disable the plugin.
         for (String code : PlayerLanguages.BUILT_IN) {
-            String file = "webui_" + code + ".json";
+            String name = "webui_" + code + ".json";
+            Path file = LanguageDirectory.WEBUI.resolve(root, name);
+            if (!file.startsWith(LanguageDirectory.WEBUI.directory(root))) {
+                continue;
+            }
             try {
-                WebUiLanguageUpdater.update(plugin.getPluginFolder(), file,
-                        "en".equals(code) ? null : "webui_en.json", plugin.getLog());
+                String fallback = name.equals("webui_en.json") ? null : "webui_en.json";
+                WebUiLanguageUpdater.update(file.getParent(), name, fallback, plugin.getLog());
             } catch (IOException ex) {
                 plugin.getLog().error("Cannot update web panel language file {}", file, ex);
-                saveDefaultFile(file);
+                saveDefaultFile(file, name);
             }
         }
 
         // Save the selected language file (falls back to English if not bundled)
         if (bundledCode == null) {
-            saveDefaultFile(messagesFile, defaultMessagesFile);
+            saveDefaultFile(LanguageDirectory.MESSAGES.resolve(root, messagesFile), defaultMessagesFile);
         }
 
         // Upgrade from bundled selected-language values, with English only as fallback.
-        appendMissingKeys(messagesFile, defaultMessagesFile);
+        Path selected = LanguageDirectory.MESSAGES.resolve(root, messagesFile);
+        if (selected.startsWith(LanguageDirectory.MESSAGES.directory(root))) {
+            appendMissingKeys(messagesFile, defaultMessagesFile);
+        }
 
         // 3. Load language file with English as default fallback
-        loadLanguageMessages(messagesFile, defaultMessagesFile, config.getBoolean("use-client-language", false));
+        loadLanguageMessages(messagesFile, defaultMessagesFile,
+                config != null && config.getBoolean("use-client-language", false));
+    }
 
+    private void initializeNetworkServices() {
         // Initialize the resolver based on the config parameter
         this.resolver = this.config.getBoolean("useProxyAgnosticResolver")
             ? new ProxyAgnosticMojangResolver() : new MojangResolver();
@@ -1280,12 +1301,16 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
      * @param resourceFile the resource file name in the jar
      */
     public void saveDefaultFile(String targetName, String resourceFile) {
-        Path dataFolder = plugin.getPluginFolder();
+        saveDefaultFile(plugin.getPluginFolder().resolve(targetName), resourceFile);
+    }
+
+    private void saveDefaultFile(Path configFile, String resourceFile) {
+        Path dataFolder = configFile.getParent();
+        String targetName = configFile.getFileName().toString();
 
         try {
             Files.createDirectories(dataFolder);
 
-            Path configFile = dataFolder.resolve(targetName);
             if (Files.notExists(configFile)) {
                 try (InputStream defaultStream = getClass().getClassLoader().getResourceAsStream(resourceFile)) {
                     if (defaultStream != null) {
@@ -1296,8 +1321,8 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                         // Only language files have an English fallback. A missing
                         // config template must not be replaced by a language file —
                         // let the subsequent load fail loudly instead.
-                        if (targetName.startsWith("messages_")) {
-                            saveDefaultFile(targetName, "messages_en.yml");
+                        if (targetName.startsWith("messages_") && !"messages_en.yml".equals(resourceFile)) {
+                            saveDefaultFile(configFile, "messages_en.yml");
                         }
                     }
                 }
@@ -1313,7 +1338,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
      * @param defaultFile the English fallback resource in the jar
      */
     private void appendMissingKeys(String userFile, String defaultFile) {
-        Path file = plugin.getPluginFolder().resolve(userFile);
+        Path file = LanguageDirectory.MESSAGES.resolve(plugin.getPluginFolder(), userFile);
         if (!Files.exists(file)) {
             return;
         }
@@ -1335,7 +1360,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     private void updateLanguageFile(String userFile, String defaultFile, Configuration defaults,
                                     Configuration localized) throws IOException {
-        Path file = plugin.getPluginFolder().resolve(userFile);
+        Path file = LanguageDirectory.MESSAGES.resolve(plugin.getPluginFolder(), userFile);
         ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         int userVersion;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
@@ -1397,7 +1422,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     }
 
     void loadLanguageMessages(String messagesFile, String defaultFile, boolean detect) {
-        Path file = plugin.getPluginFolder().resolve(messagesFile);
+        Path file = LanguageDirectory.MESSAGES.resolve(plugin.getPluginFolder(), messagesFile);
         try {
             ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
             Configuration defaults;
