@@ -32,4 +32,4 @@ Folia is not supported yet (see [Requirements](#requirements)): the panel does n
 
 By default the panel listens on `127.0.0.1` (local access only). For remote access, read [Security and moderation](security.md) before changing `web.host` or exposing the panel.
 
-The panel language follows `web.lang` (`en` or `zh` built in); each browser can switch the language independently in the header.
+Choose a language on the login page or in the dashboard header. The browser remembers your choice. See [Panel language](configuration.md#panel-language) to set the default or add a translation.
