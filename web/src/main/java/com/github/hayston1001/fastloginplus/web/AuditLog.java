@@ -43,8 +43,8 @@ final class AuditLog {
         defaults.put(UNBAN_REFUSED, "[WebUI] Unban of IP %ip% refused: %reason%");
         defaults.put(TOKEN_ROTATE, "[WebUI] Panel token rotated");
         defaults.put(TOKEN_ROTATE_FAILED, "[WebUI] Panel token rotation failed: %reason%");
-        defaults.put(PLAYER_DELETE, "[WebUI] Deleted player %name%");
-        defaults.put(PLAYER_DELETE_REFUSED, "[WebUI] Delete of player %name% refused: %reason%");
+        defaults.put(PLAYER_DELETE, "[WebUI] Deleted the FastLoginPlus record for %name%");
+        defaults.put(PLAYER_DELETE_REFUSED, "[WebUI] Refused to delete the FastLoginPlus record for %name%: %reason%");
         FALLBACK = Collections.unmodifiableMap(defaults);
     }
 

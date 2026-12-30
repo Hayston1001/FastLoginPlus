@@ -43,6 +43,11 @@ final class LanguageFileUpdater {
 
     static Result update(Path file, Configuration english, Configuration localized,
                          int currentVersion, Configuration previousLocalized) throws IOException {
+        return update(file, english, localized, currentVersion, previousLocalized, true);
+    }
+
+    static Result update(Path file, Configuration english, Configuration localized,
+                         int currentVersion, Configuration previousLocalized, boolean fillMissing) throws IOException {
         if (!Files.exists(file)) {
             return new Result(0, 0);
         }
@@ -70,13 +75,15 @@ final class LanguageFileUpdater {
                 continue;
             }
             if (!userKeys.contains(key)) {
-                additions.set(key, translated);
-                added++;
+                if (fillMissing) {
+                    additions.set(key, translated);
+                    added++;
+                }
             } else if (upgrading && previousLocalized != null && translated instanceof String
                     && user.get(key) instanceof String
                     && !Objects.equals(user.get(key), translated)
                     && (Objects.equals(user.get(key), previousLocalized.get(key))
-                    || Objects.equals(user.get(key), english.get(key)))) {
+                    || (fillMissing && Objects.equals(user.get(key), english.get(key))))) {
                 changed.put(key, (String) translated);
                 refreshed++;
             }

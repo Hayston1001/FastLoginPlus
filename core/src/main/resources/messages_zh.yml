@@ -8,20 +8,20 @@
 # FastLoginPlus - 中文语言文件
 # 此文件自动生成，缺失的键值会在启动时自动补全。
 
-_messages-version: 2
+_messages-version: 3
 
 # ====== 通用 (BungeeCord & Bukkit) ======
 
 database-error: '&4数据库错误，请联系管理员'
-# 同名盗版观察（首次确认时提示一次）
-same-name-cracked-recorded: '&e你的账号已被记录为盗版. 你是正版玩家吗? 如被误判可使用 &b/flp premium&e 重新发起验证'
+# 同名离线账号 (首次确认时提示一次)
+same-name-cracked-recorded: '&e你的玩家名已列入离线名单. 如果你拥有同名正版账号, 请在登录后执行 &b/flp premium&e 重新申请验证.'
 # Premium 确认警告（二次确认）
-premium-warning: '&c&l警告: &6此命令&l仅&6应在你是该正版账号的拥有者时使用\n再次输入 &a/flp premium&6 以确认'
+premium-warning: '&c&l警告: &6请&l仅在&6你拥有与当前玩家名相同的 Minecraft 正版账号时使用此命令.\n再次输入 &a/flp premium&6 以确认.'
 # 更新通知
 update-available: '&e[FastLoginPlus] &a发现新版本: &f%new% &a(当前: &f%current%&a). 下载: &fhttps://github.com/Hayston1001/FastLoginPlus/releases'
 
 # 离线白名单：未注册的离线玩家被踢出
-offline-whitelist-kick-message: '&4本服务器仅允许已注册的玩家加入，请联系管理员'
+offline-whitelist-kick-message: '&4FastLoginPlus 未能确认你的玩家名符合离线白名单要求. 请联系管理员.'
 
 # Premium 激活
 add-premium: '&2已将你添加到正版玩家列表'
@@ -54,8 +54,8 @@ web-audit-unban: '[WebUI] 已解封 IP %ip%'
 web-audit-unban-refused: '[WebUI] 拒绝解封 IP %ip%: %reason%'
 web-audit-token-rotate: '[WebUI] 面板令牌已轮换'
 web-audit-token-rotate-failed: '[WebUI] 面板令牌轮换失败: %reason%'
-web-audit-player-delete: '[WebUI] 已删除玩家 %name%'
-web-audit-player-delete-refused: '[WebUI] 拒绝删除玩家 %name%: %reason%'
+web-audit-player-delete: '[WebUI] 已删除玩家 %name% 的 FastLoginPlus 记录'
+web-audit-player-delete-refused: '[WebUI] 拒绝删除玩家 %name% 的 FastLoginPlus 记录: %reason%'
 
 # ====== Bukkit/Spigot ======
 
@@ -67,7 +67,7 @@ auto-register: '&2密码: &7%password&2 &2（仅作手动 /login 的备用密码
 
 # 权限
 no-permission: '&4权限不足'
-no-console: '&4你不是玩家，无法在控制台中为自己切换 Premium 状态'
+no-console: '&4在控制台执行此命令时, 请指定玩家名.'
 
 # AuthMe 命令拦截（FLP 已接管 Premium，参见 AuthMe 兼容性说明）
 authme-premium-blocked: '&c请使用 /flp premium'
@@ -83,10 +83,10 @@ error-kick: '&4发生错误'
 ownership-conflict: '&4此连接不符合该账号的归属要求, 已拒绝登录. 请联系管理员.'
 corrupt-premium-uuid: '&4该账号的正版 UUID 数据已损坏, 无法登录, 请联系管理员修复.'
 profile-save-failed: '&4无法保存登录状态, 请稍后重新连接.'
-account-state-unavailable: '&6暂时无法确认你的账号状态，已跳过正版自动登录，请使用密码登录。'
-premium-password-login: '&e正版身份已验证. 该账号已存在密码, 本次不进行免密登录. 可选择登录后执行 &b/flp premium&e 以启用免密登录'
+account-state-unavailable: '&6暂时无法确认你的账号状态, 已跳过正版自动登录. 请按服务器提示登录或注册.'
+premium-password-login: '&e正版身份已验证. 该账号已有密码, 本次请使用密码登录. 如果服务器允许自动登录, 你可以在登录后执行 &b/flp premium&e 申请免密登录.'
 premium-policy-disabled: '&e服务器已关闭正版自动登录. 此已转正账号没有可用密码, 请联系管理员或按服务器策略重新设置密码.'
-premium-verification-timeout: '&4该名字在正版名单中, 但正版验证没有完成. 请使用正版账号重新连接, 或联系管理员将其切回非正版.'
+premium-verification-timeout: '&4你的玩家名在正版名单中, 但正版验证未完成. 请使用同名正版账号重新连接, 或联系管理员将你的玩家名移回离线名单.'
 invalid-verify-token: '&4无效的验证令牌，请确认你使用的服务器地址正确'
 invalid-session: '&4无效的会话'
 invalid-request: '&4无效的请求'

@@ -66,6 +66,7 @@ class LanguageMessagesTest {
                         "/messages_" + code + ".yml"), StandardCharsets.UTF_8)) {
                     Configuration translated = provider.load(reader);
                     assertEquals(source.getKeys(), translated.getKeys(), code);
+                    assertEquals(3, translated.getInt("_messages-version"), code);
                     for (String key : source.getKeys()) {
                         if (!key.startsWith("_")) {
                             assertEquals(placeholders(source.getString(key)), placeholders(translated.getString(key)),
@@ -92,11 +93,11 @@ class LanguageMessagesTest {
         ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         String[] languages = {"en", "zh"};
         String[] passwordMessages = {
-                "&eYour premium identity was verified. This account already has a password, "
-                        + "so passwordless login is skipped for this session. After logging in you may run "
-                        + "&b/flp premium&e to enable passwordless login.",
-                "&e正版身份已验证. 该账号已存在密码, 本次不进行免密登录. "
-                        + "可选择登录后执行 &b/flp premium&e 以启用免密登录"
+                "&eYour premium identity was verified. This account already has a password. "
+                        + "Log in with it this time. If the server allows automatic login, you can then run "
+                        + "&b/flp premium&e to request passwordless login.",
+                "&e正版身份已验证. 该账号已有密码, 本次请使用密码登录. "
+                        + "如果服务器允许自动登录, 你可以在登录后执行 &b/flp premium&e 申请免密登录."
         };
         String[] policyMessages = {
                 "&eThe server has disabled automatic premium login. This premium-owned account has no usable "

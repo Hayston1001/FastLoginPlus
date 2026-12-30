@@ -85,6 +85,26 @@ class LanguageFallbackTest {
     }
 
     @Test
+    void clientLanguageUpdatesOldDefaultsWithoutFillingPartialOverrides() throws Exception {
+        Path folder = Files.createDirectories(directory.resolve("lang/messages"));
+        Files.write(folder.resolve("messages_en.yml"), "database-error: Server\n".getBytes(StandardCharsets.UTF_8));
+        Path chinese = folder.resolve("messages_zh.yml");
+        String partial = "_messages-version: 2\nauto-login: Custom\n"
+                + "offline-whitelist-kick-message: '&4本服务器仅允许已注册的玩家加入，请联系管理员'\n";
+        Files.write(chinese, partial.getBytes(StandardCharsets.UTF_8));
+        FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
+        core.loadLanguageMessages("messages_en.yml", "messages_en.yml", true);
+        assertTrue(core.getMessage("offline-whitelist-kick-message", "zh_CN").contains("离线白名单"));
+        assertEquals("Custom", core.getMessage("auto-login", "zh_CN"));
+        assertEquals("Server", core.getMessage("database-error", "zh_CN"));
+        assertEquals(3, Files.readAllLines(chinese).size());
+        assertEquals("_messages-version: 3", Files.readAllLines(chinese).get(0));
+        byte[] upgraded = Files.readAllBytes(chinese);
+        core.loadLanguageMessages("messages_en.yml", "messages_en.yml", true);
+        assertArrayEquals(upgraded, Files.readAllBytes(chinese));
+    }
+
+    @Test
     void clientLanguagesAreOptionalAndOnlyUseLoadedOverrides() throws Exception {
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(mock(Logger.class));
         Path folder = Files.createDirectories(directory.resolve("lang/messages"));
@@ -174,7 +194,7 @@ class LanguageFallbackTest {
         append.invoke(core, "messages_zh.yml", "messages_en.yml");
 
         String after = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-        assertTrue(after.startsWith(original));
+        assertTrue(after.startsWith(original.replace("_messages-version: 2", "_messages-version: 3")));
         assertTrue(after.contains("custom: Keep this value"));
         verify(log).warn(contains("message keys not in the bundled defaults"),
                 eq("messages_zh.yml"), eq(1), contains("custom"));

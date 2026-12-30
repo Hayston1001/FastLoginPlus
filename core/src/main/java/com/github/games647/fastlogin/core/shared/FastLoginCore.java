@@ -1471,14 +1471,17 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                     }
                     try {
                         Configuration extra = LanguageMessages.load(path, new Configuration(), loader);
+                        String code = languageCode(name);
+                        String canonical = PlayerLanguages.bundledCode(code);
+                        if (code.equals(canonical) && refreshClientOverrides(path, extra, defaults, defaultFile)) {
+                            extra = LanguageMessages.load(path, new Configuration(), loader);
+                        }
                         Map<String, String> values = new HashMap<>(renderLanguageMessages(extra));
                         for (String key : extra.getKeys()) {
                             if ("".equals(extra.get(key))) {
                                 values.put(key, null);
                             }
                         }
-                        String code = languageCode(name);
-                        String canonical = PlayerLanguages.bundledCode(code);
                         // Preserve pre-existing custom aliases such as messages_pt-br.yml.
                         if (code.equals(canonical)) {
                             languages.putIfAbsent(code, values);
@@ -1507,6 +1510,28 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
 
     private static String languageCode(String name) {
         return name.substring("messages_".length(), name.length() - ".yml".length());
+    }
+
+    private boolean refreshClientOverrides(Path path, Configuration extra, Configuration defaults, String defaultFile) {
+        int version = LanguageFileUpdater.version(extra);
+        if (version <= 0 || version >= LanguageFileUpdater.version(defaults)
+                || !path.startsWith(LanguageDirectory.MESSAGES.directory(plugin.getPluginFolder()))) {
+            return false;
+        }
+        String name = path.getFileName().toString();
+        ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
+        try {
+            Configuration previous = loadMessageSnapshot(provider, version, name, defaultFile);
+            if (previous != null) {
+                // Missing client overrides must still fall back to the selected server language.
+                Configuration current = loadBundledLanguage(name, defaults, provider);
+                return LanguageFileUpdater.update(path, defaults, current,
+                        LanguageFileUpdater.version(current), previous, false).refreshed > 0;
+            }
+        } catch (IOException | RuntimeException failure) {
+            plugin.getLog().warn("Cannot upgrade {}; keeping the loaded client messages", name, failure);
+        }
+        return false;
     }
 
     private Map<String, String> renderLanguageMessages(Configuration messages) {

@@ -8,20 +8,20 @@
 # FastLoginPlus - English Language File
 # This file is auto-generated. Missing keys will be filled automatically on startup.
 
-_messages-version: 2
+_messages-version: 3
 
 # ====== Shared (BungeeCord & Bukkit) ======
 
 database-error: '&4Database error. Please contact an admin.'
 # Same-name cracked observation (first confirmation, shown once)
-same-name-cracked-recorded: '&eYour account has been recorded as cracked. Are you a premium player? If you were misjudged, use &b/flp premium&e to start the verification again'
+same-name-cracked-recorded: '&eYour player name is on the offline list. If you own the premium account with this name, log in and run &b/flp premium&e to request verification again.'
 # Premium warning (double-confirm)
-premium-warning: '&c&lWARNING: &6This command should&l only&6 be invoked if you are the owner of this paid Minecraft account\nType &a/flp premium&6 again to confirm'
+premium-warning: '&c&lWARNING: &6Use this command &lonly&6 if you own the premium Minecraft account with your current player name.\nRun &a/flp premium&6 again to confirm.'
 # Update notification
 update-available: '&e[FastLoginPlus] &aNew version available: &f%new% &a(current: &f%current%&a). Download: &fhttps://github.com/Hayston1001/FastLoginPlus/releases'
 
 # Offline whitelist: kicked when an unknown cracked player tries to join
-offline-whitelist-kick-message: '&4Only registered players are allowed to join this server. Please contact an admin.'
+offline-whitelist-kick-message: '&4FastLoginPlus could not confirm that your name is allowed to join in offline mode. Contact an admin.'
 
 # Premium activation
 add-premium: '&2Added to the list of premium players'
@@ -54,20 +54,20 @@ web-audit-unban: '[WebUI] Unbanned IP %ip%'
 web-audit-unban-refused: '[WebUI] Unban of IP %ip% refused: %reason%'
 web-audit-token-rotate: '[WebUI] Panel token rotated'
 web-audit-token-rotate-failed: '[WebUI] Panel token rotation failed: %reason%'
-web-audit-player-delete: '[WebUI] Deleted player %name%'
-web-audit-player-delete-refused: '[WebUI] Delete of player %name% refused: %reason%'
+web-audit-player-delete: '[WebUI] Deleted the FastLoginPlus record for %name%'
+web-audit-player-delete-refused: '[WebUI] Refused to delete the FastLoginPlus record for %name%: %reason%'
 
 # ====== Bukkit/Spigot ======
 
 # Auto login
-auto-login: '&2Auto logged in'
+auto-login: '&2Logged in automatically.'
 
 # Auto register (password is auto-generated)
 auto-register: '&2Password: &7%password&2 &2(backup for a manual /login only — premium logins skip it)'
 
 # Permissions
 no-permission: '&4Not enough permissions'
-no-console: '&4You are not a player. You cannot toggle the premium state for YOURSELF as a console'
+no-console: '&4Specify a player name when running this command from the console.'
 
 # AuthMe command guard (FLP owns premium — see the AuthMe compatibility section)
 authme-premium-blocked: '&cPlease use /flp premium'
@@ -83,10 +83,10 @@ error-kick: '&4Error occurred'
 ownership-conflict: '&4Account ownership does not match this connection. Login refused. Please contact an admin.'
 corrupt-premium-uuid: '&4This account has a corrupt premium UUID and cannot be logged in. Please contact an administrator.'
 profile-save-failed: '&4Your login state could not be saved. Please reconnect later.'
-account-state-unavailable: '&6Your account state could not be confirmed, so the automatic premium login was skipped. Use your password to log in.'
-premium-password-login: '&eYour premium identity was verified. This account already has a password, so passwordless login is skipped for this session. After logging in you may run &b/flp premium&e to enable passwordless login.'
+account-state-unavailable: '&6Automatic premium login was skipped because your account status could not be confirmed. Follow the server''s login or registration prompts.'
+premium-password-login: '&eYour premium identity was verified. This account already has a password. Log in with it this time. If the server allows automatic login, you can then run &b/flp premium&e to request passwordless login.'
 premium-policy-disabled: '&eThe server has disabled automatic premium login. This premium-owned account has no usable password. Contact an administrator or reset the password according to the server policy.'
-premium-verification-timeout: '&4This name is on the premium list, but premium verification did not complete. Reconnect with a premium account, or ask an administrator to switch it back to cracked.'
+premium-verification-timeout: '&4This name is on the premium list, but verification did not finish. Reconnect with the matching premium account or ask an admin to move your name back to the offline list.'
 invalid-verify-token: '&4Invalid nonce token. Please verify you are using the correct server address'
 invalid-session: '&4Invalid session'
 invalid-request: '&4Invalid request'

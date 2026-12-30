@@ -5,6 +5,7 @@
  */
 package com.github.games647.fastlogin.core.shared;
 
+import com.github.hayston1001.fastloginplus.shared.message.PlayerLanguages;
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
@@ -122,6 +123,34 @@ class LanguageFileUpdaterTest {
     }
 
     @Test
+    void versionTwoDefaultsRefreshWithoutOverwritingCustomMessages() throws Exception {
+        Configuration english = bundled("en");
+        for (String code : PlayerLanguages.BUILT_IN) {
+            String fileName = "messages_" + code + ".yml";
+            Configuration previous = resource("messages/archive/2/" + fileName);
+            Configuration current = bundled(code);
+            Path file = directory.resolve(fileName);
+            assertEquals(2, LanguageFileUpdater.version(previous), code);
+            assertEquals(current.getKeys(), previous.getKeys(), code);
+            try (java.io.InputStream original = getClass().getResourceAsStream("/messages/archive/2/" + fileName)) {
+                Files.copy(original, file);
+            }
+            java.util.List<String> lines = Files.readAllLines(file);
+            lines.replaceAll(line -> line.startsWith("auto-login:") ? "auto-login: 'Custom login'" : line);
+            Files.write(file, lines, StandardCharsets.UTF_8);
+            LanguageFileUpdater.update(file, english, current, LanguageFileUpdater.version(current), previous);
+            Configuration upgraded = read(file);
+            assertEquals(3, upgraded.getInt("_messages-version"), code);
+            assertEquals("Custom login", upgraded.getString("auto-login"), code);
+            for (String key : current.getKeys()) {
+                if (!"auto-login".equals(key)) {
+                    assertEquals(current.get(key), upgraded.get(key), code + ": " + key);
+                }
+            }
+        }
+    }
+
+    @Test
     void productionV1EnglishDefaultsRefreshOnV2Upgrade() throws Exception {
         Configuration english = bundled("en");
         Configuration chinese = bundled("zh");
@@ -198,9 +227,9 @@ class LanguageFileUpdaterTest {
         assertEquals(chinese.getString("premium-policy-disabled"), upgraded.getString("premium-policy-disabled"));
         assertEquals(chinese.getString("premium-password-login"), upgraded.getString("premium-password-login"));
         assertEquals("My custom login notice", upgraded.getString("auto-login"));
-        assertEquals(2, upgraded.getInt("_messages-version"));
+        assertEquals(3, upgraded.getInt("_messages-version"));
         verify(log).info("Refreshed {} unchanged message values to messages v{} in {}",
-                2, 2, "messages_zh.yml");
+                2, 3, "messages_zh.yml");
         verify(log).info("Appended {} missing keys to {}", english.getKeys().size() - 4, "messages_zh.yml");
         verifyNoMoreInteractions(log);
     }
