@@ -23,8 +23,8 @@ import java.util.function.IntFunction;
 
 /**
  * Versioned, line-preserving updates for the backend-local Fabric language files.
- * Existing comments and key order are retained; missing keys are appended and
- * only untouched English defaults are refreshed on a version upgrade.
+ * Preserves comments and key order. Only the server default file gets missing
+ * keys appended; partial client overrides still inherit the server language.
  */
 final class FabricLanguageUpdater {
 
@@ -37,6 +37,11 @@ final class FabricLanguageUpdater {
 
     static Result update(Path file, Map<String, String> english, Map<String, String> localized,
                          IntFunction<Map<String, String>> previousLocalized, Logger logger) {
+        return update(file, english, localized, previousLocalized, logger, true);
+    }
+
+    static Result update(Path file, Map<String, String> english, Map<String, String> localized,
+                         IntFunction<Map<String, String>> previousLocalized, Logger logger, boolean fillMissing) {
         if (!Files.exists(file)) {
             return Result.none();
         }
@@ -53,6 +58,9 @@ final class FabricLanguageUpdater {
             int currentVersion = version(localized, english);
             int userVersion = parseVersion(parsed.values().get(VERSION_KEY));
             boolean upgrading = currentVersion > userVersion;
+            if (!fillMissing && (!upgrading || userVersion == 0)) {
+                return Result.none();
+            }
             LinkedHashSet<String> known = knownKeys(english, localized);
             LinkedHashSet<String> present = LanguageFileKeys.read(lines);
             List<String> missing = known.stream().filter(key -> !present.contains(key)).toList();
@@ -61,6 +69,9 @@ final class FabricLanguageUpdater {
             if (upgrading && previous == null && userVersion > 0) {
                 logger.warn("Cannot refresh {}: no snapshot for messages v{}",
                         file.getFileName(), userVersion);
+                if (!fillMissing) {
+                    return Result.none();
+                }
             }
 
             Map<String, String> refreshed = new LinkedHashMap<>();
@@ -77,7 +88,7 @@ final class FabricLanguageUpdater {
                     // previous bundled default for this language, or the current
                     // English default (the classic migration rule).
                     boolean untouchedLocalized = previous != null && userValue.equals(previous.get(key));
-                    boolean untouchedEnglish = englishValue != null && englishValue.equals(userValue);
+                    boolean untouchedEnglish = fillMissing && englishValue != null && englishValue.equals(userValue);
                     if (untouchedLocalized || untouchedEnglish) {
                         refreshed.put(key, localizedValue);
                     }
@@ -91,7 +102,7 @@ final class FabricLanguageUpdater {
                 logger.info("Refreshed {} unchanged message values to messages v{} in {}",
                         refreshed.size(), currentVersion, file.getFileName());
             }
-            if (!missing.isEmpty()) {
+            if (fillMissing && !missing.isEmpty()) {
                 lines.add("");
                 lines.add(ADDED_HEADER);
                 for (String key : missing) {
@@ -116,8 +127,10 @@ final class FabricLanguageUpdater {
             if (changed) {
                 write(file, lines);
             }
-            report(LanguageFileKeys.compare(known, LanguageFileKeys.read(lines)), file, logger);
-            return new Result(missing.size(), currentVersion > userVersion);
+            if (fillMissing) {
+                report(LanguageFileKeys.compare(known, LanguageFileKeys.read(lines)), file, logger);
+            }
+            return new Result(fillMissing ? missing.size() : 0, currentVersion > userVersion);
         } catch (IOException | RuntimeException failure) {
             logger.warn("Cannot update language file {}; leaving it unchanged", file, failure);
             return Result.none();

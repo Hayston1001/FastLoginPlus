@@ -4,12 +4,12 @@
 # UTF-8 player messages. Missing or blank overrides fall back to bundled values.
 # This is the Fabric message schema version, independent of the classic files.
 
-_messages-version: 2
+_messages-version: 3
 
 # Proxy command results
 database-error: "The proxy could not access the FastLoginPlus database."
 delete-not-found: "The proxy found no FastLoginPlus record to delete."
-proxy-delete-premium-denied: "The proxy refused to delete a premium record. Run /flp cracked first."
+proxy-delete-premium-denied: "The proxy refused to delete a premium record. An admin must first run /flp cracked <player> with the target player's name."
 delete-success: "The proxy deleted the FastLoginPlus record."
 delete-fail: "The proxy could not delete the FastLoginPlus record."
 not-premium: "This account is not on the premium list."
@@ -21,9 +21,9 @@ already-exists-other: "{player} is already on the premium list."
 add-premium: "The proxy added this account to the premium list."
 add-premium-other: "The proxy added {player} to the premium list."
 
-ownership-conflict: "FastLoginPlus: this account does not match this connection's verified identity. Reconnect with the correct account or contact an admin."
+ownership-conflict: "FastLoginPlus: conflicting account information prevents ownership verification. Ask an admin to check the account."
 rename-conflict: "FastLoginPlus: multiple EasyAuth accounts match your verified identity. Contact an admin to resolve the duplicate accounts before reconnecting."
-rename-failed: "FastLoginPlus: EasyAuth could not finish following your name change. Try reconnecting later; if this continues, ask an admin to check the backend logs and storage."
+rename-failed: "FastLoginPlus: EasyAuth could not update your player name. Try reconnecting later. If this continues, ask an admin to check the backend logs and storage."
 invalid-identity: "FastLoginPlus: the proxy identity is missing or invalid. Reconnect through the trusted proxy; if this continues, contact an admin."
 bedrock-unsupported: "FastLoginPlus: this Bedrock connection is not eligible for automatic login. A trusted proxy claim and an existing completed EasyAuth account with the same Floodgate UUID are required. Linked accounts are not supported. Contact an admin."
 auth-unavailable: "FastLoginPlus: EasyAuth account verification or saving failed. Reconnect and try again; if this continues, ask an admin to check the backend logs and EasyAuth settings."
@@ -34,18 +34,18 @@ binding-save-failed: "FastLoginPlus: EasyAuth could not confirm the premium acco
 admin-command-permission: "FastLoginPlus: this admin command requires operator level 2."
 admin-command-no-carrier: "FastLoginPlus: no player is online to relay the request to the proxy. Retry when a player is connected."
 admin-premium-already: "FastLoginPlus: {player} is already premium-bound. No request was sent."
-premium-requested: "FastLoginPlus: the premium consent request was handed to the proxy for processing. If a confirmation prompt appears, run /flp premium once more. Then reconnect with your premium account to enable passwordless login. Your password is retained but not used while premium is enabled."
+premium-requested: "FastLoginPlus: your binding request was sent to the proxy. If a confirmation prompt appears, run /flp premium once more. Once approved, reconnect with your premium account to complete verification. Passwordless login requires the server to allow automatic login. Your password is retained but not used while premium login is enabled."
 cracked-login-required: "FastLoginPlus: log in to your EasyAuth account first, then run /flp cracked."
 cracked-requested: "FastLoginPlus: disabling premium login requested. Any saved password is retained; after a successful local unbind, use it to log in again. The proxy decides whether to kick you; otherwise reconnect manually. Player data is not migrated between UUIDs."
 cracked-release-confirm: "FastLoginPlus: {player} is premium-bound without a saved password. Run the same command again within 30 seconds to release the binding and allow registration again. No request was sent and the account was not changed."
 cracked-release-requested: "FastLoginPlus: disabling premium login requested and the local binding released. Reconnect and use /register to set a password. The proxy decides whether to kick you; otherwise reconnect manually."
-cracked-release-failed: "FastLoginPlus: the proxy disable request was sent, but EasyAuth could not save the local release. Local account fields were restored and the premium binding remains locally. Ask an admin to check storage, then retry /flp cracked."
-cracked-save-failed: "FastLoginPlus: the proxy disable request was sent, but EasyAuth could not save the local unbind. Local account fields were restored and the password retained. Premium binding remains locally; ask an admin to check storage, then retry /flp cracked."
-delete-premium-denied: "FastLoginPlus: {player} is premium-bound. Run /flp cracked first; an account without a saved password requires a second confirmation to allow registration again. The EasyAuth account is never deleted by /flp delete."
+cracked-release-failed: "FastLoginPlus: the request to disable premium login was sent to the proxy, but EasyAuth could not save the local change to allow registration again. Ask an admin to check storage and the account state before repeating the original command with the same arguments."
+cracked-save-failed: "FastLoginPlus: the request to disable premium login was sent to the proxy, but EasyAuth could not save the local unbinding. Ask an admin to check storage, the binding and the saved password status before repeating the original command with the same arguments."
+delete-premium-denied: "FastLoginPlus: this account has a premium binding. Run /flp cracked {player} first. If there is no saved password, a second confirmation is required to allow registration again. /flp delete never deletes the EasyAuth account."
 binding-saved-reconnect: "FastLoginPlus: binding was saved but this login could not finish. Reconnect with your premium account for passwordless login."
-binding-consent-required: "FastLoginPlus: this name has not been switched to passwordless premium login. Log in with your existing password first, then run /flp premium to complete binding."
+binding-consent-required: "FastLoginPlus: this name is not yet bound. Log in with your existing password and run /flp premium to request binding. Follow any confirmation prompts, then reconnect with your premium account to complete verification."
 premium-policy-disabled: "FastLoginPlus: automatic premium login is disabled by the server policy. A retained password does not enable unverified access to a premium-bound account; contact an administrator. Other accounts keep EasyAuth's password or registration flow."
-registration-required: "FastLoginPlus: automatic account creation is disabled. Register with EasyAuth first, then log in and run /flp premium to bind."
+registration-required: "FastLoginPlus: automatic registration is disabled. Register with EasyAuth, log in and run /flp premium to request binding. Follow any confirmation prompts, then reconnect with your premium account to complete verification."
 authenticated: "Authenticated with FastLoginPlus."
 update-available: "FastLoginPlus: new version available: %new% (current: %current%). Download: https://github.com/Hayston1001/FastLoginPlus/releases"
-same-name-cracked-recorded: "Your account has been recorded as cracked. Are you a premium player? If you were misjudged, use /flp premium to start the verification again"
+same-name-cracked-recorded: "Your player name is on the offline list. If you own the premium account with this name, log in and run /flp premium to request verification again."

@@ -58,6 +58,11 @@ final class FabricMessages {
         Map<String, String> overrides = bundled(other);
         if (Files.exists(file)) {
             try {
+                if (file.startsWith(LanguageDirectory.MESSAGES.directory(directory))
+                        && Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    FabricLanguageUpdater.update(file, ENGLISH, overrides,
+                            version -> archived(other, version), LOGGER, false);
+                }
                 overrides = LanguageMessages.load(file, selected, YAML_LOADER);
             } catch (IOException | RuntimeException invalid) {
                 LOGGER.error("Invalid Fabric message file {}; using bundled messages", file, invalid);

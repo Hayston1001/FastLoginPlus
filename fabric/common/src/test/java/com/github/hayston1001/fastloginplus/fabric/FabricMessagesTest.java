@@ -24,6 +24,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FabricMessagesTest {
 
     @Test
+    void clientLanguageUpdatesOldDefaultsWithoutFillingPartialOverrides() throws Exception {
+        Files.writeString(directory.resolve("messages_en.yml"), "authenticated: Server\n");
+        String old = resource("/messages/archive/2/messages_zh.yml").get("delete-premium-denied");
+        Files.writeString(directory.resolve("messages_zh.yml"), "_messages-version: 2\n"
+                + "premium-requested: Custom\ndelete-premium-denied: \"" + old + "\"\n");
+        var loaded = FabricMessages.languages("en", true, directory);
+        assertEquals(bundled("zh").get("delete-premium-denied"), loaded.get("delete-premium-denied", "zh_CN"));
+        assertEquals("Custom", loaded.get("premium-requested", "zh_CN"));
+        assertEquals("Server", loaded.get("authenticated", "zh_CN"));
+        Path migrated = directory.resolve("lang/messages/messages_zh.yml");
+        assertEquals(3, Files.readAllLines(migrated).size());
+        assertEquals("_messages-version: 3", Files.readAllLines(migrated).getFirst());
+        byte[] upgraded = Files.readAllBytes(migrated);
+        FabricMessages.languages("en", true, directory);
+        assertArrayEquals(upgraded, Files.readAllBytes(migrated));
+    }
+
+    @Test
     void playerOverridesFallBackToTheServerBeforeEnglish() throws Exception {
         Files.writeString(directory.resolve("messages_en.yml"), "authenticated: 'Server'\n");
         Files.writeString(directory.resolve("messages_zh_TW.yml"), "premium-requested: 'Player'\n");
@@ -43,6 +61,11 @@ class FabricMessagesTest {
         for (String code : PlayerLanguages.BUILT_IN) {
             var translated = bundled(code);
             assertEquals(source.keySet(), translated.keySet(), code);
+            assertEquals("3", translated.get("_messages-version"), code);
+            assertTrue(translated.get("delete-premium-denied").contains("/flp cracked {player}"), code);
+            assertTrue(translated.get("proxy-delete-premium-denied").contains("/flp cracked <"), code);
+            assertFalse(translated.get("cracked-release-failed").contains("/flp cracked"), code);
+            assertFalse(translated.get("cracked-save-failed").contains("/flp cracked"), code);
             assertEquals(translated, FabricMessages.load(code, directory), code);
             for (var entry : source.entrySet()) {
                 String key = entry.getKey();
@@ -108,8 +131,8 @@ class FabricMessagesTest {
         Map<String, String> english = bundled("en");
         Map<String, String> chinese = bundled("zh");
         assertEquals(english.keySet(), chinese.keySet());
-        assertEquals("2", english.get("_messages-version"));
-        assertEquals("2", chinese.get("_messages-version"));
+        assertEquals("3", english.get("_messages-version"));
+        assertEquals("3", chinese.get("_messages-version"));
         assertNotEquals(english.get("premium-requested"), chinese.get("premium-requested"));
         assertEquals(chinese.get("premium-requested"),
                 FabricMessages.load("zh", directory).get("premium-requested"));
@@ -121,7 +144,7 @@ class FabricMessagesTest {
                 .contains("retained password does not enable unverified access"));
         assertNotEquals(english.get("premium-policy-disabled"),
                 chinese.get("premium-policy-disabled"));
-        assertEquals("你的账号已被记录为盗版. 你是正版玩家吗? 如被误判可使用 /flp premium 重新发起验证",
+        assertEquals("你的玩家名已列入离线名单. 如果你拥有同名正版账号, 请在登录后执行 /flp premium 重新申请验证.",
                 chinese.get("same-name-cracked-recorded"));
         assertTrue(english.get("same-name-cracked-recorded").contains("/flp premium"));
     }
@@ -144,14 +167,16 @@ class FabricMessagesTest {
     void premiumRequestExplainsConfirmationReconnectAndDormantPasswordInBothLanguages() throws Exception {
         String english = bundled("en").get("premium-requested");
         String chinese = bundled("zh").get("premium-requested");
-        assertTrue(english.contains("premium consent request was handed to the proxy for processing."));
-        assertTrue(chinese.contains("正版同意请求已交给代理处理."));
+        assertTrue(english.contains("binding request was sent to the proxy."));
+        assertTrue(chinese.contains("正版绑定申请已发送给代理."));
         assertTrue(english.contains("If a confirmation prompt appears, run /flp premium once more."));
         assertTrue(chinese.contains("若出现确认提示, 请再执行一次 /flp premium."));
-        assertTrue(english.contains("Then reconnect with your premium account to enable passwordless login."));
-        assertTrue(chinese.contains("然后使用正版账号重新连接以启用免密登录."));
-        assertTrue(english.contains("Your password is retained but not used while premium is enabled."));
-        assertTrue(chinese.contains("密码保留, 但 premium 期间不使用."));
+        assertTrue(english.contains("Once approved, reconnect with your premium account to complete verification."));
+        assertTrue(chinese.contains("申请通过后, 请使用正版账号重新连接以完成验证."));
+        assertTrue(english.contains("requires the server to allow automatic login"));
+        assertTrue(chinese.contains("服务器允许自动登录时才可免密登录"));
+        assertTrue(english.contains("Your password is retained but not used while premium login is enabled."));
+        assertTrue(chinese.contains("原密码会保留, 但启用正版登录期间不会使用."));
         assertFalse(english.contains("consent recorded"));
         assertFalse(chinese.contains("同意已记录"));
         for (String language : new String[]{"en", "zh"}) {
@@ -308,7 +333,34 @@ class FabricMessagesTest {
     }
 
     @Test
-    void archivedDefaultsCoverBothLanguagesAtThePreviousVersion() throws Exception {
+    void versionTwoDefaultsRefreshWithoutOverwritingCustomMessages() throws Exception {
+        var logger = org.mockito.Mockito.mock(org.slf4j.Logger.class);
+        for (String code : PlayerLanguages.BUILT_IN) {
+            String file = "messages_" + code + ".yml";
+            String archive = "/messages/archive/2/" + file;
+            var previous = resource(archive);
+            var current = bundled(code);
+            assertEquals("2", previous.get("_messages-version"), code);
+            assertEquals(previous.keySet(), current.keySet(), code);
+            try (var input = getClass().getResourceAsStream(archive)) {
+                String original = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                Files.writeString(directory.resolve(file),
+                        original.replaceFirst("(?m)^authenticated: .*", "authenticated: Custom"));
+            }
+            var upgraded = FabricMessages.loadAndReportLanguage(code, directory, logger);
+            assertEquals("Custom", upgraded.get("authenticated"), code);
+            for (String key : current.keySet()) {
+                if (!"authenticated".equals(key)) {
+                    assertEquals(current.get(key), upgraded.get(key), code + ": " + key);
+                }
+            }
+            Path migrated = directory.resolve("lang/messages").resolve(file);
+            assertTrue(Files.readAllLines(migrated).contains("_messages-version: 3"), code);
+        }
+    }
+
+    @Test
+    void versionOnePredatesProxyFeedbackMessages() throws Exception {
         for (String language : new String[]{"en", "zh"}) {
             Map<String, String> archived = resource(
                     "/messages/archive/1/messages_" + language + ".yml");
