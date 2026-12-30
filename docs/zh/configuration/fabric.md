@@ -6,7 +6,7 @@
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `language` | `en` | 后端默认消息语言, 可选[内置语言](../operations/languages.md). 不支持的非空值会触发告警并使用英文 |
+| `language` | `en` | 后端默认消息语言, 可选[内置或自定义语言](../operations/languages.md). 例如 `it` 对应 `config/fastloginplus-fabric/lang/messages/messages_it.yml` |
 | `use-client-language` | `false` | 仅玩家消息跟随[客户端语言](../operations/languages.md). 登录早期提示和控制台更新通知使用 `language`. 启动和诊断日志使用英文. |
 | `debug` | `false` | 输出排障日志 |
 | `check-update` | `true` | 在后台检查新版本, 不自动下载安装 |

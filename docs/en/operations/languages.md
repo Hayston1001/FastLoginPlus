@@ -17,11 +17,16 @@ Each proxy and backend can have its own default language. Use a value from the s
 | German | `de` | `de_de` |
 | French | `fr` | `fr_fr`, `fr_ca` |
 
-For the full list of client language codes, see [Languages on the Minecraft Wiki](https://minecraft.wiki/w/Language#Languages). Use the Java Edition (JE) column under **Locale code** when adding a translation. For example, Italian clients report `it_it`. Classic platforms look for `messages_it_it.yml` first, then `messages_it.yml`.
+For the full list of client language codes, see [Languages on the Minecraft Wiki](https://minecraft.wiki/w/Language#Languages). Use the Java Edition (JE) column under **Locale code** when adding a translation. For example, Italian clients report `it_it`. With client language detection enabled, FLP looks for `messages_it_it.yml` first, then `messages_it.yml`.
 
-Classic platforms read `language` from `config.yml` and `messages_<language>.yml` from the plugin folder. You can add a custom UTF-8 file such as `messages_it.yml` and set `language: it`. Invalid codes fall back to English.
+At startup, FLP saves the built-in `messages_<language>.yml` files and moves older message files into the same directory. If both locations contain a file with the same name, FLP uses the new location and keeps the old copy.
 
-Fabric reads `language` from `config/fastloginplus-fabric.yml`. To customize a built-in language, edit `config/fastloginplus-fabric/messages_<language>.yml` and restart. Unsupported nonempty values trigger a warning and select English.
+- Classic platforms: set `language` in `config.yml` and edit `lang/messages/` in the plugin folder.
+- Fabric: set `language` in `config/fastloginplus-fabric.yml` and edit `config/fastloginplus-fabric/lang/messages/`.
+
+To add Italian, copy `messages_en.yml` to `messages_it.yml` in that instance's message directory and translate the values in UTF-8. Set `language: it` to make it the default, or keep your current default and enable client language detection. Restart the instance. If the custom default file is missing, FLP creates it from English.
+
+On Fabric, set `authenticated: ''` to hide the login success message. An empty string silences the message only. A rejected connection still closes.
 
 ## Use each player's Minecraft language
 
@@ -31,7 +36,7 @@ Once the platform reports the language for this connection, subsequent FLP messa
 
 Login proceeds without waiting for the client to report its language. Early rejection messages use the default set by `language`. Players also receive messages in that language while their client language is unavailable or if no translation file matches.
 
-The exact region takes priority, followed by the base language. For example, `es_MX` uses `es`. Clients in `zh_TW`, `zh_HK` and `zh_MO` use Traditional Chinese unless a more specific file exists. Without a matching Traditional Chinese file, they use Simplified Chinese. Matching ignores case and treats `-` and `_` alike.
+The exact region takes priority, followed by the base language. For example, `es_MX` uses `es` if there is no `messages_es_MX.yml`. Clients in `zh_TW`, `zh_HK` and `zh_MO` use Traditional Chinese unless a more specific file exists. Without a matching Traditional Chinese file, they use Simplified Chinese. Matching ignores case and treats `-` and `_` alike.
 
 If a message is missing, FLP checks the server language, then bundled English. Keep color codes and placeholders when editing translations.
 
@@ -51,9 +56,9 @@ The following console messages use the `language` setting of the current proxy o
 
 Language files carry `_messages-version`. Startup appends missing keys using the bundled selected language where available and English as fallback. Versioned migration can refresh recognizable old defaults or leaked English defaults without replacing genuinely customized values. Extra keys are retained and diagnosed, not silently deleted. Do not edit the version marker to suppress a migration.
 
-Broken YAML is reported and bundled messages are used instead of disabling the whole plugin. This does not mean your broken custom file was repaired. Fix the syntax and restart. Configuration template refresh and language-file upgrades are different mechanisms; comments/order in language overrides are preserved rather than wholly regenerated.
+FLP reports invalid YAML and leaves the file untouched. On Fabric, a broken default file falls back to its bundled translation or English. FLP skips broken client translations and continues matching the remaining files. Fix the syntax and restart.
 
-Keep message keys and replacement tokens exactly as bundled. Classic rendering uses its color/multiline conventions; Fabric has its own string-to-component handling and flat YAML restrictions. Do not assume every platform treats an empty value, multiline escape or token identically. Copy examples from that platform's generated/bundled file.
+Keep message keys and replacement tokens exactly as bundled. Use the examples generated by the platform you are configuring. Fabric requires flat YAML and handles colors and multiline text differently from classic platforms.
 
 ## Diagnostic logging
 

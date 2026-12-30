@@ -17,11 +17,16 @@
 | 德语 | `de` | `de_de` |
 | 法语 | `fr` | `fr_fr`, `fr_ca` |
 
-完整的客户端语言代码见 [Minecraft Wiki 的可用语言列表](https://zh.minecraft.wiki/w/语言#可用语言). 添加自定义翻译时, 请查看 Java 版 (JE) 一栏. 例如, 意大利语客户端上报 `it_it`, 经典平台会先查找 `messages_it_it.yml`, 再查找 `messages_it.yml`.
+完整的客户端语言代码见 [Minecraft Wiki 的可用语言列表](https://zh.minecraft.wiki/w/语言#可用语言). 添加自定义翻译时, 请查看 Java 版 (JE) 一栏. 例如, 意大利语客户端上报 `it_it`, 开启客户端语言检测后, FLP 会先查找 `messages_it_it.yml`, 再查找 `messages_it.yml`.
 
-经典平台在 `config.yml` 设置 `language`, 从插件目录加载 `messages_<语言>.yml`. 也可以添加自定义 UTF-8 文件, 例如添加 `messages_it.yml` 后设置 `language: it`. 无效代码回退英文.
+启动时, FLP 会导出内置的 `messages_<语言>.yml`, 并把旧消息文件移到同一目录. 如果新旧目录中有同名文件, FLP 使用新目录中的文件, 保留旧文件.
 
-Fabric 在 `config/fastloginplus-fabric.yml` 设置 `language`. 如需修改内置译文, 编辑 `config/fastloginplus-fabric/messages_<语言>.yml` 后重启. 填入不支持的非空值时, Fabric 会告警并使用英文.
+- 经典平台: 在 `config.yml` 设置 `language`, 编辑插件目录下 `lang/messages/` 中的文件.
+- Fabric: 在 `config/fastloginplus-fabric.yml` 设置 `language`, 编辑 `config/fastloginplus-fabric/lang/messages/` 中的文件.
+
+以添加意大利语为例, 在对应实例的消息目录中将 `messages_en.yml` 复制为 `messages_it.yml`, 翻译消息内容并以 UTF-8 保存. 要把意大利语设为默认语言, 设置 `language: it`. 也可以保留原来的默认语言, 开启客户端语言检测. 修改后重启对应实例. 如果自定义默认语言文件不存在, FLP 会用英文模板创建它.
+
+在 Fabric 上, 将 `authenticated` 设为 `''` 即可关闭登录成功提示. 空字符串只关闭消息显示. 如果登录被拒绝, 连接仍会断开.
 
 ## 跟随玩家的客户端语言
 
@@ -31,7 +36,7 @@ Fabric 在 `config/fastloginplus-fabric.yml` 设置 `language`. 如需修改内�
 
 登录不会等待客户端上报语言. 握手早期的拒绝提示使用 `language` 指定的默认语言. 如果暂时读不到客户端语言, 或找不到匹配的翻译文件, 玩家也会收到默认语言的消息.
 
-优先匹配地区文件, 再匹配基础语言. 例如, `es_MX` 使用 `es`. `zh_TW`, `zh_HK` 和 `zh_MO` 客户端优先使用各自的地区文件, 其次使用 `zh_TW` (繁体中文). 找不到对应的繁体文件时使用简体中文. 匹配时忽略大小写, `-` 和 `_` 等效.
+优先匹配地区文件, 再匹配基础语言. 例如, 找不到 `messages_es_MX.yml` 时, `es_MX` 使用 `es`. `zh_TW`, `zh_HK` 和 `zh_MO` 客户端优先使用各自的地区文件, 其次使用 `zh_TW` (繁体中文). 找不到对应的繁体文件时使用简体中文. 匹配时忽略大小写, `-` 和 `_` 等效.
 
 单条消息缺失时先查服务器默认语言, 再查内置英文. 修改译文时请保留颜色代码和占位符.
 
@@ -51,9 +56,9 @@ FLP 的启动信息, 诊断信息和异常报告等常规运行日志统一使�
 
 语言文件带 `_messages-version`. 启动时优先按内置选定语言补齐缺键, 英文兜底. 版本迁移可刷新能识别的旧默认值或误填英文默认值, 不覆盖真正自定义的值. 多余键保留并诊断, 不会静默删除. 不要手改版本标记来压制迁移.
 
-YAML 损坏会报告并使用内置消息, 不使整个插件失效, 但不代表自定义文件已修好. 应修正语法并重启. 配置模板刷新与语言升级是不同机制, 语言覆盖文件保留注释/顺序, 不会整份重生成.
+FLP 会报告 YAML 语法错误并保留原文件. 在 Fabric 上, 默认语言文件损坏时使用对应的内置译文或英文. 其他客户端语言文件损坏时, FLP 会跳过该文件, 继续匹配其余文件. 修正语法后请重启.
 
-保留消息键与替换标记拼写. 经典平台有自己的颜色/多行约定, Fabric 使用独立的字符串转组件与扁平 YAML 限制. 不要假设各平台对空值, 多行转义和标记处理完全一致, 应参照对应平台生成/内置文件.
+请保留消息键和占位符的原始拼写, 参照当前平台生成的文件修改. Fabric 只支持扁平 YAML, 颜色和多行文本的处理方式也与经典平台不同.
 
 ## 诊断日志
 
