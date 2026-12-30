@@ -20,11 +20,13 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Backend-local UTF-8 messages with per-key English fallback. */
 final class FabricMessages {
@@ -42,89 +44,146 @@ final class FabricMessages {
 
     static PlayerLanguages languages(String language, boolean detect, Path directory) {
         Map<String, String> selected = loadAndReportLanguage(language, directory, LOGGER);
+        Map<String, Map<String, String>> files = new LinkedHashMap<>();
+        Path folder = LanguageDirectory.MESSAGES.directory(directory);
+        for (String code : PlayerLanguages.BUILT_IN) {
+            Path file = export(directory, code, code);
+            if (detect && !Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                files.put(code, bundled(code));
+            } else if (detect && !file.startsWith(folder) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                // A failed migration leaves the old file readable, but never rewrite it.
+                addTranslation(files, code, file, selected, false);
+            }
+        }
         if (!detect) {
             return PlayerLanguages.single(selected);
         }
-        String locale = effectiveLanguage(language);
-        Map<String, Map<String, String>> files = new LinkedHashMap<>();
-        for (String code : PlayerLanguages.BUILT_IN) {
-            files.put(code, code.equals(locale) ? selected : playerOverrides(directory, code, selected));
+        String locale = effectiveLanguage(language, directory);
+        try (var entries = Files.newDirectoryStream(folder, "messages_*.yml")) {
+            for (Path path : entries) {
+                String name = path.getFileName().toString();
+                if (!name.matches("messages_[a-zA-Z0-9_-]+\\.yml")
+                        || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                String code = name.substring("messages_".length(), name.length() - ".yml".length());
+                if (!code.equals(locale)) {
+                    addTranslation(files, code, path, selected, true);
+                }
+            }
+        } catch (IOException | java.nio.file.DirectoryIteratorException error) {
+            LOGGER.error("Cannot list Fabric translations in {}", folder, error);
         }
+        String canonical = PlayerLanguages.bundledCode(locale);
+        files.put(canonical == null ? locale : canonical, selected);
         return new PlayerLanguages(selected, files);
     }
 
-    private static Map<String, String> playerOverrides(Path directory, String other, Map<String, String> selected) {
-        Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + other + ".yml");
-        Map<String, String> overrides = bundled(other);
-        if (Files.exists(file)) {
-            try {
-                if (file.startsWith(LanguageDirectory.MESSAGES.directory(directory))
-                        && Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                    FabricLanguageUpdater.update(file, ENGLISH, overrides,
-                            version -> archived(other, version), LOGGER, false);
-                }
-                overrides = LanguageMessages.load(file, selected, YAML_LOADER);
-            } catch (IOException | RuntimeException invalid) {
-                LOGGER.error("Invalid Fabric message file {}; using bundled messages", file, invalid);
-            }
+    private static Path export(Path directory, String code, String template) {
+        Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + code + ".yml");
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return file;
         }
-        return overrides;
+        try (InputStream input = FabricMessages.class.getResourceAsStream("/messages_" + template + ".yml")) {
+            if (input != null) {
+                Files.copy(input, file);
+            }
+        } catch (IOException error) {
+            LOGGER.warn("Cannot export Fabric translation {}", file, error);
+        }
+        return file;
+    }
+
+    private static void addTranslation(Map<String, Map<String, String>> files, String code, Path file,
+                                       Map<String, String> selected, boolean upgrade) {
+        String canonical = PlayerLanguages.bundledCode(code);
+        try {
+            if (upgrade && code.equals(canonical)) {
+                FabricLanguageUpdater.update(file, ENGLISH, bundled(code),
+                        version -> archived(code, version), LOGGER, false);
+            }
+            Map<String, String> values = LanguageMessages.load(file, selected, YAML_LOADER);
+            if (code.equals(canonical)) {
+                files.putIfAbsent(code, values);
+            } else {
+                files.put(canonical == null ? code : canonical, values);
+            }
+        } catch (IOException | RuntimeException invalid) {
+            LOGGER.error("Skipping invalid Fabric message file {}", file, invalid);
+        }
     }
 
     static Map<String, String> loadAndReportLanguage(String language, Path directory, org.slf4j.Logger logger) {
-        String locale = effectiveLanguage(language);
         LanguageDirectory.MESSAGES.migrate(directory, logger::warn);
-        Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + locale + ".yml");
+        String locale = effectiveLanguage(language, directory);
+        String canonical = PlayerLanguages.bundledCode(locale);
+        String template = canonical == null ? "en" : canonical;
+        Path file = canonical == null ? export(directory, locale, template)
+                : LanguageDirectory.MESSAGES.resolve(directory, "messages_" + locale + ".yml");
+        if (Files.isSymbolicLink(file)) {
+            logger.warn("Ignoring symbolic link for Fabric messages: {}", file);
+            return bundled(template);
+        }
         if (file.startsWith(LanguageDirectory.MESSAGES.directory(directory))) {
-            FabricLanguageUpdater.update(file, bundled("en"), bundled(locale),
-                    version -> archived(locale, version), logger);
+            FabricLanguageUpdater.update(file, ENGLISH, bundled(template),
+                    version -> archived(template, version), logger);
         }
         LanguageMessages.Result<Map<String, String>> result = LanguageMessages.loadWithFallback(
-                file, defaults(language, file), bundledFallback(language), YAML_LOADER,
+                file, defaults(template, file), bundledFallback(template), YAML_LOADER,
                 failure -> logger.error("Invalid Fabric message file {}; falling back to bundled messages",
                         file, failure));
         if (result.isFallback()) {
             logger.warn("Loaded bundled Fabric language fallback for {}", file);
         }
         if (language != null && !language.isEmpty()
-                && PlayerLanguages.bundledCode(language) == null) {
+                && !language.equals(locale) && PlayerLanguages.bundledCode(language) == null) {
             logger.warn("Unknown Fabric message language='{}'; effective language={}",
-                    language, effectiveLanguage(language));
+                    language, locale);
         }
         logger.info("Fabric message language={} (set language in fastloginplus-fabric.yml; "
-                + "restart the backend to apply changes)", effectiveLanguage(language));
+                + "restart the backend to apply changes)", locale);
         return result.getValue();
     }
 
     private static Map<String, String> bundledFallback(String language) {
-        Map<String, String> fallback = new LinkedHashMap<>(bundled("en"));
-        String code = effectiveLanguage(language);
-        if (!"en".equals(code)) {
-            fallback.putAll(bundled(code));
+        Map<String, String> fallback = new LinkedHashMap<>(ENGLISH);
+        if (!"en".equals(language)) {
+            fallback.putAll(bundled(language));
         }
         return fallback;
     }
 
-    private static String effectiveLanguage(String language) {
+    private static String effectiveLanguage(String language, Path directory) {
+        if (language == null || !language.matches("[a-zA-Z0-9_-]+")) {
+            return "en";
+        }
         String code = PlayerLanguages.bundledCode(language);
-        return code == null ? "en" : code;
+        if (code == null || language.equals(code)) {
+            return language;
+        }
+        Path alias = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + language + ".yml");
+        if (!Files.isRegularFile(alias, LinkOption.NOFOLLOW_LINKS)) {
+            return code;
+        }
+        Path canonical = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + code + ".yml");
+        return alias.equals(canonical) ? code : language;
     }
 
     static Map<String, String> load(String language, Path directory) {
-        String locale = effectiveLanguage(language);
+        String locale = effectiveLanguage(language, directory);
         Path file = LanguageDirectory.MESSAGES.resolve(directory, "messages_" + locale + ".yml");
         try {
-            return LanguageMessages.load(file, defaults(language, file), YAML_LOADER);
+            return LanguageMessages.load(file, defaults(PlayerLanguages.bundledCode(locale), file), YAML_LOADER);
         } catch (IOException error) {
             throw new IllegalStateException("Cannot load Fabric language messages", error);
         }
     }
 
     private static Map<String, String> defaults(String language, Path file) {
-        Map<String, String> defaults = new LinkedHashMap<>(bundled("en"));
+        Map<String, String> defaults = new LinkedHashMap<>(ENGLISH);
         // An absent override uses the bundled locale. A selected override file
         // with a missing key falls back to English, just like the classic loader.
-        String code = effectiveLanguage(language);
+        String code = language == null ? "en" : language;
         if (!Files.exists(file) && !"en".equals(code)) {
             defaults.putAll(bundled(code));
         }
@@ -147,12 +206,6 @@ final class FabricMessages {
             }
             values.put(entry.getKey(), text);
         }
-        defaults.forEach((key, fallback) -> {
-            String current = values.get(key);
-            if (current == null || current.isBlank()) {
-                values.put(key, fallback);
-            }
-        });
         return values;
     }
 
@@ -217,6 +270,12 @@ final class FabricMessages {
             }
         } catch (IOException error) {
             throw new IllegalStateException("Cannot read archived Fabric language " + resource, error);
+        }
+    }
+
+    static void send(Consumer<Component> destination, Component message) {
+        if (!message.getString().isEmpty()) {
+            destination.accept(message);
         }
     }
 

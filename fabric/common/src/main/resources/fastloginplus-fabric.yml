@@ -11,10 +11,13 @@
 # EasyAuth account with matching Floodgate UUID and a non-empty credential.
 # Bedrock account creation, linked login and native Floodgate bypass are unsupported.
 
-# Player messages: en, zh, zh_TW, ja, ko, es, pt_BR, ru, de, fr.
-# Customize config/fastloginplus-fabric/lang/messages/messages_<language>.yml;
-# missing keys are added and extra keys are retained and logged.
+# Startup exports en, zh, zh_TW, ja, ko, es, pt_BR, ru, de and fr to
+# config/fastloginplus-fabric/lang/messages/ without replacing your edits.
+# Add messages_it.yml and set language: it to use Italian by default.
+# A new default file starts in English. Set a message to '' to silence it.
 language: en
+# Match client locales (e.g. messages_it_IT.yml, then messages_it.yml).
+# Missing translations use the server language. Restart after editing files.
 use-client-language: false
 
 # Enable detailed diagnostic logging.

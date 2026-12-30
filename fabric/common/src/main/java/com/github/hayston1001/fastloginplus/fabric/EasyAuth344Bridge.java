@@ -261,7 +261,7 @@ final class EasyAuth344Bridge {
                     if (!Boolean.TRUE.equals(invoke(player, "easyAuth$isAuthenticated"))) {
                         throw new IllegalStateException("EasyAuth did not accept Bedrock authentication");
                     }
-                    player.sendSystemMessage(FabricMessages.forPlayer(player, "authenticated"));
+                    FabricMessages.send(player::sendSystemMessage, FabricMessages.forPlayer(player, "authenticated"));
                 });
     }
 
@@ -527,7 +527,8 @@ final class EasyAuth344Bridge {
                 LOGGER.info("Premium login not applied; the proxy declared no policy for {}",
                         player.getGameProfile().name());
             }
-            player.sendSystemMessage(FabricMessages.forPlayer(player, passwordLockMessage(claim, state)));
+            FabricMessages.send(player::sendSystemMessage,
+                    FabricMessages.forPlayer(player, passwordLockMessage(claim, state)));
             return;
         }
         PremiumGate.Action action = PremiumGate.decideVerified(claim.getConsent(), state,
@@ -538,7 +539,8 @@ final class EasyAuth344Bridge {
                 LOGGER.info("Premium login not applied; the password lock stays for {}",
                         player.getGameProfile().name());
             }
-            player.sendSystemMessage(FabricMessages.forPlayer(player, passwordLockMessage(claim, state)));
+            FabricMessages.send(player::sendSystemMessage,
+                    FabricMessages.forPlayer(player, passwordLockMessage(claim, state)));
             return;
         }
         if (action == PremiumGate.Action.REJECT) {
@@ -603,7 +605,7 @@ final class EasyAuth344Bridge {
             throw new IllegalStateException("Premium message carrier disconnected");
         }
         BindingConsentWriter.send(player, name, config.allowedProxyIds());
-        player.sendSystemMessage(FabricMessages.forPlayer(player, "premium-requested"));
+        FabricMessages.send(player::sendSystemMessage, FabricMessages.forPlayer(player, "premium-requested"));
     }
 
     /**
@@ -622,11 +624,12 @@ final class EasyAuth344Bridge {
         try {
             AccountState.Snapshot state = accountStatus(targetName);
             if (state.state() == AccountState.BOUND) {
-                feedback.accept(FabricMessages.forPlayer(recipient, "admin-premium-already", "{player}", targetName));
+                FabricMessages.send(feedback,
+                        FabricMessages.forPlayer(recipient, "admin-premium-already", "{player}", targetName));
                 return;
             }
             if (state.state() == AccountState.CONFLICT) {
-                feedback.accept(FabricMessages.forPlayer(recipient, "ownership-conflict"));
+                FabricMessages.send(feedback, FabricMessages.forPlayer(recipient, "ownership-conflict"));
                 return;
             }
             FabricConfig.StartupSettings config = FabricConfig.startup();
@@ -650,7 +653,7 @@ final class EasyAuth344Bridge {
                                             Consumer<Component> feedback,
                                             RuntimeException failure) {
         LOGGER.error("Admin premium authorization failed: actor={} target={}", actor, name, failure);
-        feedback.accept(FabricMessages.forPlayer(recipient, "auth-unavailable"));
+        FabricMessages.send(feedback, FabricMessages.forPlayer(recipient, "auth-unavailable"));
     }
 
     void cracked(ServerPlayer player) {
@@ -672,7 +675,7 @@ final class EasyAuth344Bridge {
         try {
             verifyPolicy();
             if (sourceInvoker && !Boolean.TRUE.equals(invoke(carrier, "easyAuth$isAuthenticated"))) {
-                feedback.accept(FabricMessages.forPlayer(recipient, "cracked-login-required"));
+                FabricMessages.send(feedback, FabricMessages.forPlayer(recipient, "cracked-login-required"));
                 return;
             }
             Object db = field(easyAuth, null, "DB");
@@ -680,7 +683,7 @@ final class EasyAuth344Bridge {
             AccountState.Snapshot snapshot = accountStatus(name, entry);
             state = snapshot.state();
             if (state == AccountState.CONFLICT) {
-                feedback.accept(FabricMessages.forPlayer(recipient, "ownership-conflict"));
+                FabricMessages.send(feedback, FabricMessages.forPlayer(recipient, "ownership-conflict"));
                 return;
             }
             Runnable unbind = null;
@@ -698,7 +701,8 @@ final class EasyAuth344Bridge {
                 unbind = release ? EasyAuthAccountUpdate.prepareOpen(entryType, entry, cached, update)
                         : EasyAuthAccountUpdate.prepareUnbind(entryType, entry, cached, offlineUuid(name), update);
                 if (release && !confirmCrackedRelease(actor, name)) {
-                    feedback.accept(FabricMessages.forPlayer(recipient, "cracked-release-confirm", "{player}", name));
+                    FabricMessages.send(feedback,
+                            FabricMessages.forPlayer(recipient, "cracked-release-confirm", "{player}", name));
                     return;
                 }
             }
@@ -711,11 +715,11 @@ final class EasyAuth344Bridge {
             }
             if (sourceInvoker) {
                 String message = release ? "cracked-release-requested" : "cracked-requested";
-                feedback.accept(FabricMessages.forPlayer(recipient, message, "{player}", name));
+                FabricMessages.send(feedback, FabricMessages.forPlayer(recipient, message, "{player}", name));
             }
         } catch (RuntimeException failure) {
             LOGGER.error("Cracked request failed: actor={} target={} proxyRequestSent={}", actor, name, sent, failure);
-            feedback.accept(FabricMessages.reason(recipient, failure, "auth-unavailable"));
+            FabricMessages.send(feedback, FabricMessages.reason(recipient, failure, "auth-unavailable"));
         } finally {
             LOGGER.info("Cracked request: actor={} target={} state={} release={} localUnbound={} proxyRequestSent={}",
                     actor, name, state, release, unbound, sent);
@@ -737,7 +741,8 @@ final class EasyAuth344Bridge {
         try {
             state = accountStatus(targetName).state();
             if (state == AccountState.BOUND) {
-                feedback.accept(FabricMessages.forPlayer(recipient, "delete-premium-denied", "{player}", targetName));
+                FabricMessages.send(feedback,
+                        FabricMessages.forPlayer(recipient, "delete-premium-denied", "{player}", targetName));
                 return;
             }
             // Always relayed: the proxy reports the final result to the
@@ -747,7 +752,7 @@ final class EasyAuth344Bridge {
             sent = true;
         } catch (RuntimeException failure) {
             LOGGER.error("Profile deletion request failed: actor={} target={}", actor, targetName, failure);
-            feedback.accept(FabricMessages.reason(recipient, failure, "auth-unavailable"));
+            FabricMessages.send(feedback, FabricMessages.reason(recipient, failure, "auth-unavailable"));
         } finally {
             LOGGER.info("Profile deletion request: actor={} target={} state={} proxyRequestSent={}",
                     actor, targetName, state, sent);
@@ -817,7 +822,7 @@ final class EasyAuth344Bridge {
                     if (!Boolean.TRUE.equals(invoke(player, "easyAuth$isAuthenticated"))) {
                         throw new IllegalStateException("EasyAuth did not accept the premium authentication state");
                     }
-                    player.sendSystemMessage(FabricMessages.forPlayer(player, "authenticated"));
+                    FabricMessages.send(player::sendSystemMessage, FabricMessages.forPlayer(player, "authenticated"));
                     if (FabricConfig.isDebug()) {
                         LOGGER.info("Completed EasyAuth premium login for {}", player.getGameProfile().name());
                     }

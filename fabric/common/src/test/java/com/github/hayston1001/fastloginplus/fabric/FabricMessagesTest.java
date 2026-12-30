@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -103,12 +104,12 @@ class FabricMessagesTest {
     }
 
     @Test
-    void unknownLanguageWarnsOnceAndLoadsEnglishMessages() throws Exception {
+    void invalidLanguageWarnsOnceAndLoadsEnglishMessages() throws Exception {
         org.slf4j.Logger logger = org.mockito.Mockito.mock(org.slf4j.Logger.class);
-        Map<String, String> loaded = FabricMessages.loadAndReportLanguage("unsupported", directory, logger);
+        Map<String, String> loaded = FabricMessages.loadAndReportLanguage("../it", directory, logger);
         assertEquals(bundled("en"), loaded);
         org.mockito.Mockito.verify(logger).warn(
-                "Unknown Fabric message language='{}'; effective language={}", "unsupported", "en");
+                "Unknown Fabric message language='{}'; effective language={}", "../it", "en");
         org.mockito.Mockito.verify(logger).info("Fabric message language={} "
                 + "(set language in fastloginplus-fabric.yml; restart the backend to apply changes)", "en");
         org.mockito.Mockito.verifyNoMoreInteractions(logger);
@@ -253,7 +254,7 @@ class FabricMessagesTest {
     }
 
     @Test
-    void missingAndBlankOverrideKeysFallBack() throws Exception {
+    void emptyMessagesAreSilentAndMissingKeysFallBack() throws Exception {
         Files.writeString(directory.resolve("messages_en.yml"),
                 "premium-requested: \"Custom message\"\n"
                         + "binding-login-required: \"\"\n"
@@ -261,16 +262,70 @@ class FabricMessagesTest {
                 StandardCharsets.UTF_8);
         Map<String, String> messages = FabricMessages.load("en", directory);
         assertEquals("Custom message", messages.get("premium-requested"));
-        assertEquals(bundled("en").get("binding-login-required"),
-                messages.get("binding-login-required"));
-        assertEquals(bundled("en").get("binding-consent-required"),
-                messages.get("binding-consent-required"));
+        assertEquals("", messages.get("binding-login-required"));
+        assertEquals("", messages.get("binding-consent-required"));
+        var delivered = new java.util.ArrayList<String>();
+        for (String key : List.of("binding-login-required", "premium-requested")) {
+            FabricMessages.send(component -> delivered.add(component.getString()),
+                    net.minecraft.network.chat.Component.literal(messages.get(key)));
+        }
+        assertEquals(List.of("Custom message"), delivered);
         assertEquals(bundled("en").get("same-name-cracked-recorded"),
                 messages.get("same-name-cracked-recorded"));
         assertEquals(bundled("en").get("premium-policy-disabled"),
                 messages.get("premium-policy-disabled"));
         assertEquals(bundled("en").get("admin-premium-already"),
                 messages.get("admin-premium-already"));
+    }
+
+    @Test
+    void exportsAllTemplatesAndSeedsNewDefaultWithoutOverwritingEdits() throws Exception {
+        Path folder = directory.resolve("lang/messages");
+        FabricMessages.languages("it", false, directory);
+        for (String code : PlayerLanguages.BUILT_IN) {
+            assertTrue(Files.isRegularFile(folder.resolve("messages_" + code + ".yml")));
+        }
+        Path custom = folder.resolve("messages_it.yml");
+        assertArrayEquals(Files.readAllBytes(folder.resolve("messages_en.yml")), Files.readAllBytes(custom));
+        Files.writeString(custom, "authenticated: Benvenuto\n");
+        var loaded = FabricMessages.languages("it", false, directory);
+        assertEquals("Benvenuto", loaded.get("authenticated", "zh_CN"));
+        assertEquals(bundled("en").get("premium-requested"), loaded.get("premium-requested", null));
+        byte[] edited = Files.readAllBytes(custom);
+        FabricMessages.languages("it", false, directory);
+        assertArrayEquals(edited, Files.readAllBytes(custom));
+    }
+
+    @Test
+    void selectedAliasWinsOverExportedTemplateAndSilentDefaultsSurviveRestart() throws Exception {
+        Files.writeString(directory.resolve("messages_pt-br.yml"), "authenticated: ''\npremium-requested: Alias\n");
+        for (int i = 0; i < 2; i++) {
+            var languages = FabricMessages.languages("pt-br", true, directory);
+            assertEquals("", languages.get("authenticated", null));
+            assertEquals("", languages.get("authenticated", "pt_BR"));
+            assertEquals("Alias", languages.get("premium-requested", "pt_BR"));
+        }
+    }
+
+    @Test
+    void customPacksMatchRegionsAndLeavePartialTranslationsIntact() throws Exception {
+        Files.writeString(directory.resolve("messages_it.yml"), "authenticated: Ciao\n");
+        Files.writeString(directory.resolve("messages_it_IT.yml"), "authenticated: Salve\n");
+        Files.writeString(directory.resolve("messages_zh-HK.yml"), "authenticated: HK\npremium-requested: ''\n");
+        Files.writeString(directory.resolve("messages_es.yml"), "broken:\n  nested: invalid\n");
+        Files.writeString(directory.resolve("messages_es_MX.yml"), "authenticated: Hola\n");
+        Files.writeString(directory.resolve("messages_pt-br.yml"), "authenticated: Alias\n");
+        Files.writeString(directory.resolve("messages_fr.yml"), "authenticated: Bonjour\n");
+        var languages = FabricMessages.languages("fr", true, directory);
+        assertEquals("Salve", languages.get("authenticated", "IT-it"));
+        assertEquals("Ciao", languages.get("authenticated", "it_CH"));
+        assertEquals("HK", languages.get("authenticated", "zh_hk"));
+        assertEquals("", languages.get("premium-requested", "zh_hk"));
+        assertEquals("Hola", languages.get("authenticated", "es_mx"));
+        assertEquals("Bonjour", languages.get("authenticated", "es_es"));
+        assertEquals("Alias", languages.get("authenticated", "PT_BR"));
+        assertEquals(languages.get("premium-requested", null), languages.get("premium-requested", "it_it"));
+        assertEquals("authenticated: Ciao\n", Files.readString(directory.resolve("lang/messages/messages_it.yml")));
     }
 
     @Test

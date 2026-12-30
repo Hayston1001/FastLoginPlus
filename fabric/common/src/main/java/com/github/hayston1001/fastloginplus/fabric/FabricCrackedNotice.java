@@ -112,7 +112,7 @@ final class FabricCrackedNotice {
                                 Consumer<net.minecraft.network.chat.Component> render,
                                 Consumer<byte[]> acknowledge, String proxyIds) {
         queue.renderAfterJoin(identity,
-                () -> render.accept(FabricMessages.forPlayer(player, "same-name-cracked-recorded")),
+                () -> FabricMessages.send(render, FabricMessages.forPlayer(player, "same-name-cracked-recorded")),
                 () -> acknowledge.accept(queue.acknowledgement(proxyIds).encode()));
     }
 }

@@ -92,7 +92,10 @@ final class FabricFeedbackReceiver {
             LOGGER.warn("Received relay feedback from unknown proxy id: {}", feedback.proxyId());
             return;
         }
-        LOGGER.info("Proxy result for {}: {}", feedback.playerName(), resultMessage(feedback));
+        String result = resultMessage(feedback);
+        if (!result.isEmpty()) {
+            LOGGER.info("Proxy result for {}: {}", feedback.playerName(), result);
+        }
     }
 
     static String resultMessage(Feedback feedback) {

@@ -186,7 +186,8 @@ public final class FastLoginFabric implements ModInitializer {
                             } catch (RuntimeException rejected) {
                                 LOGGER.warn("Premium binding rejected for {}",
                                         player.getGameProfile().name(), rejected);
-                                player.sendSystemMessage(FabricMessages.reason(player, rejected, "auth-unavailable"));
+                                FabricMessages.send(player::sendSystemMessage,
+                                        FabricMessages.reason(player, rejected, "auth-unavailable"));
                                 return 0;
                             }
                         }).then(adminPlayerArgument()
@@ -195,8 +196,7 @@ public final class FastLoginFabric implements ModInitializer {
                         .then(literal("cracked").executes(context -> {
                             var source = context.getSource();
                             if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-                                source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(),
-                                        "admin-command-permission"), false);
+                                reply(source, "admin-command-permission");
                                 return 0;
                             }
                             bridge.cracked(source.getPlayerOrException());
@@ -208,6 +208,11 @@ public final class FastLoginFabric implements ModInitializer {
                                         StringArgumentType.getString(context, "player"), bridge, true)))));
     }
 
+    private static void reply(CommandSourceStack source, String key) {
+        FabricMessages.send(message -> source.sendSuccess(() -> message, false),
+                FabricMessages.forPlayer(source.getPlayer(), key));
+    }
+
     private static RequiredArgumentBuilder<CommandSourceStack, String> adminPlayerArgument() {
         return RequiredArgumentBuilder.<CommandSourceStack, String>argument("player", FabricCommandArguments.word())
                 .suggests(FabricCommandArguments.adminPlayerSuggestions());
@@ -216,14 +221,14 @@ public final class FastLoginFabric implements ModInitializer {
     private static int adminAccountCommand(CommandSourceStack source, String name,
                                            EasyAuth344Bridge bridge, boolean delete) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(), "admin-command-permission"), false);
+            reply(source, "admin-command-permission");
             return 0;
         }
         var carrier = source.getPlayer();
         if (carrier == null) {
             var players = source.getServer().getPlayerList().getPlayers();
             if (players.isEmpty()) {
-                source.sendSuccess(() -> FabricMessages.text("admin-command-no-carrier"), false);
+                reply(source, "admin-command-no-carrier");
                 return 0;
             }
             carrier = players.getFirst();
@@ -240,14 +245,14 @@ public final class FastLoginFabric implements ModInitializer {
 
     private static int adminPremium(CommandSourceStack source, String targetName, EasyAuth344Bridge bridge) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendSuccess(() -> FabricMessages.forPlayer(source.getPlayer(), "admin-command-permission"), false);
+            reply(source, "admin-command-permission");
             return 0;
         }
         var carrier = source.getPlayer();
         if (carrier == null) {
             var players = source.getServer().getPlayerList().getPlayers();
             if (players.isEmpty()) {
-                source.sendSuccess(() -> FabricMessages.text("admin-command-no-carrier"), false);
+                reply(source, "admin-command-no-carrier");
                 return 0;
             }
             carrier = players.getFirst();
@@ -374,9 +379,12 @@ public final class FastLoginFabric implements ModInitializer {
         long intervalHours = Math.max(1, settings.updateCheckInterval());
         updateExecutor.scheduleWithFixedDelay(() -> {
             if (checker.checkForUpdates()) {
-                LOGGER.warn(FabricMessages.plain("update-available",
+                String notice = FabricMessages.plain("update-available",
                         "%new%", checker.getLatestVersion(),
-                        "%current%", checker.getCurrentVersion()));
+                        "%current%", checker.getCurrentVersion());
+                if (!notice.isEmpty()) {
+                    LOGGER.warn(notice);
+                }
             }
         }, 3L, intervalHours * 3600L, TimeUnit.SECONDS);
     }
