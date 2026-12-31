@@ -8,7 +8,7 @@ The `web` section exists in both shipped templates (backend `config.yml` and pro
 | `web.host` | `127.0.0.1` | Bind address. `127.0.0.1` = local access only, `0.0.0.0` = all IPv4 interfaces, `::` = all interfaces (IPv4+IPv6). A blank value falls back to `127.0.0.1` with a warning. |
 | `web.port` | `8080` | HTTP port of the panel. |
 | `web.token` | `''` | Access token, minimum 16 characters. Empty on first start: FLP generates one and saves it back to `config.yml`. |
-| `web.lang` | `'en'` | Default panel language: `en` or `zh` built in; any other value loads `webui_<lang>.json` from the plugin folder (missing keys fall back to English). The per-browser language switch overrides this default. |
+| `web.lang` | `'en'` | Default panel language. Built-in options are `en` and `zh`. For a custom language, place `lang/webui/webui_<lang>.json` in the plugin folder. Missing keys fall back to English. The browser's language selection overrides this default. See [automatic migration](../operations/languages.md#automatic-migration). |
 | `web.corsAllowedOrigins` | `[]` | Extra browser origins allowed to call the panel API cross-origin. Keep empty; the panel is a same-origin single-admin UI. |
 
 Folia is not supported yet: the panel's toggle and kick actions depend on region-thread scheduling, which is not adapted yet. `web.enabled=true` on Folia only logs a warning and the panel does not start.

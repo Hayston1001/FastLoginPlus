@@ -2,9 +2,15 @@
 
 ## Select a language
 
-Classic platforms use `language` in their own `config.yml`, loading `messages_<language>.yml` from that process's plugin folder. Built-in languages are `en` and `zh`. Custom codes such as `ja` are allowed with a matching UTF-8 file; invalid codes fall back to English. A proxy and backend can use different languages because each owns its own messages.
+On classic platforms, set `language` in each server's `config.yml`. The proxy and backend can use different languages. FLP includes `en` and `zh`. For a custom language such as `ja`, save the UTF-8 file as `lang/messages/messages_ja.yml` in the plugin folder and set `language: ja`. Invalid codes fall back to English.
 
-Fabric uses `language` in `config/fastloginplus-fabric.yml` and optional overrides in `config/fastloginplus-fabric/messages_en.yml` or `messages_zh.yml`. It supports `en`/`zh`; other nonempty selections warn and use English. Restart to apply changes.
+On Fabric, set `language` in `config/fastloginplus-fabric.yml`. To customize messages, edit `messages_en.yml` or `messages_zh.yml` in `config/fastloginplus-fabric/lang/messages/`. Fabric supports `en` and `zh`; other nonempty values trigger a warning and use English. Restart the backend to apply changes.
+
+## Automatic migration
+
+At startup, FLP moves `messages_*.yml` from the plugin folder into `lang/messages/` and `webui_*.json` into `lang/webui/` before creating defaults. This includes custom packs. Fabric moves only message files from `config/fastloginplus-fabric/`. Configuration files stay in place.
+
+If both locations contain the same filename, FLP keeps both copies, logs a warning and uses the one under `lang/`. Compare the files and copy any translations you want to keep into the active file. If a move fails, FLP reads the old file when available and retries on the next startup.
 
 ## Missing and outdated messages
 

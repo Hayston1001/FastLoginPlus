@@ -50,13 +50,13 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | `mojang-retry-count` | `3` | Standalone: total attempts per request |
 | `mojang-retry-delay` | `500` | Standalone: base retry delay in milliseconds |
 | `ip-addresses` | Empty | Local outbound request addresses; on proxy backends only used for some Paper lookups |
-| `mojang-request-limit` | `600` | Direct name lookups per 10 minutes, 0 to 600; 0 requires an HTTP proxy |
-| `proxies` | Empty | HTTP proxies for Mojang requests, such as `host:port` |
+| `mojang-request-limit` | `600` | Direct name lookups per 10 minutes; ignored when `proxies` is set. Without proxies, 0 resets to 600 |
+| `proxies` | Empty | [HTTP proxies](network.md) for all HTTP/HTTPS requests FLP sends from this server, including update checks |
 | `autoLoginFloodgate` | `false` | Standalone: allow supported Floodgate automatic login |
 | `autoRegisterFloodgate` | `false` | Standalone: allow Floodgate registration; automatic login must also be allowed |
 | `allowFloodgateNameConflict` | `false` | Standalone: permit eligible unlinked Bedrock names to conflict with premium Java names |
 
-`autoLoginFloodgate` and `autoRegisterFloodgate` accept `false`, `true`, `linked` or `no-conflict`; see [Geyser and Floodgate](../integrations/bedrock.md). Proxy backends receive Floodgate policy from the proxy. On a proxy backend, `ip-addresses`, `mojang-request-limit` and `proxies` only apply to relevant Paper lookup paths.
+`autoLoginFloodgate` and `autoRegisterFloodgate` accept `false`, `true`, `linked` or `no-conflict`; see [Geyser and Floodgate](../integrations/bedrock.md). Proxy backends receive Floodgate policy from the proxy. Configure HTTP proxies separately on each backend and on the Minecraft proxy.
 
 ## FLP database
 

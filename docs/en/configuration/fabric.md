@@ -7,6 +7,7 @@ File: `config/fastloginplus-fabric.yml` on the Fabric backend. Stop the server t
 | `language` | `en` | Backend message language: `en` or `zh`; other nonempty values warn and use English |
 | `debug` | `false` | Enable diagnostic logs |
 | `check-update` | `true` | Check for new releases in the background; does not download or install them |
+| `proxies` | `[]` | [HTTP proxies](network.md) for this backend's FLP update checks. Velocity has its own list |
 | `update-check-interval` | `24` | Update check interval in hours; values below 1 use 24 |
 | `allowed-proxy-ids` | Empty | Trusted Velocity proxy UUIDs, comma-separated; obtain them from the proxy's `plugins/fastloginplus/proxyId.txt` |
 

@@ -50,13 +50,13 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 | `mojang-retry-count` | `3` | 独立服: 请求总尝试次数 |
 | `mojang-retry-delay` | `500` | 独立服: 重试基础等待时间, 毫秒 |
 | `ip-addresses` | 空 | 本地请求出口地址; 代理后端仅适用部分 Paper 查询 |
-| `mojang-request-limit` | `600` | 每 10 分钟直连名字查询数, 范围 0 到 600; 0 必须配置 HTTP 代理 |
-| `proxies` | 空 | Mojang HTTP 请求代理列表, 例如 `host:port` |
+| `mojang-request-limit` | `600` | 每 10 分钟直连查名次数. 配置 `proxies` 后忽略此项, 未配置时 0 重置为 600 |
+| `proxies` | 空 | 本服 FLP 发起的所有 HTTP/HTTPS 请求使用的 [HTTP 代理](network.md), 包括更新检查 |
 | `autoLoginFloodgate` | `false` | 独立服: 允许受支持的 Floodgate 自动登录 |
 | `autoRegisterFloodgate` | `false` | 独立服: 允许 Floodgate 自动注册, 还要求允许自动登录 |
 | `allowFloodgateNameConflict` | `false` | 独立服: 允许符合规则的未关联 Bedrock 名字与正版 Java 名字冲突 |
 
-`autoLoginFloodgate` 和 `autoRegisterFloodgate` 接受 `false`, `true`, `linked` 或 `no-conflict`; 支持范围见 [Geyser 与 Floodgate](../integrations/bedrock.md). 代理后端的 Floodgate 策略由代理决定. `ip-addresses`, `mojang-request-limit` 和 `proxies` 在代理后端仅供适用的 Paper 查询路径使用.
+`autoLoginFloodgate` 和 `autoRegisterFloodgate` 接受 `false`, `true`, `linked` 或 `no-conflict`; 支持范围见 [Geyser 与 Floodgate](../integrations/bedrock.md). 代理后端的 Floodgate 策略由代理决定. 各后端与 Minecraft 代理端分别配置 HTTP 代理.
 
 ## FLP 数据库
 

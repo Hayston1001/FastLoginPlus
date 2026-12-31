@@ -2,9 +2,15 @@
 
 ## 选择语言
 
-经典平台在自己的 `config.yml` 设置 `language`, 从该进程插件目录加载 `messages_<语言>.yml`. 内置 `en` 和 `zh`, 可以用 `ja` 等自定义代码配合 UTF-8 文件. 无效代码回退英文. 代理与后端可使用不同语言, 因为各自负责自己的消息.
+经典平台在各自的 `config.yml` 中设置 `language`, 代理和后端可以使用不同语言. FLP 内置 `en` 和 `zh`. 如需自定义日语翻译, 将 UTF-8 文件保存到插件目录下的 `lang/messages/messages_ja.yml`, 再设置 `language: ja`. 无效的语言代码会回退到英文.
 
-Fabric 在 `config/fastloginplus-fabric.yml` 设置 `language`, 可在 `config/fastloginplus-fabric/messages_en.yml` 或 `messages_zh.yml` 覆盖. 支持 `en`/`zh`, 其他非空值告警并使用英文, 重启后应用.
+Fabric 在 `config/fastloginplus-fabric.yml` 中设置 `language`. 如需自定义消息, 编辑 `config/fastloginplus-fabric/lang/messages/` 下的 `messages_en.yml` 或 `messages_zh.yml`. Fabric 支持 `en` 和 `zh`, 其他非空值会触发警告并使用英文. 重启后端后生效.
+
+## 自动迁移语言文件
+
+启动时, FLP 先将插件根目录下的 `messages_*.yml` 移到 `lang/messages/`, 将 `webui_*.json` 移到 `lang/webui/`, 再生成缺少的默认文件. 自定义语言包也会一起迁移. Fabric 只迁移 `config/fastloginplus-fabric/` 下的消息文件. 配置文件位置不变.
+
+如果新旧目录中有同名文件, FLP 会保留两份并输出警告, 使用 `lang/` 下的文件. 请对比两份文件, 将要保留的翻译补到新文件中. 如果移动失败, FLP 会继续读取可用的旧文件, 下次启动时重试.
 
 ## 缺失与过期消息
 

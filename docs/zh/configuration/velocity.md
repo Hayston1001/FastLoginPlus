@@ -46,8 +46,8 @@
 | `mojang-retry-count` | `3` | 名字查询总尝试次数, 不控制代理原生会话验证 |
 | `mojang-retry-delay` | `500` | 名字查询重试基础等待时间, 毫秒 |
 | `ip-addresses` | 空 | 本地请求出口地址 |
-| `mojang-request-limit` | `600` | 每 10 分钟直连名字查询数, 范围 0 到 600; 0 必须配置 HTTP 代理 |
-| `proxies` | 空 | Mojang HTTP 请求代理列表, 例如 `host:port` |
+| `mojang-request-limit` | `600` | 每 10 分钟直连查名次数. 配置 `proxies` 后忽略此项, 未配置时 0 重置为 600 |
+| `proxies` | 空 | Velocity 端 FLP 发起的所有 HTTP/HTTPS 请求使用的 [HTTP 代理](network.md). Velocity 自身的会话验证不受影响 |
 | `autoLoginFloodgate` | `false` | 允许受支持的 Floodgate 自动登录 |
 | `autoRegisterFloodgate` | `false` | 允许 Floodgate 自动注册, 还要求允许自动登录 |
 | `allowFloodgateNameConflict` | `false` | 允许符合规则的未关联 Bedrock 名字与正版 Java 名字冲突 |
