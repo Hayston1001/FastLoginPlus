@@ -151,9 +151,8 @@ mojang-retry-delay: 500
 #   - 192-168-0-2
 ip-addresses:
 
-# Max Mojang name->UUID requests per 10 minutes
-# Range: 0..600 per outgoing IP. Values are clamped; 0 disables direct requests
-# and requires at least one HTTP proxy below, otherwise the limit resets to 600.
+# Direct name lookups per 10 minutes per IP.
+# Ignored when proxies are configured. Otherwise 0 resets to 600 (maximum).
 mojang-request-limit: 600
 
 # ========================================
@@ -217,7 +216,8 @@ ServerRSAPublicKeyFile:
 # ========================================
 # Proxies
 # ========================================
-# HTTP proxies for Mojang API requests (workaround for rate limits)
+# HTTP proxies for all FLP HTTP/HTTPS requests, including Mojang and update checks.
+# A non-empty list rotates from the first request and never falls back to direct access.
 # proxies:
 #   - 'xyz.com:1337'
 proxies:

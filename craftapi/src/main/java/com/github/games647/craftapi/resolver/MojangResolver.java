@@ -105,6 +105,7 @@ public class MojangResolver extends AbstractResolver implements AuthResolver, Pr
     String hasJoinedUrlRaw = HAS_JOINED_URL_RAW;
 
     private ProxySelector proxySelector = ProxySelector.getDefault();
+    private boolean requireProxy;
 
     private int maxNameRequests = MAX_NAME_REQUESTS_LIMIT;
     private RateLimiter profileLimiter = new TickingRateLimiter(
@@ -230,7 +231,7 @@ public class MojangResolver extends AbstractResolver implements AuthResolver, Pr
         }
 
         // a configured limit of 0 means: never send a direct lookup, always go through a proxy
-        boolean viaProxy = !profileLimiter.tryAcquire();
+        boolean viaProxy = requireProxy || !profileLimiter.tryAcquire();
         // The sticky flag only selects the endpoint for a *new* request.  A request already in flight keeps
         // the endpoint it started with, so two lookups that both hit 403 on the primary cannot make each
         // other believe that "both endpoints" were already tried.
@@ -252,7 +253,7 @@ public class MojangResolver extends AbstractResolver implements AuthResolver, Pr
      */
     private Optional<Profile> queryProfile(String name, String url, boolean viaProxy, boolean viaBackupEndpoint)
             throws IOException, RateLimitException {
-        HttpURLConnection conn = viaProxy ? getProxyConnection(url) : getConnection(url);
+        HttpURLConnection conn = viaProxy && !requireProxy ? getProxyConnection(url) : getConnection(url);
 
         int responseCode;
         try {
@@ -369,15 +370,32 @@ public class MojangResolver extends AbstractResolver implements AuthResolver, Pr
         }
     }
 
-    private HttpURLConnection getProxyConnection(String url) throws RateLimitException, IOException {
+    @Override
+    protected HttpURLConnection getConnection(String url) throws IOException {
+        if (!requireProxy) {
+            return super.getConnection(url);
+        }
+        Proxy proxy = selectProxy(url);
+        if (proxy.type() == Type.DIRECT) {
+            throw new IOException("No HTTP proxy available");
+        }
+        return getConnection(url, proxy);
+    }
+
+    private Proxy selectProxy(String url) {
         List<Proxy> selectedProxies = proxySelector.select(URI.create(url));
-        if (selectedProxies.isEmpty() || selectedProxies.get(0).type() == Type.DIRECT) {
+        return selectedProxies.isEmpty() ? Proxy.NO_PROXY : selectedProxies.get(0);
+    }
+
+    private HttpURLConnection getProxyConnection(String url) throws RateLimitException, IOException {
+        Proxy proxy = selectProxy(url);
+        if (proxy.type() == Type.DIRECT) {
             // no proxy configured or the selector resolved to a direct connection
             throw new RateLimitException();
         }
 
         // the complete url - including the requested player name - has to be forwarded to the proxy
-        return getConnection(url, selectedProxies.get(0));
+        return getConnection(url, proxy);
     }
 
     /**
@@ -400,6 +418,13 @@ public class MojangResolver extends AbstractResolver implements AuthResolver, Pr
      */
     public void setProxySelector(ProxySelector proxySelector) {
         this.proxySelector = proxySelector;
+    }
+
+    /**
+     * @param requireProxy whether all requests, including session verification, must use a proxy
+     */
+    public void setRequireProxy(boolean requireProxy) {
+        this.requireProxy = requireProxy;
     }
 
     /**

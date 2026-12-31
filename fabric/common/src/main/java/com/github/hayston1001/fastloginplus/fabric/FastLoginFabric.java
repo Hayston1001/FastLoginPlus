@@ -364,7 +364,7 @@ public final class FastLoginFabric implements ModInitializer {
             return;
         }
         FabricUpdateChecker checker = new FabricUpdateChecker(
-                LOGGER, modVersion("fastloginplus_fabric"), settings.debug());
+                LOGGER, modVersion("fastloginplus_fabric"), settings.debug(), settings.proxies());
         updateExecutor = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "FastLoginPlus update check");
             thread.setDaemon(true);

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -60,10 +61,20 @@ class FabricConfigTest {
     }
 
     @Test
+    void httpProxiesSurviveRefreshAndIncompleteConfigDisablesUpdates() throws Exception {
+        Files.writeString(yaml(), "proxies: ['localhost:8080', '127.0.0.1:3128']\n");
+        List<String> expected = List.of("localhost:8080", "127.0.0.1:3128");
+        assertEquals(expected, FabricConfig.readFile(directory, logger).get("proxies"));
+        assertEquals(expected, FabricConfig.readFile(directory, logger).get("proxies"));
+        Files.writeString(yaml(), "check-update: true\nproxies: [\n");
+        assertEquals(false, FabricConfig.readFile(directory, logger).get("check-update"));
+    }
+
+    @Test
     void firstStartCreatesDirectoryAndExactTemplateThenSecondStartKeepsBytes() throws Exception {
         Path config = directory.resolve("new/config");
         assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
-                "debug", false, "check-update", true, "update-check-interval", 24),
+                "debug", false, "check-update", true, "update-check-interval", 24, "proxies", List.of()),
                 FabricConfig.readFile(config, logger));
         Path yaml = config.resolve("fastloginplus-fabric.yml");
         byte[] first = Files.readAllBytes(yaml);
@@ -188,7 +199,7 @@ class FabricConfigTest {
             assertEquals("", FabricConfig.loadAtStartup().allowedProxyIds());
             messages.verify(() -> FabricMessages.load("en"));
             assertEquals(Map.of("language", "en", "allowed-proxy-ids", "",
-                    "debug", "false", "check-update", "true", "update-check-interval", "24"),
+                    "debug", "false", "check-update", "true", "update-check-interval", "24", "proxies", List.of()),
                     FlatYamlReader.read(Files.readAllLines(yaml())).values());
         }
     }

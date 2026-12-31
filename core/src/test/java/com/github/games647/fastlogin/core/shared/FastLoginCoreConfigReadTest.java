@@ -13,14 +13,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -34,6 +43,61 @@ class FastLoginCoreConfigReadTest {
 
     @TempDir
     Path folder;
+
+    @Test
+    void sessionAndUpdateChecksShareTheConfiguredProxyRotation() throws Exception {
+        InetAddress local = InetAddress.getByName("127.0.0.1");
+        try (ServerSocket first = new ServerSocket(0, 1, local);
+             ServerSocket second = new ServerSocket(0, 1, local)) {
+            String yaml = "check-update: true\nproxies:\n  - '127.0.0.1:" + first.getLocalPort()
+                    + "'\n  - '127.0.0.1:" + second.getLocalPort() + "'\n";
+            Files.write(folder.resolve("config.yml"), yaml.getBytes(StandardCharsets.UTF_8));
+            FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class));
+            try {
+                FutureTask<String> session = rejectTunnel(first);
+                assertThrows(IOException.class, () -> core.getResolver().hasJoined("Notch", "hash", null));
+                assertTrue(session.get(5, TimeUnit.SECONDS).startsWith("CONNECT sessionserver.mojang.com:443 "));
+                FutureTask<String> update = rejectTunnel(second);
+                assertFalse(core.getUpdateChecker().checkForUpdates());
+                assertTrue(update.get(5, TimeUnit.SECONDS).startsWith("CONNECT api.github.com:443 "));
+            } finally {
+                core.close();
+            }
+        }
+    }
+
+    private static FutureTask<String> rejectTunnel(ServerSocket listener) throws IOException {
+        listener.setSoTimeout(5000);
+        FutureTask<String> task = new FutureTask<>(() -> {
+            try (Socket socket = listener.accept()) {
+                socket.setSoTimeout(5000);
+                BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        socket.getInputStream(), StandardCharsets.US_ASCII));
+                String request = reader.readLine();
+                String header;
+                while ((header = reader.readLine()) != null && !header.isEmpty()) {
+                    // Consume the CONNECT headers.
+                }
+                socket.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                return request;
+            }
+        });
+        new Thread(task, "test-http-proxy").start();
+        return task;
+    }
+
+    @Test
+    void invalidProxyListBlocksRequestsAcrossRefresh() throws Exception {
+        String yaml = "check-update: true\nproxies: ['localhost:0', 'localhost:65536', 'bad']\n";
+        Files.write(folder.resolve("config.yml"), yaml.getBytes(StandardCharsets.UTF_8));
+        FastLoginCore<?, ?, ?> core = loadCore(mock(Logger.class));
+        try {
+            assertThrows(IOException.class, () -> core.getResolver().findProfile("Notch"));
+            assertFalse(core.getUpdateChecker().checkForUpdates());
+        } finally {
+            core.close();
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"'bad-prefix'", "' bad'", "'a`b'", "'名单'", "true", "123", "[abc]", "{x: y}",

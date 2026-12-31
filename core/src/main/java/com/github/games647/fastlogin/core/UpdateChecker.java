@@ -12,6 +12,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
+import com.github.hayston1001.fastloginplus.shared.HttpProxies;
 import com.github.hayston1001.fastloginplus.shared.update.VersionComparator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,9 +31,15 @@ public class UpdateChecker {
     private final Logger logger;
     private final String currentVersion;
     private final boolean debug;
+    private final HttpProxies proxies;
     private volatile String latestVersion;
 
     public UpdateChecker(Logger logger, String currentVersion, boolean debug) {
+        this(logger, currentVersion, debug, new HttpProxies(java.util.Collections.emptyList(), logger::warn));
+    }
+
+    public UpdateChecker(Logger logger, String currentVersion, boolean debug, HttpProxies proxies) {
+        this.proxies = proxies;
         this.logger = logger;
         this.currentVersion = currentVersion;
         this.debug = debug;
@@ -74,7 +81,7 @@ public class UpdateChecker {
     private String fetchLatestTag() throws Exception {
         boolean candidate = VersionComparator.isCandidate(currentVersion);
         URL url = new URL(API_URL + (candidate ? "?per_page=100" : "/latest"));
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        HttpURLConnection conn = proxies.open(url);
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(5000);

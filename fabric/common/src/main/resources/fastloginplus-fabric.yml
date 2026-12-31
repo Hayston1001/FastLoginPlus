@@ -22,6 +22,10 @@ debug: false
 # Check GitHub Releases for updates in the background.
 check-update: true
 
+# HTTP proxies for all HTTP/HTTPS requests from this backend (update checks).
+# Non-empty lists rotate without direct fallback. Example: ['127.0.0.1:8080']
+proxies: []
+
 # Hours between update checks. Values below 1 fall back to 24.
 update-check-interval: 24
 

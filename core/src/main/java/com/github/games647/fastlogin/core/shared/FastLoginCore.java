@@ -11,9 +11,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Proxy;
-import java.net.Proxy.Type;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,7 +34,6 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 
 import com.github.games647.craftapi.resolver.MojangResolver;
-import com.github.games647.craftapi.resolver.http.RotatingProxySelector;
 import com.github.games647.fastlogin.core.CommonUtil;
 import com.github.games647.fastlogin.core.ProxyAgnosticMojangResolver;
 import com.github.games647.fastlogin.core.antibot.AntiBotService;
@@ -54,6 +50,7 @@ import com.github.games647.fastlogin.core.hooks.PasswordGenerator;
 import com.github.games647.fastlogin.core.storage.MySQLStorage;
 import com.github.games647.fastlogin.core.storage.SQLStorage;
 import com.github.games647.fastlogin.core.storage.SQLiteStorage;
+import com.github.hayston1001.fastloginplus.shared.HttpProxies;
 import com.github.hayston1001.fastloginplus.shared.config.ConfigurationFiles;
 import com.github.hayston1001.fastloginplus.shared.config.ConfigRefresher;
 import com.github.hayston1001.fastloginplus.shared.message.LanguageDirectory;
@@ -221,6 +218,10 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
     private void loadConfiguration() throws IOException {
         saveDefaultFile("config.yml", configTemplate);
         config = loadFile("config.yml");
+        Object routes = config.get("proxies");
+        if (routes != null && !(routes instanceof List)) {
+            throw new IOException("Expected a list of host:port entries for proxies");
+        }
         // Refreshing a malformed section could replace it with the empty prefix on the next start.
         if (!SQLStorage.isValidTablePrefix(config.get("table-prefix", null))) {
             return;
@@ -324,24 +325,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
         this.sessionProbe = new SessionServerProbe(resolver, SESSION_PROBE_CACHE_MS);
 
         antiBot = createAntiBotService(config.getSection("anti-bot"));
-        // validate entries — a missing colon or non-numeric port
-        // would otherwise crash the whole plugin startup
-        Set<Proxy> proxies = new HashSet<>();
-        for (String proxyEntry : config.getStringList("proxies")) {
-            String[] parts = proxyEntry.split(":");
-            if (parts.length != 2) {
-                plugin.getLog().warn("Invalid proxies entry '{}' — expected host:port, skipping",
-                        proxyEntry);
-                continue;
-            }
-            try {
-                proxies.add(new Proxy(Type.HTTP,
-                        new InetSocketAddress(parts[0], Integer.parseInt(parts[1]))));
-            } catch (NumberFormatException ex) {
-                plugin.getLog().warn("Invalid proxies entry '{}' — port is not a number, skipping",
-                        proxyEntry);
-            }
-        }
+        HttpProxies proxies = new HttpProxies(config.getList("proxies"), plugin.getLog()::warn);
 
         Collection<InetAddress> addresses = new HashSet<>();
         for (String localAddress : config.getStringList("ip-addresses")) {
@@ -365,14 +349,15 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
                     configuredLimit, MojangResolver.MAX_NAME_REQUESTS_LIMIT, mojangRequestLimit);
         }
 
-        if (mojangRequestLimit == 0 && proxies.isEmpty()) {
+        if (mojangRequestLimit == 0 && !proxies.required()) {
             plugin.getLog().warn("mojang-request-limit is 0 (never query Mojang directly) but no"
                     + " proxies are configured - using {} instead", MojangResolver.MAX_NAME_REQUESTS_LIMIT);
             mojangRequestLimit = MojangResolver.MAX_NAME_REQUESTS_LIMIT;
         }
 
         resolver.setMaxNameRequests(mojangRequestLimit);
-        resolver.setProxySelector(new RotatingProxySelector(proxies));
+        resolver.setProxySelector(proxies);
+        resolver.setRequireProxy(proxies.required());
         resolver.setOutgoingAddresses(addresses);
 
         if (config.getBoolean("check-update")) {
@@ -380,7 +365,7 @@ public class FastLoginCore<P extends C, C, T extends PlatformPlugin<C>> {
             if (currentVersion == null) {
                 currentVersion = "unknown";
             }
-            updateChecker = new UpdateChecker(plugin.getLog(), currentVersion, isDebug());
+            updateChecker = new UpdateChecker(plugin.getLog(), currentVersion, isDebug(), proxies);
         }
     }
 

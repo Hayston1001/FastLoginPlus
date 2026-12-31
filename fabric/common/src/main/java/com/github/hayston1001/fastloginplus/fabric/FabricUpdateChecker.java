@@ -5,6 +5,7 @@
  */
 package com.github.hayston1001.fastloginplus.fabric;
 
+import com.github.hayston1001.fastloginplus.fabric.shared.HttpProxies;
 import com.github.hayston1001.fastloginplus.fabric.shared.update.VersionComparator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -16,6 +17,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Checks GitHub Releases for a newer FastLoginPlus version.
@@ -28,9 +30,11 @@ final class FabricUpdateChecker {
     private final Logger logger;
     private final String currentVersion;
     private final boolean debug;
+    private final HttpProxies proxies;
     private volatile String latestVersion;
 
-    FabricUpdateChecker(Logger logger, String currentVersion, boolean debug) {
+    FabricUpdateChecker(Logger logger, String currentVersion, boolean debug, List<?> entries) {
+        this.proxies = new HttpProxies(entries, logger::warn);
         this.logger = logger;
         this.currentVersion = currentVersion;
         this.debug = debug;
@@ -69,7 +73,7 @@ final class FabricUpdateChecker {
     private String fetchLatestTag() throws Exception {
         boolean candidate = VersionComparator.isCandidate(currentVersion);
         URL url = new URL(API_URL + (candidate ? "?per_page=100" : "/latest"));
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        HttpURLConnection connection = proxies.open(url);
         connection.setRequestMethod("GET");
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(5000);

@@ -56,7 +56,8 @@ class FabricMessagesTest {
         FlatYamlReader.Result configuration = FlatYamlReader.read(FabricConfig.templateLines());
         assertEquals(0, configuration.unsupportedLine());
         assertEquals(java.util.Set.of("language", "allowed-proxy-ids", "debug",
-                "check-update", "update-check-interval"), configuration.values().keySet());
+                "check-update", "update-check-interval", "proxies"), configuration.values().keySet());
+        assertEquals(java.util.List.of(), configuration.values().get("proxies"));
         assertEquals("en", configuration.values().get("language"));
         assertEquals("", configuration.values().get("allowed-proxy-ids"));
     }

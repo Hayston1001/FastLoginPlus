@@ -165,8 +165,7 @@ ip-addresses:
 
 # [only paper if behind proxy]
 # Direct name lookups per 10 minutes per IP.
-# Range: 0..600. Values are clamped; 0 disables direct requests and requires
-# at least one HTTP proxy below, otherwise the limit resets to 600.
+# Ignored when proxies are configured. Otherwise 0 resets to 600 (maximum).
 mojang-request-limit: 600
 
 # ========================================
@@ -227,7 +226,8 @@ ServerRSAPublicKeyFile:
 # ========================================
 # Proxies [only paper if behind proxy]
 # ========================================
-# HTTP proxies for Mojang API requests.
+# HTTP proxies for all FLP HTTP/HTTPS requests, including Mojang and update checks.
+# A non-empty list rotates from the first request and never falls back to direct access.
 # proxies:
 #   - 'xyz.com:1337'
 proxies:

@@ -309,6 +309,27 @@ class MojangResolverHttpTest {
     }
 
     @Test
+    void mandatoryProxyCoversFirstLookupAndSessionEvenWithDirectBudget() throws Exception {
+        resolver.setRequireProxy(true);
+        resolver.hasJoinedUrlRaw = endpoints.primaryUrl() + "hasJoined?username=%s&serverId=%s";
+        try (ProxyServer proxy = new ProxyServer()) {
+            resolver.setProxySelector(new RotatingProxySelector(Collections.singleton(proxy.asProxy())));
+            assertTrue(resolver.findProfile("Notch").isPresent());
+            proxy.setResponder(name -> LocalHttp.Reply.status(204));
+            assertFalse(resolver.hasJoined("Notch", "hash", null).isPresent());
+            assertEquals(2, proxy.requests().size());
+            assertTrue(proxy.requests().get(1).contains("hasJoined?username=Notch"));
+            proxy.setResponder(name -> LocalHttp.Reply.status(429));
+            assertThrows(RateLimitException.class, () -> resolver.findProfile("Steve"));
+            assertEquals(3, proxy.requests().size());
+        }
+        resolver.setProxySelector(new RotatingProxySelector(Collections.emptyList()));
+        assertThrows(IOException.class, () -> resolver.findProfile("Alex"));
+        assertThrows(IOException.class, () -> resolver.hasJoined("Alex", "hash", null));
+        assertTrue(endpoints.primaryRequests().isEmpty());
+    }
+
+    @Test
     void zeroLimitSendsEveryLookupThroughTheProxy() throws Exception {
         resolver.setMaxNameRequests(0);
 

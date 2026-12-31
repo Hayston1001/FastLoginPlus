@@ -50,7 +50,8 @@ final class FabricConfig {
                         stringValue(file, "allowed-proxy-ids", ""),
                         booleanValue(file, "check-update", true),
                         intValue(file, "update-check-interval", 24),
-                        booleanValue(file, "debug", false));
+                        booleanValue(file, "debug", false),
+                        (List<?>) file.getOrDefault("proxies", List.of()));
             } catch (RuntimeException unreadable) {
                 startupFailure = unreadable;
             }
@@ -96,6 +97,8 @@ final class FabricConfig {
             }
             values = normalize(values, logger);
             if (parsed.unsupportedLine() != 0) {
+                // Parsing stopped before we could establish the complete outbound policy.
+                values.put("check-update", false);
                 logger.warn("Unsupported YAML in {} at line {}; keeping earlier values and skipping template refresh",
                         file, parsed.unsupportedLine());
             } else if (!created) {
@@ -121,6 +124,11 @@ final class FabricConfig {
 
     private static Map<String, Object> normalize(Map<String, Object> values, Logger logger) {
         Map<String, Object> normalized = new LinkedHashMap<>(values);
+        if ("".equals(values.get("proxies"))) {
+            normalized.put("proxies", List.of());
+        } else if (values.containsKey("proxies") && !(values.get("proxies") instanceof List<?>)) {
+            throw new IllegalArgumentException("Expected a list of host:port entries for proxies");
+        }
         normalized.put("debug", normalizeBoolean(values, "debug", false, logger));
         normalized.put("check-update", normalizeBoolean(values, "check-update", true, logger));
         normalized.put("update-check-interval",
@@ -207,7 +215,15 @@ final class FabricConfig {
 
     /** Frozen at SERVER_STARTED; file edits require a backend restart. */
     record StartupSettings(String allowedProxyIds, boolean checkUpdate,
-                           int updateCheckInterval, boolean debug) {
+                           int updateCheckInterval, boolean debug, List<?> proxies) {
+
+        StartupSettings {
+            proxies = List.copyOf(proxies);
+        }
+
+        StartupSettings(String allowedProxyIds, boolean checkUpdate, int updateCheckInterval, boolean debug) {
+            this(allowedProxyIds, checkUpdate, updateCheckInterval, debug, List.of());
+        }
 
         StartupSettings(String allowedProxyIds) {
             this(allowedProxyIds, true, 24, false);
