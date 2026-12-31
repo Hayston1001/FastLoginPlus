@@ -12,6 +12,10 @@ English | [简体中文](https://github.com/Hayston1001/FastLoginPlus/blob/main/
 
 **Connecting verified Minecraft identities with your server's authentication plugin.** An actively maintained fork of [FastLogin](https://github.com/TuxCoding/FastLogin).
 
+> **Already using FastLogin?** [Read the migration guide](https://hayston.gitbook.io/flp-wiki/migration)
+> * **Database**: Keep your player lists by copying the SQLite file or connecting to your existing MySQL/MariaDB database.
+> * **Configuration**: FLP can reuse compatible settings and fill in new ones. Nevertheless, it is still recommended to review the contents of the new `config.yml`.
+
 FastLoginPlus can provide passwordless login for verified Java owners and supported Floodgate players while keeping password authentication for other accounts. Identity verification, server policy and local account ownership determine the login method; a premium username alone never proves ownership.
 
 ## Features
@@ -32,12 +36,6 @@ FastLoginPlus can provide passwordless login for verified Java owners and suppor
 * **Proxy-side SQLite support**: BungeeCord and Velocity bundle the SQLite JDBC driver, suitable for small single-proxy servers
 * **Enhanced anti-bot protection**: Per-IP rate limits, burst detection, temporary bans and a trusted IP allowlist
 * **[Web management panel](https://hayston.gitbook.io/flp-wiki/web-management-panel/setup)**: Query and manage player data
-
-> [!NOTE]
-> **Already using FastLogin?** [Read the migration guide](https://hayston.gitbook.io/flp-wiki/migration)
->
-> * **Database**: Keep your player lists by copying the SQLite file or connecting to your existing MySQL/MariaDB database.
-> * **Configuration**: FLP can reuse compatible settings and fill in new ones. Nevertheless, it is still recommended to review the contents of the new `config.yml`.
 
 ## Supported authentication plugins
 

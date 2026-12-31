@@ -12,6 +12,10 @@
 
 **连接经过验证的 Minecraft 身份与服务器认证插件.** 基于 [FastLogin](https://github.com/TuxCoding/FastLogin) 的活跃维护分支.
 
+> **正在用 FastLogin?** [查看迁移指南](https://hayston.gitbook.io/flp-wiki/zh/migration)
+> * **数据库**: 复制 SQLite 文件或继续连接原来的 MySQL/MariaDB, 就能沿用玩家名单.
+> * **配置文件**: FLP 可以沿用兼容的旧设置并补齐新增项. 但仍建议核对新版 `config.yml` 内容.
+
 FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Floodgate 玩家免密登录, 同时为其他账号保留密码认证. 登录方式由身份验证, 服务器策略和本地账号归属共同决定, 正版用户名本身不是所有权证明.
 
 ## 功能
@@ -32,12 +36,6 @@ FastLoginPlus 可以让通过验证的 Java 正版持有人和受支持的 Flood
 * **代理端 SQLite 支持**: BungeeCord 和 Velocity 内置 SQLite JDBC 驱动, 适用于单代理小型服
 * **反机器人增强**: 每 IP 速率限制, 突发检测, 临时封禁, 可信 IP 白名单
 * **[Web 管理面板](https://hayston.gitbook.io/flp-wiki/zh/web-guan-li-mian-ban/setup)**: 用于玩家数据查询和操作
-
-> [!NOTE]
-> **正在用 FastLogin?** [查看迁移指南](https://hayston.gitbook.io/flp-wiki/zh/migration)
->
-> * **数据库**: 复制 SQLite 文件或继续连接原来的 MySQL/MariaDB, 就能沿用玩家名单.
-> * **配置文件**: FLP 可以沿用兼容的旧设置并补齐新增项. 但仍建议核对新版 `config.yml` 内容.
 
 ## 支持的认证插件
 
