@@ -2,6 +2,23 @@
 
 English | [简体中文](CHANGELOG_zh.md)
 
+## v1.6.0-rc3
+
+`v1.6.0-rc2...v1.6.0-rc3`
+
+### Network and proxies
+
+- **`proxies` covers all outgoing HTTP requests**: In addition to Mojang name lookups, this now includes session checks performed by FLP in standalone mode and update checks on all platforms. The Fabric backend adds a `proxies` option. Database connections and requests from other plugins are not affected
+- When `proxies` is non-empty, FLP rotates through the proxies starting from the first request and never falls back to a direct connection if they fail, and ignores `mojang-request-limit`. Premium login may fail when proxies are unavailable
+
+### Login and accounts
+
+- Fixed an issue where, with both `offline-whitelist` and `secondAttemptCracked` enabled, a player not on the list could be logged in directly as cracked after failing premium verification, bypassing the offline whitelist. Players with an existing record are still handled as before
+
+### Languages
+
+- **Language file locations**: Message files `messages_*.yml` moved to `lang/messages/`, and admin panel language packs `webui_*.json` moved to `lang/webui/`. On startup, custom language files from the old locations are automatically moved into the new directories. If a file with the same name already exists in the new directory, the new file is used and the old file is kept
+
 ## v1.6.0-rc2
 
 `v1.6.0-rc1...v1.6.0-rc2`
