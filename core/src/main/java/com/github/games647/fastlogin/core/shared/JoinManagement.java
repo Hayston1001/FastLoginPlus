@@ -143,7 +143,11 @@ public abstract class JoinManagement<P extends C, C, S extends LoginSource> {
 
     private void performNewPlayerLogin(String username, S source, StoredProfile profile) {
         try {
-            if (shouldFallBackToCracked(username)) {
+            // A name without a known record must still pass the offline whitelist.
+            // Known records take the existing-player path above and may still use
+            // the fallback; a new premium name can instead verify through the
+            // lookup below.
+            if (!booleanConfig("offline-whitelist") && shouldFallBackToCracked(username)) {
                 if (core.isDebug()) {
                     core.getPlugin().getLog().info(
                             "Falling back to cracked login for {} after a settled failed verification", username);

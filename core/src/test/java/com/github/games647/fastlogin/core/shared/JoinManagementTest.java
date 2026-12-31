@@ -341,6 +341,78 @@ class JoinManagementTest {
     }
 
     @Test
+    void offlineWhitelistBlocksNewPlayerFallback() throws Exception {
+        StoredProfile profile = newRow();
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(core.getDefiniteFailures("TestUser")).thenReturn(1);
+        when(config.get("secondAttemptCracked")).thenReturn(true);
+        when(config.get("offline-whitelist")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(false);
+        when(config.get("autoRegister")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(1);
+        when(config.get("mojang-retry-delay")).thenReturn(0L);
+        when(core.getMessage("offline-whitelist-kick-message")).thenReturn("offline-whitelist");
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser")).thenReturn(Optional.empty());
+
+        TestJoinManagement mgmt = createManagement();
+        TestSource source = new TestSource();
+        mgmt.onLogin("TestUser", source);
+
+        assertEquals("offline-whitelist", source.kicked);
+        assertEquals(0, mgmt.crackedSessions);
+        assertEquals(0, mgmt.premiumRequests);
+        assertFalse(profile.isSameNameCracked());
+        verify(storage, never()).saveQuietly(any());
+    }
+
+    @Test
+    void offlineWhitelistStillLetsNewPremiumNameVerifyAfterFailure() throws Exception {
+        StoredProfile profile = newRow();
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(core.getDefiniteFailures("TestUser")).thenReturn(1);
+        when(config.get("secondAttemptCracked")).thenReturn(true);
+        when(config.get("offline-whitelist")).thenReturn(true);
+        when(config.get("nameChangeCheck")).thenReturn(false);
+        when(config.get("autoRegister")).thenReturn(false);
+        when(config.get("mojang-retry-count")).thenReturn(1);
+        when(config.get("mojang-retry-delay")).thenReturn(0L);
+        MojangResolver resolver = mock(MojangResolver.class);
+        when(core.getResolver()).thenReturn(resolver);
+        when(resolver.findProfile("TestUser"))
+                .thenReturn(Optional.of(new Profile(UUID.randomUUID(), "TestUser")));
+
+        TestJoinManagement mgmt = createManagement();
+        TestSource source = new TestSource();
+        mgmt.onLogin("TestUser", source);
+
+        assertNull(source.kicked);
+        assertEquals(1, mgmt.premiumRequests);
+        assertEquals(0, mgmt.crackedSessions);
+        assertFalse(profile.isSameNameCracked());
+        verify(storage, never()).saveQuietly(any());
+    }
+
+    @Test
+    void offlineWhitelistStillAllowsKnownPlayerFallback() {
+        StoredProfile profile = existingRow(UUID.randomUUID(), false, false);
+        when(storage.loadProfile("TestUser")).thenReturn(profile);
+        when(core.getDefiniteFailures("TestUser")).thenReturn(1);
+        when(config.get("secondAttemptCracked")).thenReturn(true);
+        when(config.get("offline-whitelist")).thenReturn(true);
+
+        TestJoinManagement mgmt = createManagement();
+        TestSource source = new TestSource();
+        mgmt.onLogin("TestUser", source);
+
+        assertNull(source.kicked);
+        assertEquals(1, mgmt.crackedSessions);
+        assertTrue(profile.isSameNameCracked());
+        verify(storage).saveQuietly(profile);
+    }
+
+    @Test
     void mistypedConfigValuesFallBackInsteadOfAbortingTheLogin() {
         // a wrong type must degrade to the bundled default instead of throwing
         // out of the per-login path
