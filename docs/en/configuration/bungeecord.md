@@ -50,8 +50,8 @@ Limits reject connections and do not replace a firewall. Check real IP forwardin
 | `mojang-retry-count` | `3` | Total name-lookup attempts; does not control native proxy session verification |
 | `mojang-retry-delay` | `500` | Base retry delay in milliseconds |
 | `ip-addresses` | Empty | Local outbound request addresses |
-| `mojang-request-limit` | `600` | Direct name lookups per 10 minutes; 0 requires an HTTP proxy |
-| `proxies` | Empty | HTTP proxies for Mojang requests, such as `host:port` |
+| `mojang-request-limit` | `600` | Direct name lookups per 10 minutes; ignored when `proxies` is set. Without proxies, 0 resets to 600 |
+| `proxies` | Empty | [HTTP proxies](network.md) for all HTTP/HTTPS requests FLP sends on BungeeCord. BungeeCord handles its own session verification separately |
 | `autoLoginFloodgate` | `false` | Allow supported Floodgate automatic login |
 | `autoRegisterFloodgate` | `false` | Allow automatic registration; automatic login must also be allowed |
 | `allowFloodgateNameConflict` | `false` | Permit eligible unlinked Bedrock names to conflict with premium Java names |

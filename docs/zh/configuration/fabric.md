@@ -7,6 +7,7 @@
 | `language` | `en` | 后端消息语言, 支持 `en` 和 `zh`; 其他非空值使用英文并告警 |
 | `debug` | `false` | 输出排障日志 |
 | `check-update` | `true` | 在后台检查新版本, 不自动下载安装 |
+| `proxies` | `[]` | 本后端 FLP 检查更新时使用的 [HTTP 代理](network.md). Velocity 端需单独配置 |
 | `update-check-interval` | `24` | 更新检查间隔, 单位为小时; 小于 1 时使用 24 |
 | `allowed-proxy-ids` | 空 | 受信任的 Velocity 代理 UUID, 多个 UUID 用逗号分隔; 从代理 `plugins/fastloginplus/proxyId.txt` 获取 |
 

@@ -28,10 +28,24 @@ Invalid limits/durations are diagnosed and normalized; use positive sensible val
 | `mojang-retry-delay` | `500` | Base delay in milliseconds; exponential backoff capped at 10 seconds |
 | `mojang-request-limit` | `600` | Direct name requests per 10 minutes, clamped to `0..600` |
 | `ip-addresses` | Empty | Configured local outbound addresses for requests; not arbitrary public IP impersonation |
-| `proxies` | Empty | HTTP request proxies, entries such as `host:port`; not Minecraft backend routing |
+| `proxies` | Empty | HTTP proxies for all outgoing HTTP/HTTPS requests made by this FLP instance |
 
-On FLP's standalone path, retry settings cover name lookup and its session verification. On proxies they cover FLP name lookup, **not** the proxy software's native session handshake. Rate-limit errors are not blindly retried like transient I/O errors. `0` direct requests requires a configured HTTP proxy; without one the limit is reset to 600.
+On FLP's standalone path, retry settings cover name lookup and its session verification. On proxies they cover FLP name lookup, **not** the proxy software's native session handshake. Rate-limit errors are not blindly retried like transient I/O errors.
 
-Backend retry settings do not control proxy requests. Some Paper compatibility paths can still use backend `ip-addresses`, `mojang-request-limit` and `proxies` settings.
+Backend retry settings do not control proxy requests. Some Paper compatibility paths can still use backend `ip-addresses` and `mojang-request-limit` settings.
+
+## HTTP proxies
+
+Set `proxies` separately on each server that runs FLP. Use HTTP proxies that support HTTPS tunnels (`CONNECT`). Replace the example addresses with your own:
+
+```yaml
+proxies:
+  - '127.0.0.1:8080'
+  - '127.0.0.1:8081'
+```
+
+FLP rotates through valid entries from the first request, including Mojang lookups, session checks performed by FLP and GitHub update checks. If a proxy fails or all entries are invalid, FLP never falls back to a direct connection. This can interrupt premium login. The list has no effect on database connections, other plugins or requests made by the server software itself.
+
+With a nonempty list, FLP ignores `mojang-request-limit`. Leave `proxies` empty to keep the default network behavior. In that case, a direct lookup limit of `0` resets to `600`.
 
 An unreachable or rate-limited lookup is not a cracked verdict. Check DNS, TLS, outbound rules and service availability. Disabling account protection or repeatedly reconnecting can make a rate-limit incident worse.

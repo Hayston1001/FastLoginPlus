@@ -50,8 +50,8 @@ BungeeCord 版 FLP 内置 SQLite、MySQL 和 MariaDB JDBC 驱动. 默认使用 S
 | `mojang-retry-count` | `3` | 名字查询总尝试次数, 不控制代理原生会话验证 |
 | `mojang-retry-delay` | `500` | 基础重试等待时间, 毫秒 |
 | `ip-addresses` | 空 | 本地请求出口地址 |
-| `mojang-request-limit` | `600` | 每 10 分钟直连名字查询数; 0 要求配置 HTTP 代理 |
-| `proxies` | 空 | Mojang HTTP 请求代理, 例如 `host:port` |
+| `mojang-request-limit` | `600` | 每 10 分钟直连查名次数. 配置 `proxies` 后忽略此项, 未配置时 0 重置为 600 |
+| `proxies` | 空 | BungeeCord 端 FLP 发起的所有 HTTP/HTTPS 请求使用的 [HTTP 代理](network.md). BungeeCord 自身的会话验证不受影响 |
 | `autoLoginFloodgate` | `false` | 允许受支持的 Floodgate 自动登录 |
 | `autoRegisterFloodgate` | `false` | 允许自动注册, 同时要求允许自动登录 |
 | `allowFloodgateNameConflict` | `false` | 允许符合规则的未关联 Bedrock 名字冲突 |
