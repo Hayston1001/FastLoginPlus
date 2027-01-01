@@ -18,7 +18,7 @@ Language files carry `_messages-version`. Startup appends missing keys using the
 
 Broken YAML is reported and bundled messages are used instead of disabling the whole plugin. This does not mean your broken custom file was repaired. Fix the syntax and restart. Configuration template refresh and language-file upgrades are different mechanisms; comments/order in language overrides are preserved rather than wholly regenerated.
 
-Keep message keys and replacement tokens exactly as bundled. Classic rendering uses its color/multiline conventions; Fabric has its own string-to-component handling and flat YAML restrictions. Do not assume every platform treats an empty value, multiline escape or token identically. Copy examples from that platform's generated/bundled file.
+Keep message keys and replacement tokens exactly as bundled. Classic rendering uses its color/multiline conventions; Fabric supports `&` color codes in player messages (logs stay plain). Do not assume every platform treats an empty value, multiline escape or token identically. Copy examples from that platform's generated/bundled file.
 
 ## Diagnostic logging
 
