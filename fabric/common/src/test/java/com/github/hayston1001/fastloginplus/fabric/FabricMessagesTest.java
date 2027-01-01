@@ -5,9 +5,13 @@
  */
 package com.github.hayston1001.fastloginplus.fabric;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -275,6 +279,43 @@ class FabricMessagesTest {
             var current = new java.util.HashSet<>(bundled(language).keySet());
             current.removeAll(FabricFeedbackReceiverTest.PROXY_KEYS);
             assertEquals(current, archived.keySet(), language);
+        }
+    }
+
+    @Test
+    void ampersandColorsRenderInPlayerMessagesWithoutChangingPlainLogsOrReplacements() throws Exception {
+        Map<String, String> custom = new LinkedHashMap<>(bundled("en"));
+        custom.put("admin-command-permission",
+                "&cRed &aGreen &lBold &rPlain &x&f&1&2&3&4&5Hex {player}");
+        Field field = FabricMessages.class.getDeclaredField("messages");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        try {
+            field.set(null, custom);
+            Component message = FabricMessages.text("admin-command-permission",
+                    "{player}", "Steve&aLiteral");
+            String text = message.getString();
+            assertFalse(text.contains("§"), text);
+            assertEquals("Red Green Bold Plain Hex Steve&aLiteral", text);
+            assertTrue(text.contains("&aLiteral"));
+
+            var siblings = message.getSiblings();
+            assertEquals("Red ", siblings.get(0).getString());
+            assertEquals(TextColor.RED, siblings.get(0).getStyle().getColor());
+            assertEquals("Green ", siblings.get(1).getString());
+            assertEquals(TextColor.GREEN, siblings.get(1).getStyle().getColor());
+            assertTrue(siblings.get(2).getStyle().isBold());
+            assertEquals(TextColor.GREEN, siblings.get(2).getStyle().getColor());
+            assertTrue(siblings.get(3).getStyle().isEmpty());
+            var hexPart = siblings.stream().filter(c -> c.getString().startsWith("Hex")).findFirst().orElseThrow();
+            assertEquals(0xf12345, hexPart.getStyle().getColor().getValue());
+
+            assertTrue(FabricMessages.plain("admin-command-permission").startsWith("&cRed"));
+            String builtin = bundled("en").get("admin-command-no-carrier");
+            assertEquals(Component.literal(builtin), FabricMessages.text("admin-command-no-carrier"));
+            assertEquals(Style.EMPTY, FabricMessages.text("admin-command-no-carrier").getStyle());
+        } finally {
+            field.set(null, previous);
         }
     }
 
