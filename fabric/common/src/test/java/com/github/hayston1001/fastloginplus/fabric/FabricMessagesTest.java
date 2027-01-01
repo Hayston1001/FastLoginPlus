@@ -6,9 +6,15 @@
 package com.github.hayston1001.fastloginplus.fabric;
 
 import com.github.hayston1001.fastloginplus.fabric.shared.message.PlayerLanguages;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -276,6 +282,64 @@ class FabricMessagesTest {
                 messages.get("premium-policy-disabled"));
         assertEquals(bundled("en").get("admin-premium-already"),
                 messages.get("admin-premium-already"));
+    }
+
+    @Test
+    void ampersandColorsBecomeStylesWhilePlainLogsAndSilentMessagesStayIntact() throws Exception {
+        Files.writeString(directory.resolve("messages_en.yml"),
+                "admin-command-permission: '&cRed &aGreen &lBold &nUnder &rPlain &x&f&1&2&3&4&5Hex {player}'\n"
+                        + "authenticated: '&c'\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(directory.resolve("messages_zh.yml"),
+                "admin-command-permission: '&4深红 {player}'\n",
+                StandardCharsets.UTF_8);
+        var loaded = FabricMessages.languages("en", true, directory);
+
+        Field field = FabricMessages.class.getDeclaredField("messages");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        try {
+            field.set(null, loaded);
+            Component message = FabricMessages.text("admin-command-permission",
+                    "{player}", "Steve&aLiteral");
+            String plainText = message.getString();
+            assertFalse(plainText.contains("§"), plainText);
+            assertEquals("Red Green Bold Under Plain Hex Steve&aLiteral", plainText);
+            assertTrue(plainText.contains("&aLiteral"));
+
+            var siblings = message.getSiblings();
+            assertEquals("Red ", siblings.get(0).getString());
+            assertEquals(TextColor.RED, siblings.get(0).getStyle().getColor());
+            assertEquals("Green ", siblings.get(1).getString());
+            assertEquals(TextColor.GREEN, siblings.get(1).getStyle().getColor());
+            assertTrue(siblings.get(2).getStyle().isBold());
+            assertEquals(TextColor.GREEN, siblings.get(2).getStyle().getColor());
+            assertTrue(siblings.get(3).getStyle().isUnderlined());
+            assertTrue(siblings.get(4).getStyle().isEmpty());
+            var hexPart = siblings.stream().filter(c -> c.getString().startsWith("Hex")).findFirst().orElseThrow();
+            assertEquals(0xf12345, hexPart.getStyle().getColor().getValue());
+
+            assertTrue(FabricMessages.plain("admin-command-permission").contains("&cRed"));
+
+            ServerPlayer player = org.mockito.Mockito.mock(ServerPlayer.class);
+            ClientInformation info = org.mockito.Mockito.mock(ClientInformation.class);
+            org.mockito.Mockito.when(player.clientInformation()).thenReturn(info);
+            org.mockito.Mockito.when(info.language()).thenReturn("zh_cn");
+            Component localized = FabricMessages.forPlayer(player, "admin-command-permission",
+                    "{player}", "小明");
+            assertEquals("深红 小明", localized.getString());
+            assertEquals(TextColor.DARK_RED, localized.getSiblings().get(0).getStyle().getColor());
+
+            var delivered = new java.util.ArrayList<String>();
+            FabricMessages.send(c -> delivered.add(c.getString()), FabricMessages.text("authenticated"));
+            assertTrue(delivered.isEmpty());
+
+            Component builtin = FabricMessages.text("cracked-login-required");
+            assertTrue(builtin.getSiblings().isEmpty(), String.valueOf(builtin.getSiblings()));
+            assertEquals(Style.EMPTY, builtin.getStyle());
+        } finally {
+            field.set(null, previous);
+        }
     }
 
     @Test

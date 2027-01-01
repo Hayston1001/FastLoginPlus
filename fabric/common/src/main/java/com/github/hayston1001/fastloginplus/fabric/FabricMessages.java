@@ -5,12 +5,17 @@
  */
 package com.github.hayston1001.fastloginplus.fabric;
 
+import com.github.hayston1001.fastloginplus.fabric.shared.MessageColors;
 import com.github.hayston1001.fastloginplus.fabric.shared.config.ConfigurationFiles;
 import com.github.hayston1001.fastloginplus.fabric.shared.message.LanguageDirectory;
 import com.github.hayston1001.fastloginplus.fabric.shared.message.LanguageMessages;
 import com.github.hayston1001.fastloginplus.fabric.shared.message.PlayerLanguages;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.io.BufferedReader;
@@ -280,14 +285,14 @@ final class FabricMessages {
     }
 
     static Component text(String key, String... replacements) {
-        return Component.literal(plain(key, replacements));
+        return styled(messages.get(key, null), key, replacements);
     }
 
     static Component forPlayer(ServerPlayer player, String key, String... replacements) {
         PlayerLanguages current = messages;
         var settings = current.enabled() && player != null ? player.clientInformation() : null;
         String locale = settings == null ? null : settings.language();
-        return Component.literal(format(current.get(key, locale), key, replacements));
+        return styled(current.get(key, locale), key, replacements);
     }
 
     static String plain(String key, String... replacements) {
@@ -300,6 +305,70 @@ final class FabricMessages {
             value = value.replace(replacements[i], replacements[i + 1]);
         }
         return value;
+    }
+
+    private static Component styled(String template, String key, String... replacements) {
+        String raw = template == null ? ENGLISH.getOrDefault(key, key) : template;
+        // Translate template codes before replacements so replacement text is not parsed as markup.
+        String value = format(MessageColors.translateColorCodes(raw), key, replacements);
+        if (!value.contains("§")) {
+            return Component.literal(value);
+        }
+        MutableComponent root = Component.empty();
+        StringBuilder part = new StringBuilder();
+        Style style = Style.EMPTY;
+        int index = 0;
+        while (index < value.length()) {
+            char current = value.charAt(index);
+            if (current != '§' || index + 1 >= value.length()) {
+                part.append(current);
+                index++;
+                continue;
+            }
+            int hex = hexColor(value, index);
+            if (hex >= 0) {
+                appendPart(root, part, style);
+                style = Style.EMPTY.withColor(TextColor.fromRgb(hex));
+                index += 14;
+                continue;
+            }
+            ChatFormatting formatting = ChatFormatting.getByCode(Character.toLowerCase(value.charAt(index + 1)));
+            if (formatting == null) {
+                part.append(current);
+                index++;
+                continue;
+            }
+            appendPart(root, part, style);
+            style = style.applyLegacyFormat(formatting);
+            index += 2;
+        }
+        appendPart(root, part, style);
+        return root;
+    }
+
+    private static int hexColor(String value, int start) {
+        if (start + 13 >= value.length() || Character.toLowerCase(value.charAt(start + 1)) != 'x') {
+            return -1;
+        }
+        int rgb = 0;
+        for (int offset = 2; offset <= 12; offset += 2) {
+            if (value.charAt(start + offset) != '§') {
+                return -1;
+            }
+            int digit = Character.digit(value.charAt(start + offset + 1), 16);
+            if (digit < 0) {
+                return -1;
+            }
+            rgb = (rgb << 4) | digit;
+        }
+        return rgb;
+    }
+
+    private static void appendPart(MutableComponent root, StringBuilder part, Style style) {
+        if (part.length() > 0) {
+            root.append(Component.literal(part.toString()).setStyle(style));
+            part.setLength(0);
+        }
     }
 
     static PlayerFailure failure(String key) {
