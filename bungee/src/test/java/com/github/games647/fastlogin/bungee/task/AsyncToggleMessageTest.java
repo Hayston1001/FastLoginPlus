@@ -150,6 +150,11 @@ class AsyncToggleMessageTest {
 
     @Test
     void missingProfileIsNotFoundAndNotRecreated() {
+        checkMissingProfile(true);
+        checkMissingProfile(false);
+    }
+
+    private void checkMissingProfile(boolean self) {
         for (boolean toPremium : new boolean[]{true, false}) {
             FastLoginCore core = mock(FastLoginCore.class);
             FastLoginBungee plugin = mock(FastLoginBungee.class);
@@ -160,15 +165,25 @@ class AsyncToggleMessageTest {
             when(core.getPlugin()).thenReturn(plugin);
             when(core.isDebug()).thenReturn(false);
             when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
-            when(sender.getName()).thenReturn("Admin");
+            when(sender.getName()).thenReturn(self ? "ghost" : "Admin");
+            String key = self ? "not-premium" : "not-premium-other";
+            when(core.getMessage(key)).thenReturn(key);
             when(storage.findProfileByName("Ghost")).thenReturn(null);
             doAnswer(invocation -> {
                 ((Runnable) invocation.getArgument(1)).run();
                 return null;
             }).when(storage).withNameLock(eq("Ghost"), any(Runnable.class));
 
-            AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", toPremium, false);
+            AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", toPremium, true);
+            Runnable completed = mock(Runnable.class);
+            task.getResult().thenRun(completed);
             task.run();
+
+            verify(completed).run();
+            verify(plugin.getLog()).warn("Cannot toggle premium state for {}: player not found", "Ghost");
+            ArgumentCaptor<BaseComponent[]> message = ArgumentCaptor.forClass(BaseComponent[].class);
+            verify(sender).sendMessage(message.capture());
+            assertEquals(key, BaseComponent.toPlainText(message.getValue()));
 
             PremiumToggleResult result = task.getResult().join();
             assertEquals(State.FAILED, result.getState());

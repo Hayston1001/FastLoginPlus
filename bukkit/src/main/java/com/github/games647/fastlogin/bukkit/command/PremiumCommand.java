@@ -52,7 +52,7 @@ public class PremiumCommand extends ToggleCommand {
             return;
         }
 
-        if (forwardPremiumCommand(sender, sender.getName())) {
+        if (forwardPremiumCommand(sender, sender.getName(), false)) {
             return;
         }
 
@@ -111,7 +111,7 @@ public class PremiumCommand extends ToggleCommand {
             return;
         }
 
-        if (forwardPremiumCommand(sender, args[0])) {
+        if (forwardPremiumCommand(sender, args[0], true)) {
             return;
         }
 
@@ -151,7 +151,7 @@ public class PremiumCommand extends ToggleCommand {
         });
     }
 
-    private boolean forwardPremiumCommand(CommandSender sender, String target) {
-        return forwardBungeeCommand(sender, target, true);
+    private boolean forwardPremiumCommand(CommandSender sender, String target, boolean sendWaitHint) {
+        return forwardBungeeCommand(sender, target, true, sendWaitHint);
     }
 }
