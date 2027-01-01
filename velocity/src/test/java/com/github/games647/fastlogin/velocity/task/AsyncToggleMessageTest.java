@@ -143,6 +143,11 @@ class AsyncToggleMessageTest {
 
     @Test
     void missingProfileIsNotFoundAndNotRecreated() {
+        checkMissingProfile(true);
+        checkMissingProfile(false);
+    }
+
+    private void checkMissingProfile(boolean self) {
         for (boolean toPremium : new boolean[]{true, false}) {
             FastLoginCore core = mock(FastLoginCore.class);
             FastLoginVelocity plugin = mock(FastLoginVelocity.class);
@@ -153,15 +158,24 @@ class AsyncToggleMessageTest {
             when(core.getPlugin()).thenReturn(plugin);
             when(core.isDebug()).thenReturn(false);
             when(plugin.getLog()).thenReturn(mock(org.slf4j.Logger.class));
-            when(sender.getUsername()).thenReturn("Admin");
+            when(sender.getUsername()).thenReturn(self ? "ghost" : "Admin");
+            String key = self ? "not-premium" : "not-premium-other";
+            when(core.getMessageFor(key, sender)).thenReturn(key);
             when(storage.findProfileByName("Ghost")).thenReturn(null);
             doAnswer(invocation -> {
                 ((Runnable) invocation.getArgument(1)).run();
                 return null;
             }).when(storage).withNameLock(eq("Ghost"), any(Runnable.class));
 
-            AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", toPremium, false);
+            AsyncToggleMessage task = new AsyncToggleMessage(core, sender, "Ghost", toPremium, true);
+            Runnable completed = mock(Runnable.class);
+            task.getResult().thenRun(completed);
             task.run();
+
+            verify(completed).run();
+            verify(plugin.getLog()).warn("Cannot toggle premium state for {}: player not found", "Ghost");
+            verify(sender).sendMessage(argThat(component -> key.equals(
+                    LegacyComponentSerializer.legacyAmpersand().serialize(component))));
 
             PremiumToggleResult result = task.getResult().join();
             assertEquals(State.FAILED, result.getState());

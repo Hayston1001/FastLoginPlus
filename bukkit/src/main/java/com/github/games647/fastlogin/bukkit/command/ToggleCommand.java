@@ -32,9 +32,16 @@ public abstract class ToggleCommand implements CommandExecutor {
     }
 
     protected boolean forwardBungeeCommand(CommandSender sender, String target, boolean activate) {
+        return forwardBungeeCommand(sender, target, activate, true);
+    }
+
+    protected boolean forwardBungeeCommand(CommandSender sender, String target, boolean activate,
+                                           boolean sendWaitHint) {
         if (plugin.getBungeeManager().isEnabled()) {
             sendBungeeActivateMessage(sender, target, activate);
-            plugin.getCore().sendLocaleMessage("wait-on-proxy", sender);
+            if (sendWaitHint) {
+                plugin.getCore().sendLocaleMessage("wait-on-proxy", sender);
+            }
             return true;
         }
 

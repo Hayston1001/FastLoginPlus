@@ -111,6 +111,8 @@ public class AsyncToggleMessage implements Runnable {
             if (profile == null) {
                 core.getPlugin().getLog().warn("Cannot toggle premium state for {}: player not found",
                         targetPlayer);
+                boolean isSelf = senderName.equalsIgnoreCase(targetPlayer);
+                safeSendMessage(isSelf ? "not-premium" : "not-premium-other");
                 result.complete(PremiumToggleResult.failed(Reason.NOT_FOUND));
                 return null;
             }
