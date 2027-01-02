@@ -4,7 +4,7 @@
 # UTF-8 player messages. Missing or blank overrides fall back to bundled values.
 # This is the Fabric message schema version, independent of the classic files.
 
-_messages-version: 2
+_messages-version: 3
 
 # Proxy command results
 database-error: "The proxy could not access the FastLoginPlus database."
@@ -47,5 +47,5 @@ binding-consent-required: "FastLoginPlus: this name has not been switched to pas
 premium-policy-disabled: "FastLoginPlus: automatic premium login is disabled by the server policy. A retained password does not enable unverified access to a premium-bound account; contact an administrator. Other accounts keep EasyAuth's password or registration flow."
 registration-required: "FastLoginPlus: automatic account creation is disabled. Register with EasyAuth first, then log in and run /flp premium to bind."
 authenticated: "Authenticated with FastLoginPlus."
-update-available: "FastLoginPlus: new version available: %new% (current: %current%). Download: https://github.com/Hayston1001/FastLoginPlus/releases"
+update-available: "FastLoginPlus: new version available: %new% (current: %current%). Download: https://github.com/Hayston1001/FastLoginPlus/releases/tag/%new%"
 same-name-cracked-recorded: "Your account has been recorded as cracked. Are you a premium player? If you were misjudged, use /flp premium to start the verification again"

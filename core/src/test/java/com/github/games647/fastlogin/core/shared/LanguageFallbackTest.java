@@ -108,7 +108,7 @@ class LanguageFallbackTest {
     @Test
     void redundantUserLanguageKeysAreReportedWithoutDroppingCommentsOrOrder() throws Exception {
         Path file = directory.resolve("messages_zh.yml");
-        String original = "# Keep this comment\n_messages-version: 2\ncustom: Keep this value\n";
+        String original = "# Keep this comment\n_messages-version: 3\ncustom: Keep this value\n";
         Files.write(file, original.getBytes(StandardCharsets.UTF_8));
         Logger log = mock(Logger.class);
         FastLoginCore<Object, Object, PlatformPlugin<Object>> core = core(log);

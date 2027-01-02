@@ -198,11 +198,32 @@ class LanguageFileUpdaterTest {
         assertEquals(chinese.getString("premium-policy-disabled"), upgraded.getString("premium-policy-disabled"));
         assertEquals(chinese.getString("premium-password-login"), upgraded.getString("premium-password-login"));
         assertEquals("My custom login notice", upgraded.getString("auto-login"));
-        assertEquals(2, upgraded.getInt("_messages-version"));
+        assertEquals(3, upgraded.getInt("_messages-version"));
         verify(log).info("Refreshed {} unchanged message values to messages v{} in {}",
-                2, 2, "messages_zh.yml");
+                2, 3, "messages_zh.yml");
         verify(log).info("Appended {} missing keys to {}", english.getKeys().size() - 4, "messages_zh.yml");
         verifyNoMoreInteractions(log);
+    }
+
+    @Test
+    void releaseLinksUpgradeOnlyForUnmodifiedDefaults() throws Exception {
+        Configuration english = bundled("en");
+        for (String language : new String[]{"en", "zh"}) {
+            String name = "messages_" + language + ".yml";
+            Configuration previous = resource("messages/archive/2/" + name);
+            Configuration current = bundled(language);
+            Path file = directory.resolve(name);
+            String key = "update-available";
+            String old = previous.getString(key);
+            for (String value : new String[]{old, "Custom update: %new%"}) {
+                Configuration user = new Configuration();
+                user.set("_messages-version", 2);
+                user.set(key, value);
+                save(file, user);
+                LanguageFileUpdater.update(file, english, current, LanguageFileUpdater.version(current), previous);
+                assertEquals(value.equals(old) ? old + "/tag/%new%" : value, read(file).getString(key));
+            }
+        }
     }
 
     @Test

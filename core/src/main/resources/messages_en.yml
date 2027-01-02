@@ -8,7 +8,7 @@
 # FastLoginPlus - English Language File
 # This file is auto-generated. Missing keys will be filled automatically on startup.
 
-_messages-version: 2
+_messages-version: 3
 
 # ====== Shared (BungeeCord & Bukkit) ======
 
@@ -18,7 +18,7 @@ same-name-cracked-recorded: '&eYour account has been recorded as cracked. Are yo
 # Premium warning (double-confirm)
 premium-warning: '&c&lWARNING: &6This command should&l only&6 be invoked if you are the owner of this paid Minecraft account\nType &a/flp premium&6 again to confirm'
 # Update notification
-update-available: '&e[FastLoginPlus] &aNew version available: &f%new% &a(current: &f%current%&a). Download: &fhttps://github.com/Hayston1001/FastLoginPlus/releases'
+update-available: '&e[FastLoginPlus] &aNew version available: &f%new% &a(current: &f%current%&a). Download: &fhttps://github.com/Hayston1001/FastLoginPlus/releases/tag/%new%'
 
 # Offline whitelist: kicked when an unknown cracked player tries to join
 offline-whitelist-kick-message: '&4Only registered players are allowed to join this server. Please contact an admin.'

@@ -71,8 +71,8 @@ class FabricMessagesTest {
         Map<String, String> english = bundled("en");
         Map<String, String> chinese = bundled("zh");
         assertEquals(english.keySet(), chinese.keySet());
-        assertEquals("2", english.get("_messages-version"));
-        assertEquals("2", chinese.get("_messages-version"));
+        assertEquals("3", english.get("_messages-version"));
+        assertEquals("3", chinese.get("_messages-version"));
         assertNotEquals(english.get("premium-requested"), chinese.get("premium-requested"));
         assertEquals(chinese.get("premium-requested"),
                 FabricMessages.load("zh", directory).get("premium-requested"));
@@ -271,7 +271,27 @@ class FabricMessagesTest {
     }
 
     @Test
-    void archivedDefaultsCoverBothLanguagesAtThePreviousVersion() throws Exception {
+    void releaseLinksUpgradeOnlyForUnmodifiedDefaults() throws Exception {
+        var logger = org.mockito.Mockito.mock(org.slf4j.Logger.class);
+        Path folder = Files.createDirectories(directory.resolve("lang/messages"));
+        for (String language : new String[]{"en", "zh"}) {
+            String name = "messages_" + language + ".yml";
+            String key = "update-available";
+            String old = resource("/messages/archive/2/" + name).get(key);
+            Path file = folder.resolve(name);
+            for (String value : new String[]{old, "Custom update: %new%"}) {
+                Files.writeString(file, "_messages-version: 2\nupdate-available: \"" + value + "\"\n");
+                var loaded = FabricMessages.loadAndReportLanguage(language, directory, logger);
+                assertEquals(value.equals(old) ? old + "/tag/%new%" : value, loaded.get(key));
+                byte[] upgraded = Files.readAllBytes(file);
+                FabricMessages.loadAndReportLanguage(language, directory, logger);
+                assertArrayEquals(upgraded, Files.readAllBytes(file));
+            }
+        }
+    }
+
+    @Test
+    void archivedV1DefaultsCoverBothLanguagesBeforeProxyFeedback() throws Exception {
         for (String language : new String[]{"en", "zh"}) {
             Map<String, String> archived = resource(
                     "/messages/archive/1/messages_" + language + ".yml");

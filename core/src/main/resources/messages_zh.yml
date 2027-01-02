@@ -8,7 +8,7 @@
 # FastLoginPlus - 中文语言文件
 # 此文件自动生成，缺失的键值会在启动时自动补全。
 
-_messages-version: 2
+_messages-version: 3
 
 # ====== 通用 (BungeeCord & Bukkit) ======
 
@@ -18,7 +18,7 @@ same-name-cracked-recorded: '&e你的账号已被记录为盗版. 你是正版�
 # Premium 确认警告（二次确认）
 premium-warning: '&c&l警告: &6此命令&l仅&6应在你是该正版账号的拥有者时使用\n再次输入 &a/flp premium&6 以确认'
 # 更新通知
-update-available: '&e[FastLoginPlus] &a发现新版本: &f%new% &a(当前: &f%current%&a). 下载: &fhttps://github.com/Hayston1001/FastLoginPlus/releases'
+update-available: '&e[FastLoginPlus] &a发现新版本: &f%new% &a(当前: &f%current%&a). 下载: &fhttps://github.com/Hayston1001/FastLoginPlus/releases/tag/%new%'
 
 # 离线白名单：未注册的离线玩家被踢出
 offline-whitelist-kick-message: '&4本服务器仅允许已注册的玩家加入，请联系管理员'
