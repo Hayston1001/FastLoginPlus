@@ -30,5 +30,15 @@ The anti-bot page lists and manages the temporary IP bans behind FLP's connectio
 - Unban removes the entry regardless of its source, so a rate-limit ban can be lifted early from the panel.
 - Requests that cannot take effect are refused instead of reported as success: a trusted address (`anti-bot.trusted-ips`) bypasses all checks, bans do nothing while `anti-bot.enabled` is `false`, and a full ban table rejects new entries.
 - Bans are temporary and kept in memory: they expire with their duration and are cleared on restart. The panel is not a DDoS shield and replaces no network-level protection.
-- Every ban and unban writes one audit line to the server log (address, duration, note or refusal reason). The note is free text shown in the list and the log; keep it short.
+- Ban notes appear in the ban list and the server log. Keep them short and leave out secrets.
+
+## Audit log
+
+Look for `[WebUI]` in the log of the server or proxy running the panel. FLP records bans, unbans, player record deletions, token rotations and premium/cracked changes. Each successful change gets its own entry.
+
+For a login mode change, `SUCCESS` confirms the change and `NOOP` means the player already had that mode. `FAILED` includes the reason. `PENDING` means the panel has no confirmation yet. If the panel times out and later receives a result, it logs that result separately.
+
+- For the same source, action, target and failure reason, FLP logs the first failure immediately and summarizes repeats after 30 seconds. It groups HTTP errors by processing stage and exception type. If too many distinct groups accumulate, FLP counts additional failures together.
+- Missing or invalid tokens (`401`) are counted in a separate 30-second summary showing up to 8 source addresses. Rate-limited requests (`429`) do not count as authentication failures. Stopping the panel flushes outstanding summaries.
+- `source` is the IP address directly connected to the panel. Behind a reverse proxy, this is usually the proxy address. FLP ignores forwarded address headers. The panel logs source and ban addresses even when `log-player-ip` is off. Redact them before sharing logs.
 
