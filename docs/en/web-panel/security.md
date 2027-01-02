@@ -17,7 +17,7 @@ Keep `web.host` bound to `127.0.0.1` where possible. For remote access, use a VP
 
 Panel actions run on the side that hosts the panel and use the same code paths as the equivalent in-game commands:
 
-- Login-mode changes (premium/cracked) follow the standard toggle flow: on a proxy deployment the change goes through the proxy database and the proxy relay, exactly like `/premium` and `/cracked`. The panel never writes identity claims around the login verification.
+- Login-mode changes (premium/cracked) follow the standard toggle flow: on a proxy deployment the change goes through the proxy database and the proxy relay, exactly like `/flp premium` and `/flp cracked`. The panel never writes identity claims around the login verification.
 - Record deletion only removes cracked records, like the delete command.
 - Anti-bot bans act on the connection checks of that side (the proxy's pre-login checks on a proxy panel, the server's login checks on a standalone panel). The proxied backend does not re-check connections, so a proxy-side ban covers the whole network entry.
 
