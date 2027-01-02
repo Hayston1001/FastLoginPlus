@@ -10,6 +10,7 @@ import com.github.games647.fastlogin.bukkit.hook.AuthMeHook;
 import com.github.games647.fastlogin.bukkit.hook.UltraAuthHook;
 import com.github.games647.fastlogin.core.api.FastLoginProviderRegistry;
 import com.github.games647.fastlogin.core.hooks.AuthPlugin;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -32,6 +33,7 @@ class BackendAuthCoreTest {
 
     BackendAuthCoreTest() {
         when(host.getLog()).thenReturn(mock(Logger.class));
+        when(host.getServer()).thenReturn(mock(Server.class));
     }
 
     @Test

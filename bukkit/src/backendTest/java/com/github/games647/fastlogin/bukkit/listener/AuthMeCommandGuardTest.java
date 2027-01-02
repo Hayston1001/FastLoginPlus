@@ -6,10 +6,14 @@
  */
 package com.github.games647.fastlogin.bukkit.listener;
 
+import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
+
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
 
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -19,28 +23,39 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests the AuthMe premium command guard.
  *
- * <p>Two properties decide whether the guard helps or hurts. It must catch every spelling the
- * server accepts — including the {@code authme:} namespace form CraftBukkit registers for every
- * plugin command — while leaving another plugin's {@code /other:premium} and a player who could
- * not run AuthMe's command at all untouched. And it must stay inert unless FLP really owns
- * premium handling: on AuthMe 5.x or after a failed takeover, AuthMe's command is still the
- * working one.
- *
- * <p><b>Coverage boundary.</b> What is pinned here is the decision
- * ({@link AuthMeCommandGuard#blockedLabel}) and the label-to-hint mapping. The three statements
- * around it — cancelling the event, sending the hint, logging the interception — live in
- * {@code onCommandPreprocess}, which needs a live {@code FastLoginBukkit} to construct, and are
- * ensured by reading that method. The hint keys themselves are pinned against the bundled
- * language files, because a key that does not resolve is exactly as good as no guard at all.
+ * <p>Both platforms use the same listener and command mappings.
  */
 class AuthMeCommandGuardTest {
+
+    @Test
+    void spigotWithoutPaperCommandMapStillGuardsTraditionalCommands() {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
+        Player player = mock(Player.class);
+        when(player.getServer()).thenAnswer(invocation -> plugin.getServer());
+        when(plugin.isPremiumTakeoverActive()).thenReturn(true);
+        when(plugin.getServer().getCommandMap()).thenThrow(new NoSuchMethodError());
+        when(plugin.getServer().getPluginCommand("premium").getPlugin().getName()).thenReturn("AuthMe");
+        when(player.hasPermission("authme.player.premium")).thenReturn(true);
+        AuthMeCommandGuard guard = new AuthMeCommandGuard(plugin);
+        PlayerCommandPreprocessEvent event = new PlayerCommandPreprocessEvent(player, "/premium");
+        guard.onCommandPreprocess(event);
+        assertTrue(event.isCancelled());
+        when(plugin.getServer().getPluginCommand("premium").getPlugin().getName()).thenReturn("Other");
+        PlayerCommandPreprocessEvent other = new PlayerCommandPreprocessEvent(player, "/premium");
+        guard.onCommandPreprocess(other);
+        assertFalse(other.isCancelled());
+    }
 
     @Test
     void recognisesBothAuthMeCommandsInEveryAcceptedSpelling() {

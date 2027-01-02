@@ -8,11 +8,15 @@ package com.github.games647.fastlogin.bukkit.listener;
 
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 
-import org.bukkit.command.PluginCommand;
+import org.bukkit.Server;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandMap;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.plugin.Plugin;
 
 import java.util.Locale;
 import java.util.function.Function;
@@ -58,9 +62,27 @@ public class AuthMeCommandGuard implements Listener {
     private static final String FREEMIUM_BLOCKED_KEY = "authme-freemium-blocked";
 
     private final FastLoginBukkit plugin;
+    private final CommandMap commandMap;
 
     public AuthMeCommandGuard(FastLoginBukkit plugin) {
         this.plugin = plugin;
+        this.commandMap = commandMap(plugin.getServer());
+    }
+
+    private static CommandMap commandMap(Server server) {
+        try {
+            return server.getCommandMap();
+        } catch (NoSuchMethodError unavailableOnSpigot) {
+            // Spigot registers traditional PluginCommands but lacks Paper's Server#getCommandMap.
+            return null;
+        }
+    }
+
+    private Plugin owner(String key) {
+        Command command = commandMap == null
+                ? plugin.getServer().getPluginCommand(key) : commandMap.getCommand(key);
+        return command instanceof PluginIdentifiableCommand
+                ? ((PluginIdentifiableCommand) command).getPlugin() : null;
     }
 
     /**
@@ -73,8 +95,8 @@ public class AuthMeCommandGuard implements Listener {
         Player player = event.getPlayer();
         String label = blockedLabel(plugin.isPremiumTakeoverActive(), event.getMessage(),
                 player::hasPermission, key -> {
-                    PluginCommand command = plugin.getServer().getPluginCommand(key);
-                    return command == null ? null : command.getPlugin().getName();
+                    Plugin provider = owner(key);
+                    return provider == null ? null : provider.getName();
                 });
         if (label == null) {
             return;
