@@ -12,6 +12,8 @@ import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
 
+import org.bukkit.command.Command;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 /**
  * Tests the AuthMe premium command guard.
@@ -37,6 +40,45 @@ import static org.mockito.Mockito.when;
  * <p>Both platforms use the same listener and command mappings.
  */
 class AuthMeCommandGuardTest {
+
+    @Test
+    void rewritesOnlyAuthenticatedSelfCommandsToTheRegisteredFlpCommand() {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
+        Player player = mock(Player.class);
+        when(player.getServer()).thenAnswer(invocation -> plugin.getServer());
+        when(plugin.isPremiumTakeoverActive()).thenReturn(true);
+        Command wrapped = mock(Command.class, withSettings().extraInterfaces(PluginIdentifiableCommand.class)
+                .defaultAnswer(RETURNS_DEEP_STUBS));
+        when(((PluginIdentifiableCommand) wrapped).getPlugin().getName()).thenReturn("AuthMe");
+        when(plugin.getServer().getCommandMap().getCommand("premium")).thenReturn(wrapped);
+        when(plugin.getCommand("flp").getPlugin()).thenReturn(plugin);
+        when(plugin.getServer().getCommandMap().getCommand("fastloginplus:flp"))
+                .thenAnswer(invocation -> plugin.getCommand("flp"));
+        when(plugin.getConfig().getBoolean("replace-authme-commands", false)).thenReturn(true);
+        AuthMeCommandGuard guard = new AuthMeCommandGuard(plugin);
+        PlayerCommandPreprocessEvent locked = new PlayerCommandPreprocessEvent(player, "/premium");
+        guard.onCommandPreprocess(locked);
+        assertTrue(locked.isCancelled());
+        assertEquals("/premium", locked.getMessage());
+
+        when(plugin.getCore().getAuthPluginHook().isAuthenticated(player)).thenReturn(true);
+        PlayerCommandPreprocessEvent self = new PlayerCommandPreprocessEvent(player, "/premium");
+        guard.onCommandPreprocess(self);
+        assertFalse(self.isCancelled());
+        assertEquals("/fastloginplus:flp premium", self.getMessage());
+
+        PlayerCommandPreprocessEvent other = new PlayerCommandPreprocessEvent(player, "/premium Steve");
+        guard.onCommandPreprocess(other);
+        assertTrue(other.isCancelled());
+        assertEquals("/premium Steve", other.getMessage());
+
+        when(plugin.getConfig().getBoolean("replace-authme-commands", false)).thenReturn(false);
+        when(player.hasPermission("authme.player.premium")).thenReturn(true);
+        PlayerCommandPreprocessEvent hint = new PlayerCommandPreprocessEvent(player, "/premium");
+        guard.onCommandPreprocess(hint);
+        assertTrue(hint.isCancelled());
+        assertEquals("/premium", hint.getMessage());
+    }
 
     @Test
     void spigotWithoutPaperCommandMapStillGuardsTraditionalCommands() {
@@ -55,6 +97,14 @@ class AuthMeCommandGuardTest {
         PlayerCommandPreprocessEvent other = new PlayerCommandPreprocessEvent(player, "/premium");
         guard.onCommandPreprocess(other);
         assertFalse(other.isCancelled());
+    }
+
+    @Test
+    void replacementNeverPassesArguments() {
+        assertEquals("/fastloginplus:flp premium", AuthMeCommandGuard.replacement("premium", "/premium "));
+        assertEquals("/fastloginplus:flp cracked", AuthMeCommandGuard.replacement("freemium", "/AUTHME:FREEMIUM"));
+        assertNull(AuthMeCommandGuard.replacement("premium", "/premium Steve"));
+        assertNull(AuthMeCommandGuard.replacement("freemium", "/authme:freemium\tSteve"));
     }
 
     @Test

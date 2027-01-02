@@ -21,6 +21,11 @@ class BackendPolicyConfigTest {
                 Map<String, Object> settings = new Yaml().load(input);
                 assertEquals("en", settings.get("language"));
                 assertEquals(Boolean.FALSE, settings.get("log-player-ip"), template);
+                if ("/config.yml".equals(template)) {
+                    assertEquals(Boolean.FALSE, settings.get("replace-authme-commands"));
+                } else {
+                    assertFalse(settings.containsKey("replace-authme-commands"));
+                }
                 for (String key : new String[]{"autoRegister", "autoLogin", "premiumUuid", "nameChangeCheck",
                         "kick-toggle", "auto-register-unknown", "premium-warning"}) {
                     assertEquals(Boolean.TRUE, settings.get(key), template + ": " + key);

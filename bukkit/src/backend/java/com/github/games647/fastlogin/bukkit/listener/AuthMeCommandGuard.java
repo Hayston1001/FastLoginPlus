@@ -7,6 +7,7 @@
 package com.github.games647.fastlogin.bukkit.listener;
 
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
+import com.github.games647.fastlogin.core.hooks.AuthPlugin;
 
 import org.bukkit.Server;
 import org.bukkit.command.Command;
@@ -23,8 +24,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Blocks AuthMe's own {@code /premium} and {@code /freemium} while FLP owns premium handling,
- * and points the player at {@code /flp} instead.
+ * Guards AuthMe's own premium commands while FLP owns premium handling.
  *
  * <p>Forcing AuthMe's {@code enablePremium} also activates its two player commands (their
  * permission nodes are declared {@code default: true}), which then diverge silently from FLP:
@@ -33,18 +33,12 @@ import java.util.function.Predicate;
  * it. {@code /freemium} clears AuthMe's {@code premium_uuid}, which FLP's profile knows nothing
  * about, so the next login writes it straight back.
  *
- * <p><b>The command is only intercepted, never forwarded.</b> Routing {@code /premium} into
- * {@code /flp premium} would mix two permission models — the AuthMe command acts on its sender,
- * {@code /flp} can target others — and change state for a player who never asked for that
- * spelling. A hint costs nothing and cannot drift.
+ * <p>By default, show a hint. Optional replacement rewrites only authenticated self commands
+ * so the server still dispatches them as the player and FLP checks its own permissions.
  *
  * <p>Gated on {@link FastLoginBukkit#isPremiumTakeoverActive()}: on AuthMe 5.x, when AuthMe is
  * absent, or when the takeover failed, {@code /premium} is still AuthMe's own working command
  * and must not be touched.
- *
- * <p>Teamed with the startup warning that asks admins to deny {@code authme.player.premium}
- * and {@code authme.player.freemium}: the warning manages the admin, this guard manages the
- * player.
  */
 public class AuthMeCommandGuard implements Listener {
 
@@ -86,7 +80,7 @@ public class AuthMeCommandGuard implements Listener {
     }
 
     /**
-     * Intercepts AuthMe's premium commands for players who would actually be able to run them.
+     * Handles AuthMe's premium commands without forwarding target names.
      *
      * @param event the command event about to be dispatched
      */
@@ -94,7 +88,7 @@ public class AuthMeCommandGuard implements Listener {
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
         String label = blockedLabel(plugin.isPremiumTakeoverActive(), event.getMessage(),
-                player::hasPermission, key -> {
+                node -> replaceCommands() || player.hasPermission(node), key -> {
                     Plugin provider = owner(key);
                     return provider == null ? null : provider.getName();
                 });
@@ -103,15 +97,36 @@ public class AuthMeCommandGuard implements Listener {
         }
 
         event.setCancelled(true);
+        if (replaceCommands()) {
+            AuthPlugin<Player> auth = plugin.getCore().getAuthPluginHook();
+            if (auth == null || !auth.isAuthenticated(player)) {
+                plugin.getCore().sendLocaleMessage("no-permission", player);
+                return;
+            }
+            String target = replacement(label, event.getMessage());
+            if (target != null && owner("fastloginplus:flp") == plugin) {
+                event.setMessage(target);
+                event.setCancelled(false);
+                return;
+            }
+        }
         plugin.getCore().sendLocaleMessage(blockedMessageKey(label), player);
-        plugin.getLog().info("{} used AuthMe's /{} — blocked and redirected to /flp",
-                player.getName(), label);
+        plugin.getLog().info("{} used AuthMe's /{} - suggested /flp", player.getName(), label);
+    }
+
+    private boolean replaceCommands() {
+        return plugin.getConfig().getBoolean("replace-authme-commands", false);
+    }
+
+    static String replacement(String label, String message) {
+        if (message.trim().split("\\s+", 2).length != 1) {
+            return null;
+        }
+        return "premium".equals(label) ? "/fastloginplus:flp premium" : "/fastloginplus:flp cracked";
     }
 
     /**
-     * The decision behind {@link #onCommandPreprocess}, as a pure function: no Bukkit types and no
-     * side effects, so every branch is exercised by the unit tests while the handler itself only
-     * performs the side effects of a non-null result.
+     * Resolves the command as typed before checking whether the guard should handle it.
      *
      * <p>The permission check is delegated so it can be resolved the way AuthMe would. AuthMe
      * checks an online player through its own {@code PermissionsManager}, which is literally
@@ -123,7 +138,7 @@ public class AuthMeCommandGuard implements Listener {
      *
      * @param takeoverActive  whether FLP owns premium handling in this server session
      * @param message         the raw message of the command event, e.g. {@code /premium}
-     * @param permissionCheck resolves a permission node for this sender
+     * @param permissionCheck checks AuthMe permission in hint mode; replacement uses FLP permissions
      * @param owner resolves the exact command key, including any namespace, to its owning plugin
      * @return {@code "premium"} or {@code "freemium"} when the command must be swallowed,
      *         or null when it has to run untouched

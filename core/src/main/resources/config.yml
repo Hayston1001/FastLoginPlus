@@ -115,6 +115,11 @@ forwardSkin: true
 # Ask for confirmation before /flp premium takes effect.
 premium-warning: true
 
+# During AuthMe 6 takeover, let logged-in players use /premium and /freemium
+# for /flp premium and /flp cracked. FLP permissions apply. No arguments allowed.
+# When disabled, players with the AuthMe command permission see a hint instead.
+replace-authme-commands: false
+
 # Kick the player after a toggle so they reconnect manually. Behind a proxy,
 # this also controls the kick after relaying a queued toggle; the proxy has
 # its own kick-toggle for toggles it handles directly.

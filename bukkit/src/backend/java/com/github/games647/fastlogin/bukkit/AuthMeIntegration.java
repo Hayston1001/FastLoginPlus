@@ -44,7 +44,7 @@ final class AuthMeIntegration {
             plugin.getLog().warn("Failed to fully enforce premium control in AuthMe {}", version.getVersion());
         } else if (shouldWarnAboutCommandLayer(takeover, packetEvents, proxy)) {
             plugin.getLog().warn("PacketEvents is absent. AuthMe's own premium verification is off; "
-                    + "FastLoginPlus handles verification and redirects /premium and /freemium to /flp.");
+                    + "FastLoginPlus handles verification. Use /flp premium and /flp cracked.");
         } else if (!proxy) {
             plugin.getLog().info("Took over AuthMe's premium packet verification");
         }
