@@ -8,12 +8,14 @@ package com.github.games647.fastlogin.bukkit.listener;
 
 import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -70,7 +72,10 @@ public class AuthMeCommandGuard implements Listener {
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
         String label = blockedLabel(plugin.isPremiumTakeoverActive(), event.getMessage(),
-                node -> player.hasPermission(node));
+                player::hasPermission, key -> {
+                    PluginCommand command = plugin.getServer().getPluginCommand(key);
+                    return command == null ? null : command.getPlugin().getName();
+                });
         if (label == null) {
             return;
         }
@@ -97,17 +102,22 @@ public class AuthMeCommandGuard implements Listener {
      * @param takeoverActive  whether FLP owns premium handling in this server session
      * @param message         the raw message of the command event, e.g. {@code /premium}
      * @param permissionCheck resolves a permission node for this sender
+     * @param owner resolves the exact command key, including any namespace, to its owning plugin
      * @return {@code "premium"} or {@code "freemium"} when the command must be swallowed,
      *         or null when it has to run untouched
      */
     static String blockedLabel(boolean takeoverActive, String message,
-            Predicate<String> permissionCheck) {
+            Predicate<String> permissionCheck, Function<String, String> owner) {
         if (!takeoverActive) {
             return null;
         }
 
         String label = normalizeLabel(message);
         if (label == null) {
+            return null;
+        }
+        String key = message.regionMatches(true, 1, "authme:", 0, 7) ? "authme:" + label : label;
+        if (!"AuthMe".equalsIgnoreCase(owner.apply(key))) {
             return null;
         }
 

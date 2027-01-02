@@ -74,7 +74,7 @@ class AuthMeCommandGuardTest {
         assertNull(AuthMeCommandGuard.blockedLabel(false, "/premium", node -> {
             consulted.add(node);
             return true;
-        }));
+        }, key -> "AuthMe"));
         // AuthMe's command is its own on AuthMe 5.x / after a failed takeover — not even the
         // permission is looked at
         assertTrue(consulted.isEmpty());
@@ -83,25 +83,37 @@ class AuthMeCommandGuardTest {
     @Test
     void blocksPremiumForAPlayerWhoCouldRunIt() {
         assertEquals("premium", AuthMeCommandGuard.blockedLabel(true, "/premium",
-                "authme.player.premium"::equals));
+                "authme.player.premium"::equals, key -> "AuthMe"));
     }
 
     @Test
     void blocksFreemiumForAPlayerWhoCouldRunIt() {
         assertEquals("freemium", AuthMeCommandGuard.blockedLabel(true, "/freemium",
-                "authme.player.freemium"::equals));
+                "authme.player.freemium"::equals, key -> "AuthMe"));
     }
 
     @Test
     void blocksTheNamespacedForm() {
         assertEquals("premium", AuthMeCommandGuard.blockedLabel(true, "/authme:premium",
-                "authme.player.premium"::equals));
+                "authme.player.premium"::equals, key -> "AuthMe"));
+    }
+
+    @Test
+    void resolvesTheActualRegistrationBeforeCheckingPermissions() {
+        for (String message : new String[]{"/premium", "/freemium", "/authme:premium", "/authme:freemium"}) {
+            assertNull(AuthMeCommandGuard.blockedLabel(true, message, node -> true, key -> "Other"));
+            assertNull(AuthMeCommandGuard.blockedLabel(true, message, node -> true, key -> null));
+        }
+        assertEquals("premium", AuthMeCommandGuard.blockedLabel(true, "/AUTHME:Premium extra",
+                node -> true, key -> "authme:premium".equals(key) ? "AuthMe" : "Other"));
+        assertNull(AuthMeCommandGuard.blockedLabel(true, "/Premium authme:premium",
+                node -> true, key -> "premium".equals(key) ? "Other" : "AuthMe"));
     }
 
     @Test
     void leavesAPlayerWithoutPermissionToAuthMesOwnMessage() {
         // AuthMe's own NO_PERMISSION message is the answer here; the guard adds nothing
-        assertNull(AuthMeCommandGuard.blockedLabel(true, "/freemium", node -> false));
+        assertNull(AuthMeCommandGuard.blockedLabel(true, "/freemium", node -> false, key -> "AuthMe"));
     }
 
     @Test
@@ -110,14 +122,14 @@ class AuthMeCommandGuardTest {
         assertEquals("premium", AuthMeCommandGuard.blockedLabel(true, "/authme:premium", node -> {
             premiumChecks.add(node);
             return true;
-        }));
+        }, key -> "AuthMe"));
         assertEquals(Collections.singletonList("authme.player.premium"), premiumChecks);
 
         List<String> freemiumChecks = new ArrayList<>();
         assertEquals("freemium", AuthMeCommandGuard.blockedLabel(true, "/freemium", node -> {
             freemiumChecks.add(node);
             return true;
-        }));
+        }, key -> "AuthMe"));
         assertEquals(Collections.singletonList("authme.player.freemium"), freemiumChecks);
     }
 
@@ -127,7 +139,7 @@ class AuthMeCommandGuardTest {
         assertNull(AuthMeCommandGuard.blockedLabel(true, "/other:premium", node -> {
             consulted.add(node);
             return true;
-        }));
+        }, key -> "AuthMe"));
         assertTrue(consulted.isEmpty());
     }
 
