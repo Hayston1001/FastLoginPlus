@@ -56,6 +56,7 @@ web-audit-token-rotate: '[WebUI] 面板令牌已轮换'
 web-audit-token-rotate-failed: '[WebUI] 面板令牌轮换失败: %reason%'
 web-audit-player-delete: '[WebUI] 已删除玩家 %name%'
 web-audit-player-delete-refused: '[WebUI] 拒绝删除玩家 %name%: %reason%'
+web-audit-toggle: '[WebUI] 请求将玩家 %name% 的登录模式切换为 %mode%: %state% (%detail%)'
 
 # ====== Bukkit/Spigot ======
 

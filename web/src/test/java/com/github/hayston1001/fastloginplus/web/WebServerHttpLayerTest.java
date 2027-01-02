@@ -13,6 +13,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
@@ -37,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.github.games647.fastlogin.core.shared.FloodgateState;
@@ -94,6 +97,39 @@ class WebServerHttpLayerTest {
             request.header("Authorization", authorization);
         }
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void authenticationSummaryCountsOnlyUnauthorizedResponsesAndUsesPeerAddress() throws Exception {
+        Logger logger = mock(Logger.class);
+        start(new WebServer(logger, mock(SQLStorage.class), null, "test", null), List.of());
+        for (int i = 0; i < 10; i++) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUri + "/api/status"))
+                    .header("X-Forwarded-For", "192.0.2.7")
+                    .header("Authorization", "Bearer invalid-secret")
+                    .build();
+            assertEquals(401, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+        assertEquals(429, get("/api/status", null).statusCode());
+        verify(logger, never()).warn(anyString(), anyString());
+        server.stop();
+        verify(logger).warn("{}", "[WebUI] Authentication failures: 10, sources: {127.0.0.1=10}");
+    }
+
+    @Test
+    void repeatedHandlerErrorsKeepFirstExceptionAndSummarizeWithoutQueryStrings() throws Exception {
+        Logger logger = mock(Logger.class);
+        SQLStorage storage = mock(SQLStorage.class);
+        IllegalStateException failure = new IllegalStateException("unavailable");
+        when(storage.findProfileByName("Alice")).thenThrow(failure);
+        start(new WebServer(logger, storage, null, "test", null), List.of());
+        for (int i = 0; i < 3; i++) {
+            assertEquals(500, get("/api/players/Alice?private=" + i, "Bearer " + TOKEN).statusCode());
+        }
+        String line = "[WebUI] HTTP request handling failed: java.lang.IllegalStateException";
+        verify(logger).error(line, failure);
+        server.stop();
+        verify(logger).error(line + " (repeated 2 more times)");
     }
 
     // ---- static panel assets ---------------------------------------------

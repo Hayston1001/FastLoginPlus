@@ -22,10 +22,23 @@ public class LangApiHandler {
 
     private final Logger log;
     private final Path pluginFolder;
+    private final PanelLogWindow logWindow;
 
     public LangApiHandler(Logger log, Path pluginFolder) {
+        this(log, pluginFolder, null);
+    }
+
+    LangApiHandler(Logger log, Path pluginFolder, PanelLogWindow logWindow) {
         this.log = log;
         this.pluginFolder = pluginFolder;
+        this.logWindow = logWindow;
+    }
+
+    private void readFailure(String stage, Object file, IOException error) {
+        String line = "[WebUI] HTTP " + stage + " failed: " + error.getClass().getName();
+        if (logWindow == null || logWindow.first(line, line, log::warn)) {
+            log.warn("{} ({})", line, file, error);
+        }
     }
 
     public void handle(PanelContext ctx) {
@@ -47,7 +60,7 @@ public class LangApiHandler {
                 ctx.contentType("application/json").result(new String(bytes, StandardCharsets.UTF_8));
                 return;
             } catch (IOException e) {
-                log.warn("Failed to read language file: {}", fileOnDisk, e);
+                readFailure("language file read", fileOnDisk, e);
             }
         }
 
@@ -67,7 +80,7 @@ public class LangApiHandler {
             ctx.contentType("application/json")
                 .result(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
         } catch (IOException e) {
-            log.warn("Failed to read bundled language file: {}", resourcePath, e);
+            readFailure("bundled language read", resourcePath, e);
             ctx.status(500).json(java.util.Collections.singletonMap("error", "Internal error"));
         }
     }

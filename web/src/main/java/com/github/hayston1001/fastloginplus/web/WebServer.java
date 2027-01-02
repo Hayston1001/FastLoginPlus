@@ -99,6 +99,7 @@ public class WebServer {
     // core::getMessage) and written to the plugin log by default.
     private java.util.function.Function<String, String> auditMessages;
     private java.util.function.Consumer<String> auditSink;
+    private final PanelLogWindow logWindow;
 
     // The active bearer token; swapped only after a new one is durably
     // persisted, so a failed write keeps the old token valid.
@@ -119,6 +120,7 @@ public class WebServer {
         this.pluginVersion = pluginVersion;
         this.pluginFolder = pluginFolder;
         this.auditSink = line -> log.info("{}", line);
+        this.logWindow = new PanelLogWindow(System::nanoTime, line -> log.warn("{}", line));
     }
 
     /**
@@ -290,6 +292,8 @@ public class WebServer {
         try {
             created.setExecutor(workers);
             created.createContext("/", this::dispatch);
+            logWindow.start();
+            timer.scheduleWithFixedDelay(() -> logWindow.flush(false), 1, 1, TimeUnit.SECONDS);
             created.start();
         } catch (RuntimeException e) {
             created.stop(0);
@@ -344,6 +348,7 @@ public class WebServer {
                 shutdownWorkers(workers);
             }
             current.stop(0);
+            logWindow.flush(true);
             operationCoordinator.clear();
             log.info("Web management panel stopped");
         }
@@ -451,7 +456,7 @@ public class WebServer {
     private void registerRoutes() {
         // Language API
         route("GET", "/api/lang/{code}", ctx ->
-                new LangApiHandler(log, pluginFolder).handle(ctx));
+                new LangApiHandler(log, pluginFolder, logWindow).handle(ctx));
 
         // Online players API
         route("GET", "/api/online", ctx ->
@@ -460,15 +465,15 @@ public class WebServer {
         // Player database API
         route("GET", "/api/players", ctx -> new PlayerApiHandler(storage).handleList(ctx));
         route("GET", "/api/players/{name}", ctx -> new PlayerApiHandler(storage).handleGet(ctx));
-        route("PUT", "/api/players/{name}/premium", ctx -> playerApiHandler(true).handleSetPremium(ctx, true));
-        route("PUT", "/api/players/{name}/cracked", ctx -> playerApiHandler(true).handleSetPremium(ctx, false));
-        route("DELETE", "/api/players/{name}", ctx -> playerApiHandler(false).handleDelete(ctx));
+        route("PUT", "/api/players/{name}/premium", ctx -> playerApiHandler(ctx, true).handleSetPremium(ctx, true));
+        route("PUT", "/api/players/{name}/cracked", ctx -> playerApiHandler(ctx, true).handleSetPremium(ctx, false));
+        route("DELETE", "/api/players/{name}", ctx -> playerApiHandler(ctx, false).handleDelete(ctx));
 
         // Anti-bot API
-        route("GET", "/api/antibot/stats", ctx -> antiBotHandler().handleStats(ctx));
-        route("GET", "/api/antibot/bans", ctx -> antiBotHandler().handleListBans(ctx));
-        route("POST", "/api/antibot/ban", ctx -> antiBotHandler().handleBan(ctx), true);
-        route("DELETE", "/api/antibot/ban/{ip}", ctx -> antiBotHandler().handleUnban(ctx));
+        route("GET", "/api/antibot/stats", ctx -> antiBotHandler(ctx).handleStats(ctx));
+        route("GET", "/api/antibot/bans", ctx -> antiBotHandler(ctx).handleListBans(ctx));
+        route("POST", "/api/antibot/ban", ctx -> antiBotHandler(ctx).handleBan(ctx), true);
+        route("DELETE", "/api/antibot/ban/{ip}", ctx -> antiBotHandler(ctx).handleUnban(ctx));
 
         // Panel token rotation
         route("POST", "/api/token/rotate", this::handleRotate);
@@ -493,8 +498,12 @@ public class WebServer {
         routes.add(new Route(method, splitPath(pattern), handler, readsBody));
     }
 
-    private PlayerApiHandler playerApiHandler(boolean toggleRoute) {
-        AuditLog audit = new AuditLog(auditSink, auditMessages);
+    private AuditLog auditFor(PanelContext ctx) {
+        return new AuditLog(auditSink, auditMessages, logWindow, normalizeIp(ctx.ip()));
+    }
+
+    private PlayerApiHandler playerApiHandler(PanelContext ctx, boolean toggleRoute) {
+        AuditLog audit = auditFor(ctx);
         return new PlayerApiHandler(storage,
                 toggleRoute ? premiumToggleListener : null,
                 toggleConfirmWaitMs,
@@ -531,7 +540,7 @@ public class WebServer {
                 try {
                     requestCtx.send(includeBody);
                 } catch (IOException e) {
-                    log.warn("Could not send the web panel response: {}", e.getMessage());
+                    httpFailure("response send", e);
                 } finally {
                     exchange.close();
                 }
@@ -560,6 +569,7 @@ public class WebServer {
                 // Authorization header leaks the token prefix through timing.
                 if (!path.equals("/api/lang") && !path.startsWith("/api/lang/")
                         && !authMatches(ctx.header("Authorization"))) {
+                    logWindow.unauthorized(clientIp);
                     ctx.status(401).json(error("Unauthorized"));
                     return;
                 }
@@ -619,11 +629,9 @@ public class WebServer {
             // while its body was read). That is not a server error, and there
             // is no one left to answer.
             clientAborted = true;
-            log.warn("Web panel request aborted: {} {} ({})", requestMethod,
-                    exchange.getRequestURI(), e.getMessage());
+            httpFailure("request read", e);
         } catch (Throwable t) {
-            log.error("Web panel request failed: {} {}", requestMethod,
-                    exchange.getRequestURI(), t);
+            httpFailure("request handling", t);
             if (ctx != null) {
                 ctx.resetResponse().status(500).json(error("Internal error"));
             } else {
@@ -636,7 +644,7 @@ public class WebServer {
                     try {
                         ctx.send(!head);
                     } catch (IOException e) {
-                        log.warn("Could not send the web panel response: {}", e.getMessage());
+                        httpFailure("response send", e);
                     }
                 }
                 exchange.close();
@@ -759,7 +767,7 @@ public class WebServer {
             }
             ctx.contentType(contentType(name)).bytes(stream.readAllBytes());
         } catch (IOException e) {
-            log.warn("Failed to read panel asset {}: {}", name, e.getMessage());
+            httpFailure("asset read", e);
             ctx.status(500).json(error("Internal error"));
         }
     }
@@ -886,13 +894,20 @@ public class WebServer {
         }
     }
 
-    /**
-     * Create an anti-bot API handler wired to this panel's audit trail.
-     *
-     * @return the handler for one request
-     */
-    private AntiBotApiHandler antiBotHandler() {
-        return new AntiBotApiHandler(antiBot, new AuditLog(auditSink, auditMessages));
+    private void httpFailure(String stage, Throwable error) {
+        // Never use the raw URI, headers or exception message as a log key.
+        String line = "[WebUI] HTTP " + stage + " failed: " + error.getClass().getName();
+        if (error instanceof IOException) {
+            if (logWindow.first(line, line, log::warn)) {
+                log.warn("{}", line);
+            }
+        } else if (logWindow.first(line, line, log::error)) {
+            log.error(line, error);
+        }
+    }
+
+    private AntiBotApiHandler antiBotHandler(PanelContext ctx) {
+        return new AntiBotApiHandler(antiBot, auditFor(ctx));
     }
 
     /**
@@ -926,7 +941,7 @@ public class WebServer {
      * @param ctx the panel context
      */
     private void handleRotate(PanelContext ctx) {
-        AuditLog audit = new AuditLog(auditSink, auditMessages);
+        AuditLog audit = auditFor(ctx);
         if (tokenRotator == null) {
             audit.tokenRotateFailed("no-rotator");
             ctx.status(503).json(rotationFailure("no-rotator", "Token rotation is not available"));
@@ -937,7 +952,7 @@ public class WebServer {
         try {
             newToken = rotateToken(ctx.header("Authorization"));
         } catch (IOException ioEx) {
-            log.warn("Panel token rotation could not be persisted: {}", ioEx.getMessage());
+            httpFailure("token persistence", ioEx);
             audit.tokenRotateFailed("persist-failed");
             ctx.status(500).json(rotationFailure("persist-failed",
                     "The new token could not be saved; the old token stays valid"));

@@ -370,14 +370,16 @@ public class PlayerApiHandler {
                                        PlayerOperationCoordinator.ToggleLease lease) {
         CompletableFuture<PremiumToggleResult> outcome = new CompletableFuture<>();
         AtomicReference<ScheduledFuture<?>> timeoutRef = new AtomicReference<>();
-        outcome.whenComplete((result, error) -> {
+        CompletableFuture<Void> logged = outcome.thenAccept(response -> {
             ScheduledFuture<?> timeout = timeoutRef.get();
             if (timeout != null) {
                 timeout.cancel(false);
             }
-            PremiumToggleResult response = error != null || result == null
-                    ? PremiumToggleResult.failed(Reason.INTERNAL) : result;
-            ctx.completeDeferred(c -> respond(c, name, premium, response));
+            try {
+                recordToggle(name, premium, response);
+            } finally {
+                ctx.completeDeferred(c -> sendResult(c, name, premium, response));
+            }
         });
 
         try {
@@ -390,21 +392,18 @@ public class PlayerApiHandler {
             }
         } catch (RejectedExecutionException e) {
             ctx.completeDeferred(c -> c.status(503).json(of("error", "Web panel stopped")));
-            return;
+            // The platform may still finish the change after the HTTP server stops.
         }
 
         future.whenComplete((result, error) -> {
             if (lease != null) {
                 lease.end();
             }
-            if (error != null) {
-                outcome.complete(mapFailure(unwrap(error)));
-            } else if (result == null) {
-                // Contract violation: a completed future without a result cannot
-                // be treated as a confirmed toggle.
-                outcome.complete(PremiumToggleResult.failed(Reason.INTERNAL));
-            } else {
-                outcome.complete(result);
+            PremiumToggleResult resolved = error == null ? result : mapFailure(unwrap(error));
+            PremiumToggleResult actual = resolved == null ? PremiumToggleResult.failed(Reason.INTERNAL) : resolved;
+            if (!outcome.complete(actual)) {
+                // Preserve pending -> final order even if the two completions race.
+                logged.whenComplete((ignored, failure) -> recordToggle(name, premium, actual));
             }
         });
     }
@@ -470,6 +469,7 @@ public class PlayerApiHandler {
             return;
         }
         if (storage == null) {
+            recordDeleteRefused(name, "no-storage");
             ctx.status(503).json(of("error", "No storage backend configured"));
             return;
         }
@@ -569,7 +569,18 @@ public class PlayerApiHandler {
         return "premium";
     }
 
+    private void recordToggle(String name, boolean premium, PremiumToggleResult result) {
+        if (audit != null) {
+            audit.toggle(name, premium, result);
+        }
+    }
+
     private void respond(PanelContext ctx, String name, boolean premium, PremiumToggleResult result) {
+        recordToggle(name, premium, result);
+        sendResult(ctx, name, premium, result);
+    }
+
+    private void sendResult(PanelContext ctx, String name, boolean premium, PremiumToggleResult result) {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
         body.put("premium", premium);

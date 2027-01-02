@@ -52,6 +52,7 @@ class WebServerPlayerApiTest {
     private WebServer server;
     private HttpClient client;
     private String baseUri;
+    private final List<String> entries = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -75,6 +76,7 @@ class WebServerPlayerApiTest {
         server = new WebServer(LoggerFactory.getLogger("WebServerPlayerApiTest"),
                 storage, null, "test", null);
         server.setToggleConfirmWaitMs(50);
+        server.setAuditSink(entries::add);
         if (listener != null) {
             server.setPremiumToggleListener(listener);
         }
@@ -112,6 +114,9 @@ class WebServerPlayerApiTest {
         assertTrue(response.body().contains("\"state\":\"success\""), response.body());
         assertTrue(response.body().contains("\"success\":true"), response.body());
         assertTrue(response.body().contains("\"kick\":\"scheduled\""), response.body());
+        assertEquals(1, entries.size());
+        assertTrue(entries.get(0).contains("Alice to premium: SUCCESS (kick=scheduled)"));
+        assertTrue(entries.get(0).contains("source=127.0.0.1"));
         assertTrue(!response.body().contains("\"async\""), "async field must be gone");
     }
 
@@ -125,6 +130,7 @@ class WebServerPlayerApiTest {
 
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("\"state\":\"noop\""), response.body());
+        assertTrue(entries.get(0).contains("Alice to cracked: NOOP"));
         assertTrue(response.body().contains("\"kick\":\"not-applicable\""), response.body());
     }
 
@@ -157,7 +163,8 @@ class WebServerPlayerApiTest {
     @Test
     void unfinishedFutureIsPendingNotSuccess() throws Exception {
         when(storage.findProfileByName("Alice")).thenReturn(alice());
-        startServer((name, premium) -> new CompletableFuture<>());
+        CompletableFuture<PremiumToggleResult> future = new CompletableFuture<>();
+        startServer((name, premium) -> future);
 
         HttpResponse<String> response = request("PUT", "/api/players/Alice/premium");
 
@@ -167,6 +174,39 @@ class WebServerPlayerApiTest {
         assertTrue(response.body().contains("\"reason\":\"confirmation-timeout\""), response.body());
         assertTrue(response.body().contains("\"retryable\":true"), response.body());
         assertEquals("2", response.headers().firstValue("Retry-After").orElse(null));
+        assertEquals(1, entries.size());
+        assertTrue(entries.get(0).contains("PENDING (reason=confirmation-timeout)"));
+        future.complete(PremiumToggleResult.success(Kick.SCHEDULED));
+        assertEquals(2, entries.size());
+        assertTrue(entries.get(1).contains("SUCCESS (kick=scheduled)"));
+    }
+
+    @Test
+    void lateFailureAfterShutdownIsStillRecorded() throws Exception {
+        when(storage.findProfileByName("Alice")).thenReturn(alice());
+        CompletableFuture<PremiumToggleResult> future = new CompletableFuture<>();
+        startServer((name, premium) -> future);
+        assertEquals(202, request("PUT", "/api/players/Alice/cracked").statusCode());
+        server.stop();
+        future.completeExceptionally(new IllegalStateException("private detail"));
+        assertEquals(2, entries.size());
+        assertTrue(entries.get(1).contains("Alice to cracked: FAILED"));
+        assertTrue(!entries.get(1).contains("private detail"));
+    }
+
+    @Test
+    void repeatedToggleFailuresShareSummaryAcrossRequests() throws Exception {
+        when(storage.findProfileByName("Alice")).thenReturn(alice());
+        startServer((name, premium) -> CompletableFuture.completedFuture(
+                PremiumToggleResult.failed(Reason.SAVE_FAILED)));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(500, request("PUT", "/api/players/Alice/premium").statusCode());
+        }
+        assertEquals(1, entries.size());
+        assertTrue(entries.get(0).contains("FAILED (reason=save-failed)"));
+        server.stop();
+        assertEquals(2, entries.size());
+        assertTrue(entries.get(1).contains("3 more times"));
     }
 
     @Test
