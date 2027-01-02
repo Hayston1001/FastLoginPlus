@@ -506,8 +506,7 @@ function attemptReconnect() {
 
 // ── DOM Elements ───────────────────────────────────
 const statusMeta = document.getElementById('status-meta');
-const releaseNotice = document.getElementById('release-notice');
-const releaseTag = document.getElementById('release-tag');
+const statusVersion = document.getElementById('status-version');
 const statusDb = document.getElementById('status-db');
 const statusDbItem = document.getElementById('status-db-item');
 const statusScope = document.getElementById('status-scope');
@@ -595,9 +594,30 @@ const tokenValue = document.getElementById('token-value');
 const tokenCopyBtn = document.getElementById('token-copy-btn');
 const tokenDoneBtn = document.getElementById('token-done-btn');
 
+// Keep the tabs at their natural width so the browser can fit them back
+// on the first line as soon as there is room, even after a language change.
+function watchHeaderLayout() {
+    const header = document.querySelector('header');
+    const brand = header.querySelector('.header-left');
+    const tabs = header.querySelector('.header-tabs');
+    const actions = header.querySelector('.header-right');
+    const observer = new ResizeObserver(() => {
+        const wrapped = tabs.offsetWidth > 0
+            && (tabs.offsetTop > brand.offsetTop || actions.offsetTop > brand.offsetTop);
+        if (header.classList.contains('tabs-last') === wrapped) return;
+
+        // Reorder before paint without observing the resulting height change.
+        observer.disconnect();
+        header.classList.toggle('tabs-last', wrapped);
+        requestAnimationFrame(() => observer.observe(header));
+    });
+    observer.observe(header);
+}
+
 // ── Init ───────────────────────────────────────────
 (async () => {
     await I18n.init();
+    watchHeaderLayout();
 
     // Language selector
     const langSelect = document.getElementById('lang-select');
@@ -780,15 +800,20 @@ async function loadStatus() {
             return;
         }
         if (statusMeta) {
-            statusMeta.textContent = `v${status.version}`;
-            statusMeta.title = `v${status.version}`;
+            const version = `v${status.version}`;
+            const tag = status.updateVersion;
+            statusVersion.textContent = version;
+            if (tag) {
+                const hint = `${I18n.t('header.updateAvailable')} ${tag} · ${I18n.t('header.releaseNotes')}`;
+                statusMeta.title = hint;
+                statusMeta.setAttribute('aria-label', `${version}. ${hint}`);
+                statusMeta.href = `https://github.com/Hayston1001/FastLoginPlus/releases/tag/${encodeURIComponent(tag)}`;
+            } else {
+                statusMeta.title = version;
+                statusMeta.removeAttribute('aria-label');
+                statusMeta.removeAttribute('href');
+            }
         }
-        const tag = status.updateVersion || '';
-        if (releaseTag.textContent !== tag) {
-            releaseTag.textContent = tag;
-            releaseNotice.href = `https://github.com/Hayston1001/FastLoginPlus/releases/tag/${encodeURIComponent(tag)}`;
-        }
-        releaseNotice.hidden = !tag;
         if (statusDb) {
             // The storage backend the panel is talking to, with its icon.
             statusDb.textContent = status.databaseType;

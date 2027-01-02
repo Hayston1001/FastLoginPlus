@@ -9,7 +9,7 @@
     <link rel="icon" href="fastloginplus-logo.svg" type="image/svg+xml">
     <!-- Resolve the theme before the first paint (CSP forbids inline scripts) -->
     <script src="theme-init.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=31">
+    <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body class="page-dashboard">
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -32,15 +32,40 @@
 
         <nav class="header-tabs" role="tablist" data-i18n-aria="aria.sections">
             <button class="tab active" id="tab-btn-online" data-tab="online" role="tab"
-                    aria-selected="true" aria-controls="tab-online" tabindex="0" data-i18n="tab.online"></button>
+                    aria-selected="true" aria-controls="tab-online" tabindex="0">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3.5"/>
+                    <path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5a5 5 0 0 1 3.5 4.8v.7"/>
+                </svg>
+                <span data-i18n="tab.online"></span>
+            </button>
             <button class="tab" id="tab-btn-players" data-tab="players" role="tab"
-                    aria-selected="false" aria-controls="tab-players" tabindex="-1" data-i18n="tab.players"></button>
+                    aria-selected="false" aria-controls="tab-players" tabindex="-1">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="3"/>
+                    <circle cx="9" cy="10" r="2"/>
+                    <path d="M6 16a3 3 0 0 1 6 0M15 10h3m-3 4h3"/>
+                </svg>
+                <span data-i18n="tab.players"></span>
+            </button>
             <button class="tab" id="tab-btn-antibot" data-tab="antibot" role="tab"
-                    aria-selected="false" aria-controls="tab-antibot" tabindex="-1" data-i18n="tab.antibot"></button>
+                    aria-selected="false" aria-controls="tab-antibot" tabindex="-1">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2.5 20 6v5c0 5-3.5 8.5-8 10.5C7.5 19.5 4 16 4 11V6zM8.5 12l2.5 2.5 4.5-5"/>
+                </svg>
+                <span data-i18n="tab.antibot"></span>
+            </button>
         </nav>
 
         <div class="header-status" id="status-info">
-            <span class="status-item status-meta" id="status-meta"></span>
+            <a class="status-item status-meta" id="status-meta" target="_blank" rel="noopener noreferrer">
+                <span id="status-version"></span>
+                <svg class="update-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="8" cy="8" r="8" fill="var(--primary)"/>
+                    <path d="M8 11.5v-7m-3 3 3-3 3 3" fill="none" stroke="var(--primary-contrast)"
+                          stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </a>
             <span class="status-item status-db" id="status-db-item">
                 <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
                      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -66,22 +91,24 @@
                 </svg>
                 <span id="status-scope"></span>
             </span>
-            <button type="button" class="status-item status-online" id="status-online-item"
-                    aria-haspopup="dialog" aria-controls="online-popover" aria-expanded="false">
-                <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="9" cy="8" r="3.2"/>
-                    <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/>
-                    <path d="M16 5.2a3.2 3.2 0 010 5.6M17.5 14.4c1.9.7 3 2.3 3 4.6"/>
-                </svg>
-                <span id="status-online">&mdash;</span>
-            </button>
-            <span class="status-item status-refresh" id="status-refresh" data-state="live" aria-hidden="true">
-                <svg class="status-ring" width="22" height="22" viewBox="0 0 22 22" fill="none">
-                    <circle class="status-ring-track" cx="11" cy="11" r="7.5"/>
-                    <circle class="status-ring-arc" id="status-ring-arc" cx="11" cy="11" r="7.5" pathLength="100"/>
-                </svg>
-            </span>
+            <div class="status-activity">
+                <button type="button" class="status-item status-online" id="status-online-item"
+                        aria-haspopup="dialog" aria-controls="online-popover" aria-expanded="false">
+                    <svg class="status-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="9" cy="8" r="3.2"/>
+                        <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/>
+                        <path d="M16 5.2a3.2 3.2 0 010 5.6M17.5 14.4c1.9.7 3 2.3 3 4.6"/>
+                    </svg>
+                    <span id="status-online">&mdash;</span>
+                </button>
+                <span class="status-item status-refresh" id="status-refresh" data-state="live" aria-hidden="true">
+                    <svg class="status-ring" width="22" height="22" viewBox="0 0 22 22" fill="none">
+                        <circle class="status-ring-track" cx="11" cy="11" r="7.5"/>
+                        <circle class="status-ring-arc" id="status-ring-arc" cx="11" cy="11" r="7.5" pathLength="100"/>
+                    </svg>
+                </span>
+            </div>
             <span class="visually-hidden" id="status-live" role="status"></span>
         </div>
 
@@ -149,16 +176,6 @@
     </aside>
 
     <main>
-        <a id="release-notice" class="release-notice" hidden
-           href="https://github.com/Hayston1001/FastLoginPlus/releases/latest" target="_blank" rel="noopener noreferrer">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path class="release-arrow" d="M12 3v12m-4-4 4 4 4-4"/>
-                <path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>
-            </svg>
-            <strong><span data-i18n="header.updateAvailable"></span> <bdi id="release-tag"></bdi></strong>
-            <span class="release-link" data-i18n="header.releaseNotes"></span>
-        </a>
         <!-- Online Players Tab -->
         <div id="tab-online" class="tab-content active" role="tabpanel" aria-labelledby="tab-btn-online" tabindex="-1">
             <div class="page-heading"><h1 data-i18n="tab.online"></h1><p data-i18n="intro.online"></p></div>
@@ -445,6 +462,6 @@
     <script src="i18n.js?v=15"></script>
     <script src="theme.js?v=12"></script>
     <script src="select.js?v=4"></script>
-    <script src="dashboard.js?v=32"></script>
+    <script src="dashboard.js?v=35"></script>
 </body>
 </html>
