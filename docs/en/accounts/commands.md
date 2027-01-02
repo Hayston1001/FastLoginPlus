@@ -19,9 +19,30 @@ Replace `<prefix>` below with `fastloginplus.bukkit.command` on Bukkit/Paper or 
 
 There is **no implemented `delete.other` requirement**. Delete always takes a name and checks its base permission. The premium/cracked `.other` nodes include their base permission in the descriptor. Actual grants can be changed by your permissions plugin.
 
-Classic aliases are `prem`, `unpremium` and `del`. `/premium` is not an FLP alias. Self premium/cracked operations require a player; a console must supply the target name. Names in examples are literal targets, not UUIDs.
+The `/flp` subcommand aliases are `prem`, `unpremium` and `del`. Only players can switch their own login mode. The console must supply a player name.
 
 In proxy mode, a Bukkit/Folia backend needs an online player to send account changes to the proxy. When it is empty, requests are saved in `pending-relay.json` until a player joins that backend; restarting does not clear them. Sending a request does not mean it has completed. Check the final feedback before repeating an operation.
+
+### AuthMe 6 commands
+
+Once FLP takes over premium verification, it normally tells you which `/flp` command to use. Set `replace-authme-commands: true` in the [backend configuration](../configuration/bukkit.md) to run the corresponding command directly.
+
+{% hint style="warning" %}
+Back up the AuthMe database before switching to cracked mode. With replacement enabled, `freemium` and `setfreemium` can remove the AuthMe account and require the player to register again. See [AuthMe account handling](../integrations/authme.md).
+{% endhint %}
+
+| AuthMe command | Namespaced form | FLP command |
+| --- | --- | --- |
+| `/premium` | `/authme:premium` | `/flp premium` |
+| `/freemium` | `/authme:freemium` | `/flp cracked` |
+| `/authme premium <player>` | `/authme:authme premium <player>` | `/flp premium <player>` |
+| `/authme setpremium <player>` | `/authme:authme setpremium <player>` | `/flp premium <player>` |
+| `/authme freemium <player>` | `/authme:authme freemium <player>` | `/flp cracked <player>` |
+| `/authme setfreemium <player>` | `/authme:authme setfreemium <player>` | `/flp cracked <player>` |
+
+The first two commands take no arguments. The four admin commands require exactly one Java player name (1–16 letters A–Z or a–z, digits or underscores). They work in game, from the backend console and over RCON. Omit the leading slash in the console. A missing or invalid name never switches your own account.
+
+In game, log in first. Replacement uses the FLP permissions above, including `.other` for admin commands. AuthMe permissions alone do not grant FLP access. With default permissions, everyone can request premium login, but only operators can switch back to cracked mode.
 
 ## Fabric
 

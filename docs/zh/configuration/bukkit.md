@@ -22,6 +22,7 @@ Folia 的账号命令使用 `fastloginplus.folia.command.*` 权限前缀, 而不
 | `offline-whitelist` | `false` | 独立服: 拒绝 FLP 名单中未知的离线 Java 名字 |
 | `forwardSkin` | `true` | 独立服: 提供已验证玩家的皮肤及披风 |
 | `premium-warning` | `true` | 独立服: 自助绑定时要求重复命令确认 |
+| `replace-authme-commands` | `false` | FLP 接管 AuthMe 6 正版验证后, `false` 显示命令提示, `true` 按 FLP 权限直接执行[对应命令](../accounts/commands.md). 代理部署也在各后端分别设置. 开启前请查看[账号删除规则](../integrations/authme.md). |
 | `kick-toggle` | `true` | 独立服切换后踢出玩家以便手动重连; 代理后端的排队转发也可能使用此项 |
 | `respectIpLimit` | `false` | 在本端遵守 AuthMe 每 IP 注册限制, 代理后端也生效 |
 | `useProxyAgnosticResolver` | `true` | 独立服: 验证会话时不传 IP, 适用于 DNAT 等环境 |

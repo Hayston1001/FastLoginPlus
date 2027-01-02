@@ -19,9 +19,30 @@
 
 **没有实现 `delete.other` 检查**. Delete 必须指定名字, 只检查基础权限. Premium/cracked 的 `.other` 节点在描述符中包含基础权限. 权限插件可以修改实际授予结果.
 
-经典别名为 `prem`, `unpremium`, `del`. `/premium` 不是 FLP 别名. 不指定玩家的 premium/cracked 要求玩家身份, 控制台必须提供目标名字. 示例参数是名字, 不是 UUID.
+`/flp` 子命令的别名为 `prem`, `unpremium`, `del`. 只有玩家可以切换自己的登录方式, 控制台必须指定玩家名.
 
 代理模式下, Bukkit/Folia 后端需要在线玩家才能向代理发送账号变更. 没有玩家时, 请求会保存在 `pending-relay.json` 中, 等到该后端有玩家在线后发送; 重启不会清除待处理请求. 发送不代表操作已完成, 请检查最终反馈后再重复操作.
+
+### AuthMe 6 命令
+
+FLP 接管正版验证后, 默认会提示你使用对应的 `/flp` 命令. 在[后端配置](../configuration/bukkit.md)中设置 `replace-authme-commands: true` 后, 输入下表中的 AuthMe 命令就会直接执行对应的 FLP 命令.
+
+{% hint style="warning" %}
+切回离线模式前请备份 AuthMe 数据库. 开启替代后, `freemium` 和 `setfreemium` 可能删除 AuthMe 账号, 玩家需要重新注册. 详见 [AuthMe 账号处理规则](../integrations/authme.md).
+{% endhint %}
+
+| AuthMe 命令 | 带命名空间的写法 | 对应的 FLP 命令 |
+| --- | --- | --- |
+| `/premium` | `/authme:premium` | `/flp premium` |
+| `/freemium` | `/authme:freemium` | `/flp cracked` |
+| `/authme premium <玩家名>` | `/authme:authme premium <玩家名>` | `/flp premium <玩家名>` |
+| `/authme setpremium <玩家名>` | `/authme:authme setpremium <玩家名>` | `/flp premium <玩家名>` |
+| `/authme freemium <玩家名>` | `/authme:authme freemium <玩家名>` | `/flp cracked <玩家名>` |
+| `/authme setfreemium <玩家名>` | `/authme:authme setfreemium <玩家名>` | `/flp cracked <玩家名>` |
+
+前两条命令只操作自己, 不接受参数. 后四条管理员命令必须指定一个 Java 玩家名 (1 至 16 位, 仅限英文字母, 数字和下划线), 可以在游戏内, 后端控制台或 RCON 执行. 控制台输入时省略开头的 `/`. 漏填或格式错误时不会切换自己的账号.
+
+在游戏内使用替代命令前必须先登录. 替代后按上表检查 FLP 权限, 管理员命令需要对应的 `.other` 权限. 仅有 AuthMe 权限不能获得 FLP 权限. 默认所有玩家都能申请正版登录, 只有管理员能切回离线模式.
 
 ## Fabric
 

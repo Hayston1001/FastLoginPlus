@@ -22,6 +22,7 @@ Folia account commands use the `fastloginplus.folia.command.*` permission prefix
 | `offline-whitelist` | `false` | Standalone: reject offline Java names unknown to FLP |
 | `forwardSkin` | `true` | Standalone: provide verified players' skins and capes |
 | `premium-warning` | `true` | Standalone: ask players to repeat self-binding commands for confirmation |
+| `replace-authme-commands` | `false` | After FLP takes over AuthMe 6 premium verification, `false` shows a hint and `true` runs the [matching FLP command](../accounts/commands.md) with FLP permissions. Set this per backend, including behind a proxy. [Check the account removal rules](../integrations/authme.md) before enabling it. |
 | `kick-toggle` | `true` | Disconnect after standalone switching for manual reconnect; also relevant to queued proxy-backend toggles |
 | `respectIpLimit` | `false` | Honor AuthMe's registration limit per IP, including behind a proxy |
 | `useProxyAgnosticResolver` | `true` | Standalone: omit the IP during session verification, useful for DNAT |
