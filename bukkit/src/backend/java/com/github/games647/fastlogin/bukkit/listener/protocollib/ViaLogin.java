@@ -40,8 +40,13 @@ final class ViaLogin extends PacketAdapter {
     }
 
     static void register(FastLoginBukkit plugin, KeyPair keys) {
-        if (!OptionsLogin.MODERN && plugin.getServer().getPluginManager().getPlugin("ViaVersion") != null) {
+        if (plugin.getServer().getPluginManager().getPlugin("ViaVersion") == null) {
+            return;
+        }
+        if (!OptionsLogin.MODERN) {
             ProtocolLibrary.getProtocolManager().addPacketListener(new ViaLogin(plugin, keys));
+        } else if (OptionsLogin.ACK != null) {
+            ProtocolLibrary.getProtocolManager().addPacketListener(new ViaBackwardsLogin(plugin));
         }
     }
 
@@ -162,7 +167,7 @@ final class ViaLogin extends PacketAdapter {
 
     // Via clears its per-channel keys before emitting the packet. Its authlib proxy consumes this
     // one-shot mapping in hasJoinedServer; FLP uses its own Mojang client instead.
-    private static Map<?, ?> redirects(ClassLoader loader) throws ReflectiveOperationException {
+    static Map<?, ?> redirects(ClassLoader loader) throws ReflectiveOperationException {
         Object manager = loader.loadClass(VIA + "api.Via").getMethod("getManager").invoke(null);
         Object providers = manager.getClass().getMethod("getProviders").invoke(manager);
         Class<?> type = loader.loadClass(TRANSLATOR + "provider.SessionAuthenticationProvider");

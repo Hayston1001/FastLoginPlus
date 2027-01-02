@@ -13,6 +13,7 @@ import com.github.games647.fastlogin.bukkit.FastLoginBukkit;
 import com.github.games647.fastlogin.core.storage.StoredProfile;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
 import io.netty.util.AttributeKey;
 import org.bukkit.entity.Player;
 
@@ -43,6 +44,7 @@ final class OptionsLogin {
     private LoginKeyExchange exchange;
     private Verification verified;
     private VerifyResponseTask task;
+    private volatile ChannelHandler viaBackwards;
 
     private OptionsLogin(FastLoginBukkit plugin, Player player, Channel channel) {
         this.plugin = plugin;
@@ -105,10 +107,16 @@ final class OptionsLogin {
         return login;
     }
 
+    static OptionsLogin translated(FastLoginBukkit plugin, Channel channel) {
+        OptionsLogin login = channel == null ? null : channel.attr(LOGIN).get();
+        return login != null && login.plugin == plugin && login.viaBackwards != null ? login : null;
+    }
+
     void request(String username, boolean registered, StoredProfile profile) throws ReflectiveOperationException {
         if (ACK == null || APPLY == null || !PacketType.Login.Client.ENCRYPTION_BEGIN.isSupported()) {
             throw new IllegalStateException("ProtocolLib lacks 26.4 login packet mappings");
         }
+        viaBackwards = ViaBackwardsLogin.translatorDecoder(channel);
         long salt = RANDOM.nextLong();
         exchange = new LoginKeyExchange(RANDOM, salt);
         PacketType type = PacketType.Login.Server.ENCRYPTION_BEGIN;
@@ -127,7 +135,8 @@ final class OptionsLogin {
 
     void respond(Object packet) throws ReflectiveOperationException {
         transition(Phase.KEY, Phase.VERIFY);
-        String digest = exchange.authenticate(packet, session.getRequestUsername());
+        String serverDigest = exchange.authenticate(packet, session.getRequestUsername());
+        String digest = viaBackwards == null ? serverDigest : translatedDigest(serverDigest);
         task = new VerifyResponseTask(plugin, player, session, this);
         plugin.getScheduler().runAsync(() -> {
             try {
@@ -138,6 +147,12 @@ final class OptionsLogin {
                 }
             }
         });
+    }
+
+    private String translatedDigest(String serverDigest) throws ReflectiveOperationException {
+        ViaBackwardsLogin.checkCiphers(channel.pipeline(), viaBackwards, false);
+        return ViaBackwardsLogin.clientDigest(ViaLogin.redirects(viaBackwards.getClass().getClassLoader()),
+                serverDigest);
     }
 
     void apply(Verification result) {
@@ -156,14 +171,43 @@ final class OptionsLogin {
     }
 
     void acknowledge() {
+        if (viaBackwards != null) {
+            abort();
+            throw new IllegalStateException("Missed synchronous ViaBackwards acknowledgement");
+        }
         transition(Phase.ACK, Phase.INSTALL);
+        finishAcknowledgement();
+    }
+
+    void acknowledgeTranslated() {
+        try {
+            transition(Phase.ACK, Phase.INSTALL);
+            if (!channel.eventLoop().inEventLoop()) {
+                throw new IllegalStateException("ViaBackwards acknowledgement outside channel event loop");
+            }
+            // Via removes the server ciphers as soon as its synthetic ACK returns.
+            ViaBackwardsLogin.checkCiphers(channel.pipeline(), viaBackwards, false);
+            exchange.install(task.getNetworkManager());
+            ViaBackwardsLogin.checkCiphers(channel.pipeline(), viaBackwards, true);
+            finishAcknowledgement();
+        } catch (Exception ex) {
+            abort();
+            plugin.getLog().error("Cannot enable ViaBackwards login encryption", ex);
+        }
+    }
+
+    private void finishAcknowledgement() {
         channel.eventLoop().execute(() -> {
             try {
                 if (!active()) {
                     abort();
                     return;
                 }
-                exchange.install(task.getNetworkManager());
+                if (viaBackwards == null) {
+                    exchange.install(task.getNetworkManager());
+                } else {
+                    ViaBackwardsLogin.checkCiphers(channel.pipeline(), viaBackwards, false);
+                }
                 plugin.getScheduler().runAsync(() -> {
                     try {
                         if (active()) {
