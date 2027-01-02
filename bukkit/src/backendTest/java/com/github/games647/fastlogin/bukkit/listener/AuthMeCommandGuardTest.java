@@ -12,11 +12,16 @@ import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
 
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.server.RemoteServerCommandEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -42,6 +49,75 @@ import static org.mockito.Mockito.withSettings;
 class AuthMeCommandGuardTest {
 
     @Test
+    void adminAliasesResolveTheExactRootAndKeepTheTarget() {
+        for (String root : new String[]{"authme", "authme:authme"}) {
+            for (String action : new String[]{"premium", "freemium", "setpremium", "setfreemium"}) {
+                String message = "/" + root + "  " + action + " Test_User9";
+                boolean enable = action.equals("premium") || action.equals("setpremium");
+                String canonical = enable ? "setpremium" : "setfreemium";
+                String permission = "authme.admin." + canonical;
+                assertEquals(canonical, AuthMeCommandGuard.blockedLabel(true, message, permission::equals,
+                        key -> root.equals(key) ? "AuthMe" : "Other"));
+                assertNull(AuthMeCommandGuard.blockedLabel(false, message, node -> true, key -> "AuthMe"));
+                assertNull(AuthMeCommandGuard.blockedLabel(true, message, node -> false, key -> "AuthMe"));
+                assertNull(AuthMeCommandGuard.blockedLabel(true, message, node -> true, key -> "Other"));
+                assertNull(AuthMeCommandGuard.blockedLabel(true, message, node -> true, key -> null));
+                String expected = enable ? "premium" : "cracked";
+                assertEquals("/fastloginplus:flp " + expected + " Test_User9",
+                        AuthMeCommandGuard.replacement(canonical, message));
+            }
+        }
+        assertEquals("setpremium", AuthMeCommandGuard.normalizeLabel("/AuthMe:AuthMe SETPremium Steve"));
+        for (String unrelated : new String[]{"/authme reload", "/authme help premium", "/authme unregister Steve",
+                "/authme setpremiums Steve", "/other:authme premium Steve", "/setpremium Steve"}) {
+            assertNull(AuthMeCommandGuard.normalizeLabel(unrelated));
+        }
+    }
+
+    @Test
+    void consoleAndRconKeepAdminCommandsSeparateFromSelfCommands() {
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            checkConsoleCommands();
+        }
+    }
+
+    private void checkConsoleCommands() {
+        FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
+        ConsoleCommandSender sender = mock(ConsoleCommandSender.class);
+        when(plugin.isPremiumTakeoverActive()).thenReturn(true);
+        when(plugin.getServer().getCommandMap()).thenReturn(null);
+        when(plugin.getServer().getPluginCommand("authme").getPlugin().getName()).thenReturn("AuthMe");
+        when(plugin.getServer().getPluginCommand("authme:authme").getPlugin().getName()).thenReturn("AuthMe");
+        when(plugin.getServer().getPluginCommand("fastloginplus:flp").getPlugin()).thenReturn(plugin);
+        AuthMeCommandGuard guard = new AuthMeCommandGuard(plugin);
+        ServerCommandEvent hint = new ServerCommandEvent(sender, "authme premium Alex");
+        guard.onConsoleCommand(hint);
+        assertTrue(hint.isCancelled());
+        verify(plugin.getCore()).sendLocaleMessage("authme-setpremium-blocked", sender);
+
+        when(plugin.getConfig().getBoolean("replace-authme-commands", false)).thenReturn(true);
+        ServerCommandEvent local = new ServerCommandEvent(sender, "authme setpremium Alex");
+        guard.onConsoleCommand(local);
+        assertFalse(local.isCancelled());
+        assertEquals("fastloginplus:flp premium Alex", local.getCommand());
+        RemoteServerCommandEvent remote = new RemoteServerCommandEvent(sender, "/authme:authme setfreemium Steve");
+        guard.onRemoteCommand(remote);
+        assertFalse(remote.isCancelled());
+        assertEquals("fastloginplus:flp cracked Steve", remote.getCommand());
+        for (String target : new String[]{"", "  ", " Steve Alex", " @a", " /op", " 12345678901234567"}) {
+            ServerCommandEvent invalid = new ServerCommandEvent(sender, "authme freemium" + target);
+            guard.onConsoleCommand(invalid);
+            assertTrue(invalid.isCancelled());
+        }
+        ServerCommandEvent cancelled = new ServerCommandEvent(sender, "authme premium Steve");
+        cancelled.setCancelled(true);
+        guard.onConsoleCommand(cancelled);
+        assertTrue(cancelled.isCancelled());
+        assertEquals("authme premium Steve", cancelled.getCommand());
+    }
+
+    @Test
     void rewritesOnlyAuthenticatedSelfCommandsToTheRegisteredFlpCommand() {
         FastLoginBukkit plugin = mock(FastLoginBukkit.class, RETURNS_DEEP_STUBS);
         Player player = mock(Player.class);
@@ -51,6 +127,7 @@ class AuthMeCommandGuardTest {
                 .defaultAnswer(RETURNS_DEEP_STUBS));
         when(((PluginIdentifiableCommand) wrapped).getPlugin().getName()).thenReturn("AuthMe");
         when(plugin.getServer().getCommandMap().getCommand("premium")).thenReturn(wrapped);
+        when(plugin.getServer().getCommandMap().getCommand("authme")).thenReturn(wrapped);
         when(plugin.getCommand("flp").getPlugin()).thenReturn(plugin);
         when(plugin.getServer().getCommandMap().getCommand("fastloginplus:flp"))
                 .thenAnswer(invocation -> plugin.getCommand("flp"));
@@ -60,12 +137,19 @@ class AuthMeCommandGuardTest {
         guard.onCommandPreprocess(locked);
         assertTrue(locked.isCancelled());
         assertEquals("/premium", locked.getMessage());
+        PlayerCommandPreprocessEvent lockedAdmin = new PlayerCommandPreprocessEvent(player, "/authme premium Alex");
+        guard.onCommandPreprocess(lockedAdmin);
+        assertTrue(lockedAdmin.isCancelled());
 
         when(plugin.getCore().getAuthPluginHook().isAuthenticated(player)).thenReturn(true);
         PlayerCommandPreprocessEvent self = new PlayerCommandPreprocessEvent(player, "/premium");
         guard.onCommandPreprocess(self);
         assertFalse(self.isCancelled());
         assertEquals("/fastloginplus:flp premium", self.getMessage());
+        PlayerCommandPreprocessEvent admin = new PlayerCommandPreprocessEvent(player, "/authme freemium Alex");
+        guard.onCommandPreprocess(admin);
+        assertFalse(admin.isCancelled());
+        assertEquals("/fastloginplus:flp cracked Alex", admin.getMessage());
 
         PlayerCommandPreprocessEvent other = new PlayerCommandPreprocessEvent(player, "/premium Steve");
         guard.onCommandPreprocess(other);
@@ -218,7 +302,7 @@ class AuthMeCommandGuardTest {
     void hintKeysResolveFromTheBundledLanguageFiles() throws IOException {
         for (String language : new String[]{"messages_en.yml", "messages_zh.yml"}) {
             Configuration messages = load(language);
-            for (String label : new String[]{"premium", "freemium"}) {
+            for (String label : new String[]{"premium", "freemium", "setpremium", "setfreemium"}) {
                 String key = AuthMeCommandGuard.blockedMessageKey(label);
                 // a dotted key would be a false pass here: both configuration backends split
                 // the path on '.' and never find a flat key that contains one

@@ -72,6 +72,8 @@ no-console: '&4You are not a player. You cannot toggle the premium state for YOU
 # AuthMe command guard (FLP owns premium — see the AuthMe compatibility section)
 authme-premium-blocked: '&cPlease use /flp premium'
 authme-freemium-blocked: '&cPlease use /flp cracked'
+authme-setpremium-blocked: '&cUse /flp premium <player> to enable premium login for a player.'
+authme-setfreemium-blocked: '&cUse /flp cracked <player> to disable premium login. This may reset or delete the AuthMe account.'
 
 # Proxy communication
 proxy-claim-required: '&4This server could not verify that you connected through its proxy. Please connect through the proxy.'

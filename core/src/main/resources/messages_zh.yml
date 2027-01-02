@@ -72,6 +72,8 @@ no-console: '&4你不是玩家，无法在控制台中为自己切换 Premium �
 # AuthMe 命令拦截（FLP 已接管 Premium，参见 AuthMe 兼容性说明）
 authme-premium-blocked: '&c请使用 /flp premium'
 authme-freemium-blocked: '&c请使用 /flp cracked'
+authme-setpremium-blocked: '&c请使用 /flp premium <玩家名> 为指定玩家开启正版登录.'
+authme-setfreemium-blocked: '&c请使用 /flp cracked <玩家名> 关闭指定玩家的正版登录. 此操作可能重置或删除该玩家的 AuthMe 账号.'
 
 # 代理通信
 proxy-claim-required: '&4服务器无法确认你通过代理连接, 请使用代理进入服务器.'

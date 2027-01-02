@@ -115,8 +115,10 @@ forwardSkin: true
 # Ask for confirmation before /flp premium takes effect.
 premium-warning: true
 
-# During AuthMe 6 takeover, let logged-in players use /premium and /freemium
-# for /flp premium and /flp cracked. FLP permissions apply. No arguments allowed.
+# During AuthMe 6 takeover, route /premium and /freemium to /flp premium and
+# /flp cracked. Self commands take no arguments. AuthMe admin commands and
+# their set aliases require one Java player name, including from the console.
+# FLP permissions apply. Switching to cracked can reset or delete the AuthMe account.
 # When disabled, players with the AuthMe command permission see a hint instead.
 replace-authme-commands: false
 
